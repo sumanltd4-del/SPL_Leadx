@@ -1,12 +1,10 @@
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Search,
   Filter,
   BriefcaseBusiness,
-  CreditCard,
   Landmark,
-  Smartphone,
   Gift,
   Star,
   Clock,
@@ -16,122 +14,62 @@ import {
   X,
   Zap,
   CheckCircle2,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 
-const campaigns = [
-  {
-    id: "SLX001",
-    title: "Savings Account Opening",
-    provider: "Banking Partner",
-    category: "Banking",
-    reward: 250,
-    description:
-      "Open a savings account through the official partner process and complete the required verification.",
-    eligibility: "New customers only. Valid mobile number and email required.",
-    steps: [
-      "Read the campaign terms.",
-      "Open the official partner link.",
-      "Complete the application using your details.",
-      "Finish the required verification.",
-    ],
-    terms:
-      "Reward is subject to partner verification and successful lead approval.",
-    rejection:
-      "Duplicate applications, incorrect details, incomplete verification or previously registered customers may be rejected.",
-    isLive: false,
-    isFeatured: true,
-    isTopOffer: true,
-    bannerUrl: "",
-    logoUrl: "",
-    applyUrl: "",
-    duration: "10-15 minutes",
-  },
-  {
-    id: "SLX002",
-    title: "Credit Card Application",
-    provider: "Financial Partner",
-    category: "Credit Card",
-    reward: 400,
-    description:
-      "Submit a credit card application through the official partner process.",
-    eligibility: "Eligibility depends on the partner's rules.",
-    steps: [
-      "Check the eligibility requirements.",
-      "Open the partner application page.",
-      "Submit accurate information.",
-      "Complete verification if required.",
-    ],
-    terms:
-      "Reward is subject to successful application validation by the partner.",
-    rejection:
-      "Duplicate, incomplete or incorrect applications may be rejected.",
-    isLive: false,
-    isFeatured: false,
-    isTopOffer: false,
-    bannerUrl: "",
-    logoUrl: "",
-    applyUrl: "",
-    duration: "10-20 minutes",
-  },
-  {
-    id: "SLX003",
-    title: "Digital Payment Account",
-    provider: "Payment Partner",
-    category: "Finance",
-    reward: 150,
-    description:
-      "Complete the digital account registration process through the partner.",
-    eligibility: "New users only. Partner eligibility rules apply.",
-    steps: [
-      "Read the offer details.",
-      "Visit the partner website.",
-      "Complete registration.",
-      "Wait for partner verification.",
-    ],
-    terms: "Reward is subject to successful verification.",
-    rejection: "Duplicate or invalid registrations may be rejected.",
-    isLive: false,
-    isFeatured: false,
-    isTopOffer: false,
-    bannerUrl: "",
-    logoUrl: "",
-    applyUrl: "",
-    duration: "5-10 minutes",
-  },
-  {
-    id: "SLX004",
-    title: "Mobile Application Registration",
-    provider: "Digital Partner",
-    category: "Apps",
-    reward: 100,
-    description:
-      "Register through the official partner link and complete the required activity.",
-    eligibility: "Only eligible new users can participate.",
-    steps: [
-      "Review the campaign requirements.",
-      "Open the official link.",
-      "Complete registration.",
-      "Follow the verification instructions.",
-    ],
-    terms: "Reward is subject to campaign approval.",
-    rejection: "Invalid or duplicate registrations may be rejected.",
-    isLive: false,
-    isFeatured: false,
-    isTopOffer: false,
-    bannerUrl: "",
-    logoUrl: "",
-    applyUrl: "",
-    duration: "5 minutes",
-  },
+import { supabase, isSupabaseConfigured } from "../lib/supabase";
+
+const DEFAULT_STEPS = [
+  "Read the campaign terms and eligibility requirements.",
+  "Open the official partner link.",
+  "Complete the required activity using accurate details.",
+  "Wait for partner verification and approval.",
 ];
 
-const categories = [
-  "All",
-  "Banking",
-  "Credit Card",
-  "Finance",
-  "Apps",
-];
+function mapCampaign(row) {
+  const rawSteps = Array.isArray(row.steps) ? row.steps : [];
+
+  const steps = rawSteps
+    .map((step) => {
+      if (typeof step === "string") return step;
+      if (step && typeof step === "object") {
+        return step.title || step.label || step.description || "";
+      }
+      return "";
+    })
+    .filter(Boolean);
+
+  return {
+    id: row.campaign_code || row.id,
+    title: row.title || "Untitled Campaign",
+    provider: row.provider || "SPL LEADX Partner",
+    category: row.category || "Other",
+    reward: Number(row.reward_amount) || 0,
+    description:
+      row.full_description ||
+      row.short_description ||
+      "Complete this campaign through the official partner process.",
+    eligibility:
+      row.eligibility ||
+      "Please check the partner eligibility requirements before applying.",
+    steps: steps.length ? steps : DEFAULT_STEPS,
+    terms:
+      row.terms_conditions ||
+      "Reward is subject to successful partner verification and approval.",
+    rejection:
+      row.rejection_rules ||
+      "Duplicate, incorrect or incomplete applications may be rejected.",
+    isLive: row.status === "live",
+    isFeatured: Boolean(row.featured),
+    isTopOffer: Boolean(row.top_offer),
+    isNew: Boolean(row.is_new),
+    bannerUrl: row.banner_url || "",
+    logoUrl: row.logo_url || "",
+    applyUrl: row.external_link || "",
+    duration: row.duration || "Varies",
+  };
+}
 
 function LiveBadge({ isLive }) {
   return (
@@ -183,6 +121,12 @@ function CampaignCard({ campaign, onSelect }) {
             FEATURED
           </span>
         )}
+
+        {campaign.isNew && (
+          <span className="absolute bottom-3 right-3 rounded-full border border-green-500/30 bg-black/70 px-3 py-1 text-[10px] font-bold text-green-400">
+            NEW
+          </span>
+        )}
       </div>
 
       <div className="p-4">
@@ -209,10 +153,11 @@ function CampaignCard({ campaign, onSelect }) {
           </div>
         </div>
 
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex items-center justify-between gap-2">
           <span className="rounded-full bg-white/5 px-3 py-1 text-xs text-gray-400">
             {campaign.category}
           </span>
+
           <span className="text-xs text-gray-500">
             <Clock className="mr-1 inline h-3 w-3" />
             {campaign.duration}
@@ -262,6 +207,7 @@ function CampaignDetails({ campaign, onClose }) {
           <span className="text-xs font-bold uppercase tracking-widest text-yellow-400">
             Campaign Details
           </span>
+
           <button
             type="button"
             onClick={onClose}
@@ -283,17 +229,23 @@ function CampaignDetails({ campaign, onClose }) {
           <h2 className="text-2xl font-black text-white">
             {campaign.title}
           </h2>
+
           <p className="mt-1 text-sm text-gray-400">
             {campaign.provider}
           </p>
+
           <p className="mt-4 text-3xl font-black text-yellow-400">
             ₹{campaign.reward}
           </p>
+
           <p className="text-xs text-gray-400">Potential reward</p>
         </div>
 
         <section className="mb-5">
-          <h3 className="mb-2 font-bold text-white">About this offer</h3>
+          <h3 className="mb-2 font-bold text-white">
+            About this offer
+          </h3>
+
           <p className="text-sm leading-6 text-gray-400">
             {campaign.description}
           </p>
@@ -304,27 +256,37 @@ function CampaignDetails({ campaign, onClose }) {
             <ShieldCheck className="h-4 w-4 text-yellow-400" />
             Eligibility
           </h3>
+
           <p className="text-sm leading-6 text-gray-400">
             {campaign.eligibility}
           </p>
         </section>
 
         <section className="mb-5">
-          <h3 className="mb-3 font-bold text-white">How to complete</h3>
+          <h3 className="mb-3 font-bold text-white">
+            How to complete
+          </h3>
+
           <div className="space-y-3">
             {campaign.steps.map((step, index) => (
               <div key={index} className="flex gap-3">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-yellow-500/15 text-xs font-bold text-yellow-400">
                   {index + 1}
                 </span>
-                <p className="pt-1 text-sm text-gray-300">{step}</p>
+
+                <p className="pt-1 text-sm text-gray-300">
+                  {step}
+                </p>
               </div>
             ))}
           </div>
         </section>
 
         <section className="mb-5 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-          <h3 className="mb-2 font-bold text-white">Terms & Conditions</h3>
+          <h3 className="mb-2 font-bold text-white">
+            Terms & Conditions
+          </h3>
+
           <p className="text-sm leading-6 text-gray-400">
             {campaign.terms}
           </p>
@@ -332,6 +294,7 @@ function CampaignDetails({ campaign, onClose }) {
           <h4 className="mb-2 mt-4 text-sm font-bold text-red-400">
             Rejection rules
           </h4>
+
           <p className="text-sm leading-6 text-gray-400">
             {campaign.rejection}
           </p>
@@ -366,9 +329,88 @@ function CampaignDetails({ campaign, onClose }) {
 }
 
 export default function TasksPage() {
+  const [campaigns, setCampaigns] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
   const [selectedCampaign, setSelectedCampaign] = useState(null);
+
+  async function fetchCampaigns() {
+    if (!isSupabaseConfigured || !supabase) {
+      setError("Supabase is not configured. Please check your environment variables.");
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    const { data, error: fetchError } = await supabase
+      .from("campaigns")
+      .select("*")
+      .eq("status", "live")
+      .order("created_at", { ascending: false });
+
+    if (fetchError) {
+      console.error("Tasks campaign fetch error:", fetchError);
+      setError(fetchError.message || "Unable to load campaigns.");
+      setCampaigns([]);
+      setLoading(false);
+      return;
+    }
+
+    setCampaigns((data || []).map(mapCampaign));
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadCampaigns() {
+      if (!isSupabaseConfigured || !supabase) {
+        if (active) {
+          setError("Supabase is not configured. Please check your environment variables.");
+          setLoading(false);
+        }
+        return;
+      }
+
+      const { data, error: fetchError } = await supabase
+        .from("campaigns")
+        .select("*")
+        .eq("status", "live")
+        .order("created_at", { ascending: false });
+
+      if (!active) return;
+
+      if (fetchError) {
+        console.error("Tasks campaign fetch error:", fetchError);
+        setError(fetchError.message || "Unable to load campaigns.");
+        setCampaigns([]);
+      } else {
+        setCampaigns((data || []).map(mapCampaign));
+        setError("");
+      }
+
+      setLoading(false);
+    }
+
+    loadCampaigns();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const categories = useMemo(() => {
+    const available = campaigns
+      .map((campaign) => campaign.category)
+      .filter(Boolean);
+
+    return ["All", ...new Set(available)];
+  }, [campaigns]);
 
   const filteredCampaigns = useMemo(() => {
     return campaigns.filter((campaign) => {
@@ -385,11 +427,14 @@ export default function TasksPage() {
 
       return matchesCategory && matchesSearch;
     });
-  }, [search, activeCategory]);
+  }, [campaigns, search, activeCategory]);
 
-  const liveCount = campaigns.filter((item) => item.isLive).length;
   const featuredCount = campaigns.filter(
     (item) => item.isFeatured
+  ).length;
+
+  const liveCount = campaigns.filter(
+    (item) => item.isLive
   ).length;
 
   return (
@@ -434,6 +479,7 @@ export default function TasksPage() {
 
         <div className="mb-5 flex items-center gap-3 rounded-2xl border border-white/10 bg-[#141414] px-4 py-3">
           <Search className="h-5 w-5 text-gray-500" />
+
           <input
             type="search"
             value={search}
@@ -441,6 +487,7 @@ export default function TasksPage() {
             placeholder="Search campaigns..."
             className="w-full bg-transparent text-sm text-white outline-none placeholder:text-gray-600"
           />
+
           <Filter className="h-5 w-5 text-yellow-400" />
         </div>
 
@@ -462,13 +509,44 @@ export default function TasksPage() {
         </div>
 
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-bold text-white">Available Campaigns</h2>
+          <h2 className="font-bold text-white">
+            Available Campaigns
+          </h2>
+
           <span className="text-xs text-gray-500">
             {filteredCampaigns.length} results
           </span>
         </div>
 
-        {filteredCampaigns.length > 0 ? (
+        {loading ? (
+          <div className="rounded-3xl border border-white/10 bg-[#141414] px-5 py-14 text-center">
+            <RefreshCw className="mx-auto mb-3 h-8 w-8 animate-spin text-yellow-400" />
+            <h3 className="font-bold text-white">
+              Loading campaigns...
+            </h3>
+            <p className="mt-2 text-sm text-gray-500">
+              Please wait while we fetch live offers.
+            </p>
+          </div>
+        ) : error ? (
+          <div className="rounded-3xl border border-red-500/20 bg-[#141414] px-5 py-10 text-center">
+            <AlertCircle className="mx-auto mb-3 h-9 w-9 text-red-400" />
+            <h3 className="font-bold text-white">
+              Unable to load campaigns
+            </h3>
+            <p className="mt-2 break-words text-sm text-gray-500">
+              {error}
+            </p>
+            <button
+              type="button"
+              onClick={fetchCampaigns}
+              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Try Again
+            </button>
+          </div>
+        ) : filteredCampaigns.length > 0 ? (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             {filteredCampaigns.map((campaign) => (
               <CampaignCard
@@ -481,9 +559,15 @@ export default function TasksPage() {
         ) : (
           <div className="rounded-3xl border border-white/10 bg-[#141414] px-5 py-12 text-center">
             <Gift className="mx-auto mb-3 h-10 w-10 text-gray-600" />
-            <h3 className="font-bold text-white">No campaigns found</h3>
+
+            <h3 className="font-bold text-white">
+              No campaigns found
+            </h3>
+
             <p className="mt-2 text-sm text-gray-500">
-              Try another search or category.
+              {campaigns.length === 0
+                ? "New live campaigns will appear here when available."
+                : "Try another search or category."}
             </p>
           </div>
         )}
