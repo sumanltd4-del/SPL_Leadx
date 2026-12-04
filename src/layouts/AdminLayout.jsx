@@ -8,6 +8,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
+
 import {
   LayoutDashboard,
   Megaphone,
@@ -23,17 +24,16 @@ import {
   X,
   LogOut,
   ChevronRight,
-  Search,
   Activity,
   UserCog,
   FileText,
   BarChart3,
   Plus,
-  ArrowUpRight,
   Clock3,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
+import CampaignsPage from "../pages/CampaignsPage";
 
 const adminNavigation = [
   { label: "Overview", path: "/admin", icon: LayoutDashboard, end: true, group: "MAIN MENU" },
@@ -319,7 +319,7 @@ function AdminRoutes() {
     <Routes>
       <Route index element={<AdminOverview />} />
 
-      <Route path="campaigns" element={<AdminPlaceholder title="Campaign Management" description="Create, publish, pause, edit and manage campaigns with reward, eligibility, terms and lead form settings." icon={Megaphone} />} />
+      <Route path="campaigns" element={<CampaignsPage />} />
 
       <Route path="users" element={<AdminPlaceholder title="User Management" description="Manage partner accounts, user status, profiles, KYC and account permissions." icon={Users} />} />
 
