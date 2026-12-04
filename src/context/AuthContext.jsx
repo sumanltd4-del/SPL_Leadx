@@ -6,16 +6,31 @@ import {
   useEffect,
   useState,
 } from "react";
-import { supabase, isSupabaseConfigured } from "../lib/supabase";
+
+import {
+  supabase,
+  isSupabaseConfigured,
+} from "../lib/supabase";
 
 const AuthContext = createContext(null);
+
+const getRedirectUrl = (path = "") => {
+  if (typeof window === "undefined") return undefined;
+
+  return `${window.location.origin}${path}`;
+};
+
+const configurationError = () =>
+  new Error(
+    "SPL LEADX authentication is not configured yet. Supabase setup is required."
+  );
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Load existing login session and listen for authentication changes
+  // Initialize authentication and restore saved session
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
       setLoading(false);
@@ -26,16 +41,17 @@ export function AuthProvider({ children }) {
 
     const initializeAuth = async () => {
       try {
-        const { data, error } = await supabase.auth.getSession();
+        const { data, error } =
+          await supabase.auth.getSession();
 
         if (error) throw error;
 
         if (mounted) {
-          setSession(data.session);
+          setSession(data.session ?? null);
           setUser(data.session?.user ?? null);
         }
       } catch (error) {
-        console.error("Auth initialization error:", error);
+        console.error("SPL LEADX Auth Error:", error);
 
         if (mounted) {
           setSession(null);
@@ -50,13 +66,15 @@ export function AuthProvider({ children }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      if (mounted) {
-        setSession(newSession);
+    } = supabase.auth.onAuthStateChange(
+      (_event, newSession) => {
+        if (!mounted) return;
+
+        setSession(newSession ?? null);
         setUser(newSession?.user ?? null);
         setLoading(false);
       }
-    });
+    );
 
     return () => {
       mounted = false;
@@ -69,37 +87,53 @@ export function AuthProvider({ children }) {
     if (!isSupabaseConfigured || !supabase) {
       return {
         configured: false,
-        error: new Error(
-          "Authentication is not configured. Please connect Supabase first."
-        ),
+        error: configurationError(),
       };
     }
 
-    return { configured: true, error: null };
+    return {
+      configured: true,
+      error: null,
+    };
   }, []);
 
-  // Register a new account using email and password
+  // Register a new SPL LEADX account
   const register = useCallback(
-    async ({ name, email, password, phone, referralCode }) => {
+    async ({
+      name,
+      email,
+      password,
+      phone,
+      referralCode = "",
+    }) => {
       const config = checkConfiguration();
 
       if (!config.configured) {
         return { data: null, error: config.error };
       }
 
+      if (!name?.trim() || !email?.trim() || !password || !phone?.trim()) {
+        return {
+          data: null,
+          error: new Error("Please complete all required fields."),
+        };
+      }
+
       try {
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim().toLowerCase(),
-          password,
-          options: {
-            emailRedirectTo: window.location.origin,
-            data: {
-              full_name: name.trim(),
-              phone: phone.trim(),
-              referral_code: referralCode?.trim() || null,
+        const { data, error } =
+          await supabase.auth.signUp({
+            email: email.trim().toLowerCase(),
+            password,
+            options: {
+              emailRedirectTo: getRedirectUrl("/login"),
+              data: {
+                full_name: name.trim(),
+                phone: phone.trim(),
+                referral_code:
+                  referralCode.trim().toUpperCase() || null,
+              },
             },
-          },
-        });
+          });
 
         return { data, error };
       } catch (error) {
@@ -109,7 +143,34 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Login with email and password
+  // Resend email verification
+  const resendVerificationEmail = useCallback(
+    async (email) => {
+      const config = checkConfiguration();
+
+      if (!config.configured) {
+        return { data: null, error: config.error };
+      }
+
+      try {
+        const { data, error } =
+          await supabase.auth.resend({
+            type: "signup",
+            email: email.trim().toLowerCase(),
+            options: {
+              emailRedirectTo: getRedirectUrl("/login"),
+            },
+          });
+
+        return { data, error };
+      } catch (error) {
+        return { data: null, error };
+      }
+    },
+    [checkConfiguration]
+  );
+
+  // Login using email and password
   const login = useCallback(
     async (email, password) => {
       const config = checkConfiguration();
@@ -147,7 +208,7 @@ export function AuthProvider({ children }) {
           await supabase.auth.resetPasswordForEmail(
             email.trim().toLowerCase(),
             {
-              redirectTo: `${window.location.origin}/reset-password`,
+              redirectTo: getRedirectUrl("/reset-password"),
             }
           );
 
@@ -159,7 +220,7 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Update password for an authenticated recovery session
+  // Update password after recovery
   const updatePassword = useCallback(
     async (newPassword) => {
       const config = checkConfiguration();
@@ -168,10 +229,20 @@ export function AuthProvider({ children }) {
         return { data: null, error: config.error };
       }
 
+      if (!newPassword || newPassword.length < 8) {
+        return {
+          data: null,
+          error: new Error(
+            "Password must contain at least 8 characters."
+          ),
+        };
+      }
+
       try {
-        const { data, error } = await supabase.auth.updateUser({
-          password: newPassword,
-        });
+        const { data, error } =
+          await supabase.auth.updateUser({
+            password: newPassword,
+          });
 
         return { data, error };
       } catch (error) {
@@ -181,7 +252,7 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Logout current user
+  // Logout current account
   const logout = useCallback(async () => {
     const config = checkConfiguration();
 
@@ -203,7 +274,7 @@ export function AuthProvider({ children }) {
     }
   }, [checkConfiguration]);
 
-  // Refresh current session
+  // Refresh authentication session
   const refreshSession = useCallback(async () => {
     const config = checkConfiguration();
 
@@ -212,10 +283,11 @@ export function AuthProvider({ children }) {
     }
 
     try {
-      const { data, error } = await supabase.auth.refreshSession();
+      const { data, error } =
+        await supabase.auth.refreshSession();
 
       if (!error) {
-        setSession(data.session);
+        setSession(data.session ?? null);
         setUser(data.session?.user ?? null);
       }
 
@@ -229,9 +301,16 @@ export function AuthProvider({ children }) {
     user,
     session,
     loading,
+
     isAuthenticated: Boolean(session?.user),
+    isEmailVerified: Boolean(
+      user?.email_confirmed_at
+    ),
+
     isSupabaseConfigured,
+
     register,
+    resendVerificationEmail,
     login,
     logout,
     resetPassword,
@@ -246,7 +325,7 @@ export function AuthProvider({ children }) {
   );
 }
 
-// Access authentication functions from any component
+// Access authentication from any component
 export function useAuth() {
   const context = useContext(AuthContext);
 
