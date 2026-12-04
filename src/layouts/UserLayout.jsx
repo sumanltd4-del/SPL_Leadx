@@ -33,6 +33,7 @@ import LegalPage from "../pages/LegalPage.jsx";
 import NotificationsPage from "../pages/NotificationsPage.jsx";
 import SupportPage from "../pages/SupportPage.jsx";
 import WalletPage from "../pages/WalletPage.jsx";
+import ReferralPage from "../pages/ReferralPage.jsx";
 
 const navigation = [
   {
@@ -77,11 +78,7 @@ function PlaceholderPage({ title, description }) {
   return (
     <div className="rounded-3xl border border-white/10 bg-white/[0.035] p-8 text-center text-white">
       <h1 className="text-2xl font-bold">{title}</h1>
-
-      <p className="mt-3 text-sm text-slate-400">
-        {description}
-      </p>
-
+      <p className="mt-3 text-sm text-slate-400">{description}</p>
       <p className="mt-5 text-xs text-amber-300">
         This section is being prepared.
       </p>
@@ -93,9 +90,7 @@ function DashboardPage() {
   return (
     <div className="space-y-6 text-white">
       <div className="rounded-3xl border border-amber-400/20 bg-gradient-to-br from-[#1d2b45] to-[#101323] p-6 sm:p-8">
-        <p className="text-sm text-amber-300">
-          Welcome to SPL LEADX
-        </p>
+        <p className="text-sm text-amber-300">Welcome to SPL LEADX</p>
 
         <h1 className="mt-2 text-3xl font-bold">
           Your earning journey starts here.
@@ -118,10 +113,7 @@ function DashboardPage() {
             className="rounded-2xl border border-white/10 bg-white/[0.035] p-5"
           >
             <p className="font-semibold">{title}</p>
-
-            <p className="mt-2 text-sm text-slate-400">
-              {description}
-            </p>
+            <p className="mt-2 text-sm text-slate-400">{description}</p>
           </div>
         ))}
       </div>
@@ -131,7 +123,6 @@ function DashboardPage() {
 
 export default function UserLayout() {
   const { user, logout } = useAuth();
-
   const location = useLocation();
 
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
@@ -162,9 +153,7 @@ export default function UserLayout() {
             key={item.path}
             to={item.path}
             end={item.end}
-            onClick={() => {
-              if (mobile) setSidebarOpen(false);
-            }}
+            onClick={() => mobile && setSidebarOpen(false)}
             className={({ isActive }) =>
               `flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-300 ${
                 isActive
@@ -174,13 +163,8 @@ export default function UserLayout() {
             }
           >
             <Icon size={19} />
-
             <span>{item.label}</span>
-
-            <ChevronRight
-              size={15}
-              className="ml-auto opacity-40"
-            />
+            <ChevronRight size={15} className="ml-auto opacity-40" />
           </NavLink>
         );
       })}
@@ -189,8 +173,6 @@ export default function UserLayout() {
 
   return (
     <div className="min-h-screen bg-[#080d18]">
-
-      {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
         <button
           type="button"
@@ -200,12 +182,9 @@ export default function UserLayout() {
         />
       )}
 
-      {/* Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-white/10 bg-[#0c1424] p-5 transition-transform duration-300 lg:translate-x-0 ${
-          sidebarOpen
-            ? "translate-x-0"
-            : "-translate-x-full"
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <div className="mb-8 flex items-center justify-between">
@@ -234,7 +213,6 @@ export default function UserLayout() {
 
         <NavItems mobile />
 
-        {/* Sidebar User Profile */}
         <div className="mt-auto border-t border-white/10 pt-5">
           <div className="mb-4 flex items-center gap-3 rounded-xl bg-white/[0.04] p-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-400/10 text-amber-300">
@@ -263,10 +241,7 @@ export default function UserLayout() {
         </div>
       </aside>
 
-      {/* Main Content */}
       <div className="min-h-screen lg:pl-72">
-
-        {/* Header */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/10 bg-[#080d18]/90 px-4 backdrop-blur-xl sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -297,13 +272,9 @@ export default function UserLayout() {
           </NavLink>
         </header>
 
-        {/* Page Routes */}
         <main className="mx-auto max-w-[1600px] p-4 pb-24 sm:p-6 lg:p-8">
           <Routes>
-            <Route
-              index
-              element={<DashboardPage />}
-            />
+            <Route index element={<DashboardPage />} />
 
             <Route
               path="tasks"
@@ -315,60 +286,28 @@ export default function UserLayout() {
               }
             />
 
-            <Route
-              path="wallet"
-              element={<WalletPage />}
-            />
+            <Route path="wallet" element={<WalletPage />} />
 
-            <Route
-              path="referrals"
-              element={
-                <PlaceholderPage
-                  title="Referral Program"
-                  description="Invite friends and track referral rewards here."
-                />
-              }
-            />
+            <Route path="referrals" element={<ReferralPage />} />
 
-            <Route
-              path="notifications"
-              element={<NotificationsPage />}
-            />
+            <Route path="notifications" element={<NotificationsPage />} />
 
-            <Route
-              path="support"
-              element={<SupportPage />}
-            />
+            <Route path="support" element={<SupportPage />} />
 
-            <Route
-              path="profile"
-              element={<ProfilePage />}
-            />
+            <Route path="profile" element={<ProfilePage />} />
 
             <Route
               path="profile/personal"
               element={<PersonalInformationPage />}
             />
 
-            <Route
-              path="profile/bank"
-              element={<BankDetailsPage />}
-            />
+            <Route path="profile/bank" element={<BankDetailsPage />} />
 
-            <Route
-              path="profile/kyc"
-              element={<KYCPage />}
-            />
+            <Route path="profile/kyc" element={<KYCPage />} />
 
-            <Route
-              path="profile/security"
-              element={<SecurityPage />}
-            />
+            <Route path="profile/security" element={<SecurityPage />} />
 
-            <Route
-              path="profile/legal"
-              element={<LegalPage />}
-            />
+            <Route path="profile/legal" element={<LegalPage />} />
 
             <Route
               path="*"
@@ -378,7 +317,6 @@ export default function UserLayout() {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
       <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-white/10 bg-[#0c1424]/95 px-1 py-2 backdrop-blur-xl lg:hidden">
         {navigation
           .filter((item) =>
