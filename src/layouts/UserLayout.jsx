@@ -19,6 +19,7 @@ import {
   Menu,
   X,
   Sparkles,
+  ClipboardList,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext.jsx";
@@ -34,10 +35,12 @@ import SupportPage from "../pages/SupportPage.jsx";
 import WalletPage from "../pages/WalletPage.jsx";
 import ReferralPage from "../pages/ReferralPage.jsx";
 import TasksPage from "../pages/TasksPage.jsx";
+import MyLeadsPage from "../pages/MyLeadsPage.jsx";
 
 const navigation = [
   { label: "Dashboard", path: "/app", icon: LayoutDashboard },
   { label: "Explore Tasks", path: "/app/tasks", icon: BriefcaseBusiness },
+  { label: "My Leads", path: "/app/leads", icon: ClipboardList },
   { label: "My Wallet", path: "/app/wallet", icon: Wallet },
   { label: "Referrals", path: "/app/referrals", icon: Users },
   { label: "Notifications", path: "/app/notifications", icon: Bell },
@@ -120,6 +123,30 @@ function DashboardPage() {
         </div>
       </section>
 
+      <section className="grid gap-4 sm:grid-cols-2">
+        <NavLink
+          to="/app/tasks"
+          className="rounded-2xl border border-white/10 bg-[#111c30] p-5 transition hover:border-amber-400/30"
+        >
+          <BriefcaseBusiness className="text-amber-300" size={22} />
+          <h3 className="mt-3 font-bold text-white">Explore Campaigns</h3>
+          <p className="mt-1 text-xs leading-5 text-slate-400">
+            Discover available earning opportunities.
+          </p>
+        </NavLink>
+
+        <NavLink
+          to="/app/leads"
+          className="rounded-2xl border border-white/10 bg-[#111c30] p-5 transition hover:border-blue-400/30"
+        >
+          <ClipboardList className="text-blue-300" size={22} />
+          <h3 className="mt-3 font-bold text-white">Track My Leads</h3>
+          <p className="mt-1 text-xs leading-5 text-slate-400">
+            Check your submitted lead status and updates.
+          </p>
+        </NavLink>
+      </section>
+
       <section className="rounded-2xl border border-white/10 bg-[#111c30] p-5">
         <h2 className="font-bold text-white">Get started</h2>
         <p className="mt-2 text-sm leading-6 text-slate-400">
@@ -127,14 +154,6 @@ function DashboardPage() {
           proceeding. Your real earnings and task status will appear here
           after the backend is connected.
         </p>
-
-        <NavLink
-          to="/app/tasks"
-          className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-amber-300 hover:text-amber-200"
-        >
-          View available tasks
-          <span aria-hidden="true">→</span>
-        </NavLink>
       </section>
     </div>
   );
@@ -204,7 +223,7 @@ function UserLayout() {
 
           <NavItems />
 
-          <div className="absolute bottom-6 w-52">
+          <div className="mt-8">
             <div className="mb-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
               <p className="truncate text-sm font-semibold text-white">
                 {user?.email || "User Account"}
@@ -263,8 +282,14 @@ function UserLayout() {
           </header>
 
           {menuOpen && (
-            <div className="fixed inset-0 z-40 bg-black/60 lg:hidden">
-              <div className="h-full w-72 border-r border-white/10 bg-[#0b1424] p-5">
+            <div
+              className="fixed inset-0 z-40 bg-black/60 lg:hidden"
+              onClick={() => setMenuOpen(false)}
+            >
+              <div
+                className="h-full w-72 border-r border-white/10 bg-[#0b1424] p-5"
+                onClick={(event) => event.stopPropagation()}
+              >
                 <div className="mb-8 flex items-center justify-between">
                   <p className="font-black tracking-wide">
                     SPL <span className="text-amber-400">LEADX</span>
@@ -296,6 +321,7 @@ function UserLayout() {
             <Routes>
               <Route index element={<DashboardPage />} />
               <Route path="tasks" element={<TasksPage />} />
+              <Route path="leads" element={<MyLeadsPage />} />
               <Route path="wallet" element={<WalletPage />} />
               <Route path="referrals" element={<ReferralPage />} />
               <Route path="notifications" element={<NotificationsPage />} />
