@@ -23,6 +23,8 @@ import {
   Sparkles,
 } from "lucide-react";
 
+import ProfilePage from "../pages/ProfilePage.jsx";
+
 const navigation = [
   { label: "Dashboard", path: "/app", icon: LayoutDashboard, end: true },
   { label: "Explore Offers", path: "/app/campaigns", icon: BriefcaseBusiness },
@@ -240,6 +242,7 @@ function PageRoutes() {
   return (
     <Routes>
       <Route index element={<DashboardHome />} />
+
       <Route
         path="campaigns"
         element={
@@ -250,6 +253,7 @@ function PageRoutes() {
           />
         }
       />
+
       <Route
         path="wallet"
         element={
@@ -260,6 +264,7 @@ function PageRoutes() {
           />
         }
       />
+
       <Route
         path="referrals"
         element={
@@ -270,6 +275,7 @@ function PageRoutes() {
           />
         }
       />
+
       <Route
         path="notifications"
         element={
@@ -280,6 +286,7 @@ function PageRoutes() {
           />
         }
       />
+
       <Route
         path="support"
         element={
@@ -290,16 +297,9 @@ function PageRoutes() {
           />
         }
       />
-      <Route
-        path="profile"
-        element={
-          <EmptyPage
-            title="My Profile"
-            description="Your personal details, KYC and bank account settings will appear here."
-            icon={UserRound}
-          />
-        }
-      />
+
+      <Route path="profile" element={<ProfilePage />} />
+
       <Route path="*" element={<Navigate to="/app" replace />} />
     </Routes>
   );
@@ -310,11 +310,7 @@ export default function UserLayout() {
   const location = useLocation();
 
   const currentPage =
-    navigation.find(
-      (item) =>
-        item.path === location.pathname &&
-        (item.end ? true : true)
-    ) || navigation[0];
+    navigation.find((item) => item.path === location.pathname) || navigation[0];
 
   return (
     <div className="min-h-screen bg-[#080d19] text-white">
@@ -403,7 +399,17 @@ export default function UserLayout() {
                 }
               >
                 <Icon size={19} />
-                <span>{item.label === "Explore Offers" ? "Offers" : item.label === "My Wallet" ? "Wallet" : item.label === "Dashboard" ? "Home" : item.label === "My Profile" ? "Profile" : item.label}</span>
+                <span>
+                  {item.label === "Explore Offers"
+                    ? "Offers"
+                    : item.label === "My Wallet"
+                      ? "Wallet"
+                      : item.label === "Dashboard"
+                        ? "Home"
+                        : item.label === "My Profile"
+                          ? "Profile"
+                          : item.label}
+                </span>
               </NavLink>
             );
           })}
