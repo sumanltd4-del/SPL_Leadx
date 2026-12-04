@@ -3,7 +3,7 @@
   "id": "/",
   "name": "SPL LEADX - Earn More Opportunities",
   "short_name": "SPL LEADX",
-  "description": "Discover earning opportunities, manage leads and track your rewards with SPL LEADX.",
+  "description": "Earn, Connect and Grow with SPL LEADX. Discover earning opportunities, manage leads and track your rewards.",
   "lang": "en-IN",
   "dir": "ltr",
   "start_url": "/",
@@ -21,18 +21,66 @@
     "finance",
     "productivity"
   ],
+  "prefer_related_applications": false,
   "icons": [
     {
-      "src": "/icons/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icons/spl-leadx-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icons/spl-leadx-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/spl-leadx-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Dashboard",
+      "short_name": "Dashboard",
+      "description": "Open your SPL LEADX dashboard",
+      "url": "/app",
+      "icons": [
+        {
+          "src": "/icons/spl-leadx-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Campaigns",
+      "short_name": "Campaigns",
+      "description": "Explore available campaigns",
+      "url": "/app/campaigns",
+      "icons": [
+        {
+          "src": "/icons/spl-leadx-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Wallet",
+      "short_name": "Wallet",
+      "description": "View your wallet",
+      "url": "/app/wallet",
+      "icons": [
+        {
+          "src": "/icons/spl-leadx-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }
