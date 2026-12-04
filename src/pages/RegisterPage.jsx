@@ -14,11 +14,13 @@ import {
   ArrowLeft,
   CheckCircle2
 } from "lucide-react";
+import DownloadAppButton from "../components/ui/DownloadAppButton";
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [accepted, setAccepted] = useState(false);
+
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -27,14 +29,22 @@ export default function RegisterPage() {
     confirmPassword: "",
     referralCode: ""
   });
+
   const [error, setError] = useState("");
 
   function updateField(event) {
     const { name, value } = event.target;
+
     setForm((previous) => ({
       ...previous,
-      [name]: value
+      [name]: name === "referralCode"
+        ? value.toUpperCase()
+        : name === "mobile"
+          ? value.replace(/\D/g, "").slice(0, 10)
+          : value
     }));
+
+    if (error) setError("");
   }
 
   function handleSubmit(event) {
@@ -46,7 +56,7 @@ export default function RegisterPage() {
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       setError("Please enter a valid email address.");
       return;
     }
@@ -71,7 +81,9 @@ export default function RegisterPage() {
       return;
     }
 
-    setError("Registration service is being connected. Please try again after backend integration.");
+    setError(
+      "Account registration is not connected yet. Backend integration is required before accounts can be created."
+    );
   }
 
   const fields = [
@@ -98,12 +110,39 @@ export default function RegisterPage() {
       type: "tel",
       icon: Phone,
       autoComplete: "tel",
-      maxLength: 10
+      inputMode: "numeric"
     }
   ];
 
+  const inputStyle =
+    "input-premium block w-full min-w-0 !pl-12 !pr-4";
+
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-8 sm:py-10">
+
+      {/* Autofill styling: prevent bright browser autofill backgrounds */}
+      <style>{`
+        .spl-register-input:-webkit-autofill,
+        .spl-register-input:-webkit-autofill:hover,
+        .spl-register-input:-webkit-autofill:focus,
+        .spl-register-input:-webkit-autofill:active {
+          -webkit-text-fill-color: #f8fafc !important;
+          caret-color: #f8fafc !important;
+          -webkit-box-shadow: 0 0 0 1000px #0b1425 inset !important;
+          box-shadow: 0 0 0 1000px #0b1425 inset !important;
+          transition: background-color 99999s ease-out 0s;
+        }
+
+        .spl-register-input {
+          color-scheme: dark;
+          color: #f8fafc;
+        }
+
+        .spl-register-input::placeholder {
+          color: #64748b;
+          opacity: 1;
+        }
+      `}</style>
 
       <div className="pointer-events-none absolute -left-20 top-10 h-72 w-72 rounded-full bg-blue-600/10 blur-[100px]" />
       <div className="pointer-events-none absolute -right-20 bottom-10 h-72 w-72 rounded-full bg-yellow-500/10 blur-[100px]" />
@@ -116,18 +155,21 @@ export default function RegisterPage() {
       >
         <Link
           to="/"
-          className="mb-6 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-yellow-400"
+          className="mb-6 inline-flex items-center gap-2 text-sm text-slate-400 transition hover:text-yellow-400"
         >
           <ArrowLeft size={17} />
           Back to Home
         </Link>
 
-        <div className="glass-card p-6 shadow-2xl sm:p-9">
+        <div className="glass-card rounded-3xl p-5 shadow-2xl sm:p-9">
 
+          {/* Brand */}
           <div className="mb-7 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-yellow-200 to-yellow-600 text-3xl font-extrabold text-black shadow-lg">
-              S
-            </div>
+            <img
+              src="/icons/spl-leadx-icon-192.png"
+              alt="SPL LEADX Logo"
+              className="mx-auto mb-4 h-16 w-16 rounded-2xl object-cover shadow-lg"
+            />
 
             <h1 className="text-2xl font-extrabold text-white">
               Create Your <span className="gold-text">Account</span>
@@ -140,6 +182,7 @@ export default function RegisterPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
 
+            {/* Name, Email and Mobile */}
             {fields.map((field) => {
               const Icon = field.icon;
 
@@ -155,19 +198,23 @@ export default function RegisterPage() {
                   <div className="relative">
                     <Icon
                       size={18}
-                      className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400"
                     />
 
                     <input
                       id={field.name}
                       name={field.name}
                       type={field.type}
+                      inputMode={field.inputMode}
                       autoComplete={field.autoComplete}
+                      autoCapitalize={field.name === "name" ? "words" : "none"}
+                      spellCheck={false}
                       placeholder={field.placeholder}
                       value={form[field.name]}
                       onChange={updateField}
-                      maxLength={field.maxLength}
-                      className="input-premium pl-11"
+                      maxLength={field.name === "mobile" ? 10 : undefined}
+                      className={`${inputStyle} spl-register-input`}
                       required
                     />
                   </div>
@@ -175,6 +222,7 @@ export default function RegisterPage() {
               );
             })}
 
+            {/* Password */}
             <div>
               <label
                 htmlFor="password"
@@ -186,7 +234,8 @@ export default function RegisterPage() {
               <div className="relative">
                 <LockKeyhole
                   size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400"
                 />
 
                 <input
@@ -197,7 +246,7 @@ export default function RegisterPage() {
                   placeholder="Minimum 8 characters"
                   value={form.password}
                   onChange={updateField}
-                  className="input-premium px-11"
+                  className={`${inputStyle} !pr-12 spl-register-input`}
                   required
                 />
 
@@ -205,13 +254,14 @@ export default function RegisterPage() {
                   type="button"
                   aria-label="Toggle password visibility"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400"
+                  className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition hover:text-yellow-400"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
             </div>
 
+            {/* Confirm Password */}
             <div>
               <label
                 htmlFor="confirmPassword"
@@ -223,7 +273,8 @@ export default function RegisterPage() {
               <div className="relative">
                 <LockKeyhole
                   size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400"
                 />
 
                 <input
@@ -234,7 +285,7 @@ export default function RegisterPage() {
                   placeholder="Re-enter your password"
                   value={form.confirmPassword}
                   onChange={updateField}
-                  className="input-premium px-11"
+                  className={`${inputStyle} !pr-12 spl-register-input`}
                   required
                 />
 
@@ -242,13 +293,14 @@ export default function RegisterPage() {
                   type="button"
                   aria-label="Toggle confirm password visibility"
                   onClick={() => setShowConfirm(!showConfirm)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400"
+                  className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition hover:text-yellow-400"
                 >
                   {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
             </div>
 
+            {/* Referral Code */}
             <div>
               <label
                 htmlFor="referralCode"
@@ -260,27 +312,32 @@ export default function RegisterPage() {
               <div className="relative">
                 <Gift
                   size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-yellow-400"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-yellow-400"
                 />
 
                 <input
                   id="referralCode"
                   name="referralCode"
                   type="text"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
                   placeholder="Enter referral code"
                   value={form.referralCode}
                   onChange={updateField}
-                  className="input-premium pl-11 uppercase"
+                  className={`${inputStyle} spl-register-input uppercase`}
                 />
               </div>
             </div>
 
+            {/* Terms */}
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
               <input
                 type="checkbox"
                 checked={accepted}
                 onChange={(event) => setAccepted(event.target.checked)}
-                className="mt-1 h-4 w-4 accent-yellow-400"
+                className="mt-1 h-4 w-4 shrink-0 accent-yellow-400"
               />
 
               <span className="text-xs leading-6 text-slate-400">
@@ -302,15 +359,18 @@ export default function RegisterPage() {
               </span>
             </label>
 
+            {/* Error */}
             {error && (
               <div
                 role="alert"
+                aria-live="polite"
                 className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-xs leading-5 text-red-300"
               >
                 {error}
               </div>
             )}
 
+            {/* Create Account */}
             <button
               type="submit"
               className="gold-button flex w-full items-center justify-center gap-2 py-4"
@@ -321,6 +381,18 @@ export default function RegisterPage() {
 
           </form>
 
+          {/* APK Download */}
+          <div className="mt-5">
+            <div className="mb-3 flex items-center gap-3">
+              <div className="h-px flex-1 bg-white/10" />
+              <span className="text-xs text-slate-500">GET THE ANDROID APP</span>
+              <div className="h-px flex-1 bg-white/10" />
+            </div>
+
+            <DownloadAppButton />
+          </div>
+
+          {/* Login */}
           <div className="my-6 flex items-center gap-3">
             <div className="h-px flex-1 bg-white/10" />
             <span className="text-xs text-slate-500">ALREADY REGISTERED?</span>
