@@ -1,27 +1,34 @@
 
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// Supabase Project URL
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "";
 
-const isConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+// Support both modern Publishable Key and legacy Anon Key
+const supabaseKey =
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  "";
 
-if (!isConfigured) {
+export const isSupabaseConfigured = Boolean(
+  supabaseUrl && supabaseKey
+);
+
+if (!isSupabaseConfigured) {
   console.warn(
-    "SPL LEADX: Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment variables."
+    "SPL LEADX: Supabase is not configured. Please add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY to Vercel Environment Variables."
   );
 }
 
-export const supabase = isConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey, {
+export const supabase = isSupabaseConfigured
+  ? createClient(supabaseUrl, supabaseKey, {
       auth: {
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: true,
-      },
+        flowType: "pkce"
+      }
     })
   : null;
-
-export const isSupabaseConfigured = isConfigured;
 
 export default supabase;
