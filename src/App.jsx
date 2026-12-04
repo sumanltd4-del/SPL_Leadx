@@ -4,6 +4,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import LandingPage from "./pages/LandingPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
+import PartnerLoginPage from "./pages/PartnerLoginPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 
 import UserLayout from "./layouts/UserLayout.jsx";
@@ -16,6 +17,12 @@ function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+
+      {/* Partner / Admin Login */}
+      <Route
+        path="/partner-login"
+        element={<PartnerLoginPage />}
+      />
 
       {/* User Application */}
       <Route path="/app/*" element={<UserLayout />} />
