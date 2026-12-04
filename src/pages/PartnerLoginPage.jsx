@@ -13,12 +13,14 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
+import { supabase } from "../lib/supabase";
 
 export default function PartnerLoginPage() {
   const navigate = useNavigate();
+
   const { login, isSupabaseConfigured } = useAuth();
 
-  const [email, setEmail] = useState("sumanltd4@gmail.com");
+  const [email, setEmail] = useState("agsuman89@gmail.com");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -33,52 +35,59 @@ export default function PartnerLoginPage() {
       return;
     }
 
-    if (!isSupabaseConfigured) {
-      setError(
-        "Partner authentication is not configured yet. Please set up Supabase first."
-      );
+    if (!isSupabaseConfigured || !supabase) {
+      setError("Supabase authentication is not configured.");
       return;
     }
 
     setLoading(true);
 
     try {
+      // Step 1: Authenticate with Supabase.
       const result = await login(email, password);
 
       if (result.error) {
-        setError(result.error.message || "Login failed.");
-        return;
+        throw result.error;
       }
 
       const loggedInUser = result.data?.user;
 
       if (!loggedInUser) {
-        setError("Unable to verify your account. Please try again.");
-        return;
+        throw new Error("Unable to verify your account.");
       }
 
-      // Role must be verified using trusted server-side data.
-      // User metadata is not accepted as proof of admin access.
-      const { supabase } = await import("../lib/supabase");
-
-      const { data: profile, error: profileError } =
+      // Step 2: Verify role from the protected user_roles table.
+      const { data: roleData, error: roleError } =
         await supabase
-          .from("profiles")
+          .from("user_roles")
           .select("role")
           .eq("id", loggedInUser.id)
           .maybeSingle();
 
-      if (profileError || profile?.role !== "admin") {
-        await supabase.auth.signOut();
-        setError(
-          "Partner access denied. This account is not authorized as an admin."
+      if (roleError) {
+        throw new Error(
+          "Unable to verify admin access. Please try again."
         );
+      }
+
+      // Step 3: Reject accounts without admin role.
+      if (roleData?.role !== "admin") {
+        await supabase.auth.signOut();
+
+        setError(
+          "Access denied. This account is not authorized for the Partner Portal."
+        );
+
         return;
       }
 
+      // Step 4: Open Admin Dashboard.
       navigate("/admin", { replace: true });
+
     } catch (err) {
-      setError(err.message || "Something went wrong.");
+      setError(
+        err?.message || "Login failed. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -88,17 +97,18 @@ export default function PartnerLoginPage() {
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#080E19] px-4 py-10 text-white">
 
       <div className="pointer-events-none absolute -left-28 top-10 h-72 w-72 rounded-full bg-blue-500/10 blur-[100px]" />
+
       <div className="pointer-events-none absolute -right-28 bottom-10 h-72 w-72 rounded-full bg-amber-400/10 blur-[100px]" />
 
       <div className="relative w-full max-w-md">
 
         <button
           type="button"
-          onClick={() => navigate(-1)}
+          onClick={() => navigate("/app/profile")}
           className="mb-7 inline-flex items-center gap-2 text-sm text-slate-400 transition hover:text-white"
         >
           <ArrowLeft size={18} />
-          Back
+          Back to Profile
         </button>
 
         <section className="partner-login-glass rounded-3xl p-6 sm:p-8">
@@ -193,7 +203,7 @@ export default function PartnerLoginPage() {
               {loading ? (
                 <>
                   <LoaderCircle size={20} className="animate-spin" />
-                  Verifying...
+                  Verifying Access...
                 </>
               ) : (
                 <>
@@ -207,8 +217,9 @@ export default function PartnerLoginPage() {
 
           <div className="mt-6 rounded-xl border border-white/10 bg-white/5 p-3 text-center">
             <p className="text-xs leading-5 text-slate-400">
-              This portal is restricted to authorized SPL LEADX administrators.
-              All access is subject to server-side role verification.
+              Restricted Partner Portal.
+              Only authorized SPL LEADX administrators
+              can access this dashboard.
             </p>
           </div>
 
