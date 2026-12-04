@@ -16,7 +16,6 @@ const AuthContext = createContext(null);
 
 const getRedirectUrl = (path = "") => {
   if (typeof window === "undefined") return undefined;
-
   return `${window.location.origin}${path}`;
 };
 
@@ -30,7 +29,6 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Initialize authentication and restore saved session
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
       setLoading(false);
@@ -82,7 +80,6 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  // Check Supabase configuration
   const checkConfiguration = useCallback(() => {
     if (!isSupabaseConfigured || !supabase) {
       return {
@@ -97,7 +94,6 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  // Register a new SPL LEADX account
   const register = useCallback(
     async ({
       name,
@@ -148,7 +144,7 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Verify email using 6-digit signup OTP
+  // Verify email using 8-digit signup OTP
   const verifyEmailOtp = useCallback(
     async (email, token) => {
       const config = checkConfiguration();
@@ -157,10 +153,15 @@ export function AuthProvider({ children }) {
         return { data: null, error: config.error };
       }
 
-      if (!email?.trim() || !/^\d{6}$/.test(token?.trim() || "")) {
+      const cleanToken = token?.trim() || "";
+
+      if (
+        !email?.trim() ||
+        !/^\d{8}$/.test(cleanToken)
+      ) {
         return {
           data: null,
-          error: new Error("Please enter a valid 6-digit OTP."),
+          error: new Error("Please enter a valid 8-digit OTP."),
         };
       }
 
@@ -168,7 +169,7 @@ export function AuthProvider({ children }) {
         const { data, error } =
           await supabase.auth.verifyOtp({
             email: email.trim().toLowerCase(),
-            token: token.trim(),
+            token: cleanToken,
             type: "signup",
           });
 
@@ -219,7 +220,6 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Login using email and password
   const login = useCallback(
     async (email, password) => {
       const config = checkConfiguration();
@@ -243,7 +243,6 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Send password recovery email
   const resetPassword = useCallback(
     async (email) => {
       const config = checkConfiguration();
@@ -269,7 +268,6 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Update password after recovery
   const updatePassword = useCallback(
     async (newPassword) => {
       const config = checkConfiguration();
@@ -301,7 +299,6 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Logout current account
   const logout = useCallback(async () => {
     const config = checkConfiguration();
 
@@ -323,7 +320,6 @@ export function AuthProvider({ children }) {
     }
   }, [checkConfiguration]);
 
-  // Refresh authentication session
   const refreshSession = useCallback(async () => {
     const config = checkConfiguration();
 
@@ -350,12 +346,9 @@ export function AuthProvider({ children }) {
     user,
     session,
     loading,
-
     isAuthenticated: Boolean(session?.user),
     isEmailVerified: Boolean(user?.email_confirmed_at),
-
     isSupabaseConfigured,
-
     register,
     verifyEmailOtp,
     resendVerificationEmail,
@@ -373,7 +366,6 @@ export function AuthProvider({ children }) {
   );
 }
 
-// Access authentication from any component
 export function useAuth() {
   const context = useContext(AuthContext);
 
