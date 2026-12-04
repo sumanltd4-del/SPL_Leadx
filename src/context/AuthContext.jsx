@@ -112,7 +112,12 @@ export function AuthProvider({ children }) {
         return { data: null, error: config.error };
       }
 
-      if (!name?.trim() || !email?.trim() || !password || !phone?.trim()) {
+      if (
+        !name?.trim() ||
+        !email?.trim() ||
+        !password ||
+        !phone?.trim()
+      ) {
         return {
           data: null,
           error: new Error("Please complete all required fields."),
@@ -143,13 +148,57 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Resend email verification
+  // Verify email using 6-digit signup OTP
+  const verifyEmailOtp = useCallback(
+    async (email, token) => {
+      const config = checkConfiguration();
+
+      if (!config.configured) {
+        return { data: null, error: config.error };
+      }
+
+      if (!email?.trim() || !/^\d{6}$/.test(token?.trim() || "")) {
+        return {
+          data: null,
+          error: new Error("Please enter a valid 6-digit OTP."),
+        };
+      }
+
+      try {
+        const { data, error } =
+          await supabase.auth.verifyOtp({
+            email: email.trim().toLowerCase(),
+            token: token.trim(),
+            type: "signup",
+          });
+
+        if (!error && data?.session) {
+          setSession(data.session);
+          setUser(data.user ?? data.session.user);
+        }
+
+        return { data, error };
+      } catch (error) {
+        return { data: null, error };
+      }
+    },
+    [checkConfiguration]
+  );
+
+  // Resend email verification OTP
   const resendVerificationEmail = useCallback(
     async (email) => {
       const config = checkConfiguration();
 
       if (!config.configured) {
         return { data: null, error: config.error };
+      }
+
+      if (!email?.trim()) {
+        return {
+          data: null,
+          error: new Error("Please enter your email address."),
+        };
       }
 
       try {
@@ -303,13 +352,12 @@ export function AuthProvider({ children }) {
     loading,
 
     isAuthenticated: Boolean(session?.user),
-    isEmailVerified: Boolean(
-      user?.email_confirmed_at
-    ),
+    isEmailVerified: Boolean(user?.email_confirmed_at),
 
     isSupabaseConfigured,
 
     register,
+    verifyEmailOtp,
     resendVerificationEmail,
     login,
     logout,
