@@ -1,0 +1,17 @@
+
+User-agent: *
+Allow: /
+
+# Private user and admin areas
+Disallow: /app/
+Disallow: /admin/
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+
+# Prevent crawling of internal API paths
+Disallow: /api/
+
+# Sitemap
+Sitemap: https://YOUR-DOMAIN.com/sitemap.xml
