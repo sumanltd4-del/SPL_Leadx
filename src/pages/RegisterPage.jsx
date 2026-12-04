@@ -94,7 +94,9 @@ export default function RegisterPage() {
     }
 
     if (typeof register !== "function") {
-      setError("Registration service is not available. Please refresh and try again.");
+      setError(
+        "Registration service is not available. Please refresh and try again."
+      );
       return;
     }
 
@@ -117,7 +119,9 @@ export default function RegisterPage() {
           message.toLowerCase().includes("already exists") ||
           message.toLowerCase().includes("already been registered")
         ) {
-          setError("This email is already registered. Please sign in instead.");
+          setError(
+            "This email is already registered. Please sign in instead."
+          );
         } else if (message.toLowerCase().includes("password")) {
           setError("Please check your password and try again.");
         } else {
@@ -177,7 +181,7 @@ export default function RegisterPage() {
     "input-premium block w-full min-w-0 !pl-12 !pr-4";
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-8 sm:py-10">
+    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-8 sm:py-10">
 
       <style>{`
         .spl-register-input:-webkit-autofill,
@@ -314,7 +318,9 @@ export default function RegisterPage() {
                         type={field.type}
                         inputMode={field.inputMode}
                         autoComplete={field.autoComplete}
-                        autoCapitalize={field.name === "name" ? "words" : "none"}
+                        autoCapitalize={
+                          field.name === "name" ? "words" : "none"
+                        }
                         spellCheck={false}
                         placeholder={field.placeholder}
                         value={form[field.name]}
@@ -488,19 +494,11 @@ export default function RegisterPage() {
             </form>
           )}
 
-          <div className="mt-5">
-            <div className="mb-3 flex items-center gap-3">
-              <div className="h-px flex-1 bg-white/10" />
-              <span className="text-xs text-slate-500">GET THE ANDROID APP</span>
-              <div className="h-px flex-1 bg-white/10" />
-            </div>
-
-            <DownloadAppButton />
-          </div>
-
           <div className="my-6 flex items-center gap-3">
             <div className="h-px flex-1 bg-white/10" />
-            <span className="text-xs text-slate-500">ALREADY REGISTERED?</span>
+            <span className="text-xs text-slate-500">
+              ALREADY REGISTERED?
+            </span>
             <div className="h-px flex-1 bg-white/10" />
           </div>
 
@@ -514,6 +512,21 @@ export default function RegisterPage() {
           <p className="mt-6 text-center text-xs text-slate-500">
             <ShieldCheck size={14} className="mr-1 inline text-green-400" />
             Your information is protected.
+          </p>
+        </div>
+
+        {/* Android App Download - Bottom Center */}
+        <div className="mt-8 flex w-full flex-col items-center justify-center gap-3 pb-2">
+          <p className="text-center text-[11px] font-semibold tracking-[0.22em] text-slate-500">
+            GET THE ANDROID APP
+          </p>
+
+          <div className="w-full max-w-[260px]">
+            <DownloadAppButton />
+          </div>
+
+          <p className="text-center text-[11px] text-slate-600">
+            SPL LEADX • Earn. Connect. Grow.
           </p>
         </div>
       </motion.div>
