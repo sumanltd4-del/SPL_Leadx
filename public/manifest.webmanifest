@@ -1,0 +1,38 @@
+
+{
+  "id": "/",
+  "name": "SPL LEADX - Earn More Opportunities",
+  "short_name": "SPL LEADX",
+  "description": "Discover earning opportunities, manage leads and track your rewards with SPL LEADX.",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "theme_color": "#080E1C",
+  "background_color": "#080E1C",
+  "categories": [
+    "business",
+    "finance",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
