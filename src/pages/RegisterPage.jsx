@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   User,
@@ -12,14 +12,24 @@ import {
   Gift,
   ShieldCheck,
   ArrowLeft,
-  CheckCircle2
+  CheckCircle2,
+  Loader2,
+  MailCheck,
 } from "lucide-react";
+
 import DownloadAppButton from "../components/ui/DownloadAppButton";
+import { useAuth } from "../context/AuthContext.jsx";
 
 export default function RegisterPage() {
+  const { register } = useAuth();
+  const [searchParams] = useSearchParams();
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [accepted, setAccepted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [registeredEmail, setRegisteredEmail] = useState("");
 
   const [form, setForm] = useState({
     name: "",
@@ -27,7 +37,7 @@ export default function RegisterPage() {
     mobile: "",
     password: "",
     confirmPassword: "",
-    referralCode: ""
+    referralCode: searchParams.get("ref")?.toUpperCase() || "",
   });
 
   const [error, setError] = useState("");
@@ -37,17 +47,18 @@ export default function RegisterPage() {
 
     setForm((previous) => ({
       ...previous,
-      [name]: name === "referralCode"
-        ? value.toUpperCase()
-        : name === "mobile"
-          ? value.replace(/\D/g, "").slice(0, 10)
-          : value
+      [name]:
+        name === "referralCode"
+          ? value.toUpperCase()
+          : name === "mobile"
+            ? value.replace(/\D/g, "").slice(0, 10)
+            : value,
     }));
 
     if (error) setError("");
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setError("");
 
@@ -81,9 +92,58 @@ export default function RegisterPage() {
       return;
     }
 
-    setError(
-      "Account registration is not connected yet. Backend integration is required before accounts can be created."
-    );
+    if (typeof register !== "function") {
+      setError("Registration service is not available. Please refresh and try again.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const { data, error: signupError } = await register({
+        name: form.name.trim(),
+        email: form.email.trim().toLowerCase(),
+        password: form.password,
+        phone: form.mobile,
+        referralCode: form.referralCode.trim().toUpperCase(),
+      });
+
+      if (signupError) {
+        const message = signupError.message || "";
+
+        if (
+          message.toLowerCase().includes("already registered") ||
+          message.toLowerCase().includes("already exists") ||
+          message.toLowerCase().includes("already been registered")
+        ) {
+          setError("This email is already registered. Please sign in instead.");
+        } else if (
+          message.toLowerCase().includes("password")
+        ) {
+          setError("Please check your password and try again.");
+        } else {
+          setError(message || "Registration failed. Please try again.");
+        }
+
+        return;
+      }
+
+      if (!data?.user) {
+        setError(
+          "Account creation could not be confirmed. Please try again or contact support."
+        );
+        return;
+      }
+
+      setRegisteredEmail(form.email.trim().toLowerCase());
+      setSuccess(true);
+    } catch (err) {
+      setError(
+        err?.message || "Something went wrong. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
   const fields = [
@@ -93,7 +153,7 @@ export default function RegisterPage() {
       placeholder: "Enter your full name",
       type: "text",
       icon: User,
-      autoComplete: "name"
+      autoComplete: "name",
     },
     {
       name: "email",
@@ -101,7 +161,7 @@ export default function RegisterPage() {
       placeholder: "Enter your email address",
       type: "email",
       icon: Mail,
-      autoComplete: "email"
+      autoComplete: "email",
     },
     {
       name: "mobile",
@@ -110,8 +170,8 @@ export default function RegisterPage() {
       type: "tel",
       icon: Phone,
       autoComplete: "tel",
-      inputMode: "numeric"
-    }
+      inputMode: "numeric",
+    },
   ];
 
   const inputStyle =
@@ -120,7 +180,6 @@ export default function RegisterPage() {
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-8 sm:py-10">
 
-      {/* Autofill styling: prevent bright browser autofill backgrounds */}
       <style>{`
         .spl-register-input:-webkit-autofill,
         .spl-register-input:-webkit-autofill:hover,
@@ -163,7 +222,6 @@ export default function RegisterPage() {
 
         <div className="glass-card rounded-3xl p-5 shadow-2xl sm:p-9">
 
-          {/* Brand */}
           <div className="mb-7 text-center">
             <img
               src="/icons/spl-leadx-icon-192.png"
@@ -172,216 +230,261 @@ export default function RegisterPage() {
             />
 
             <h1 className="text-2xl font-extrabold text-white">
-              Create Your <span className="gold-text">Account</span>
+              {success ? (
+                <>Verify Your <span className="gold-text">Email</span></>
+              ) : (
+                <>Create Your <span className="gold-text">Account</span></>
+              )}
             </h1>
 
             <p className="mt-2 text-sm text-slate-400">
-              Join SPL LEADX and explore new opportunities.
+              {success
+                ? "One more step to activate your SPL LEADX account."
+                : "Join SPL LEADX and explore new opportunities."}
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          {success ? (
+            <div className="space-y-5 text-center">
+              <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-emerald-400/20 bg-emerald-400/10">
+                <MailCheck size={38} className="text-emerald-300" />
+              </div>
 
-            {/* Name, Email and Mobile */}
-            {fields.map((field) => {
-              const Icon = field.icon;
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  Account Created Successfully!
+                </h2>
 
-              return (
-                <div key={field.name}>
-                  <label
-                    htmlFor={field.name}
-                    className="mb-2 block text-sm font-semibold text-slate-200"
-                  >
-                    {field.label}
-                  </label>
+                <p className="mt-3 text-sm leading-6 text-slate-400">
+                  Verification instructions have been requested for:
+                </p>
 
-                  <div className="relative">
-                    <Icon
-                      size={18}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400"
-                    />
+                <p className="mt-2 break-all font-semibold text-amber-300">
+                  {registeredEmail}
+                </p>
+              </div>
 
-                    <input
-                      id={field.name}
-                      name={field.name}
-                      type={field.type}
-                      inputMode={field.inputMode}
-                      autoComplete={field.autoComplete}
-                      autoCapitalize={field.name === "name" ? "words" : "none"}
-                      spellCheck={false}
-                      placeholder={field.placeholder}
-                      value={form[field.name]}
-                      onChange={updateField}
-                      maxLength={field.name === "mobile" ? 10 : undefined}
-                      className={`${inputStyle} spl-register-input`}
-                      required
-                    />
+              <div className="rounded-xl border border-amber-400/15 bg-amber-400/5 p-4 text-left text-xs leading-6 text-amber-100/80">
+                Please check your inbox and spam folder. Complete the email
+                verification before signing in. The exact verification
+                experience depends on your Supabase email template settings.
+              </div>
+
+              <Link
+                to="/login"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 py-4 text-sm font-bold text-slate-950 transition hover:brightness-110"
+              >
+                Continue to Login
+                <ArrowLeft className="rotate-180" size={17} />
+              </Link>
+
+              <p className="text-xs text-slate-500">
+                Didn't receive an email? Check your spam folder or contact
+                support.
+              </p>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+
+              {fields.map((field) => {
+                const Icon = field.icon;
+
+                return (
+                  <div key={field.name}>
+                    <label
+                      htmlFor={field.name}
+                      className="mb-2 block text-sm font-semibold text-slate-200"
+                    >
+                      {field.label}
+                    </label>
+
+                    <div className="relative">
+                      <Icon
+                        size={18}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400"
+                      />
+
+                      <input
+                        id={field.name}
+                        name={field.name}
+                        type={field.type}
+                        inputMode={field.inputMode}
+                        autoComplete={field.autoComplete}
+                        autoCapitalize={field.name === "name" ? "words" : "none"}
+                        spellCheck={false}
+                        placeholder={field.placeholder}
+                        value={form[field.name]}
+                        onChange={updateField}
+                        maxLength={field.name === "mobile" ? 10 : undefined}
+                        className={`${inputStyle} spl-register-input`}
+                        required
+                      />
+                    </div>
                   </div>
+                );
+              })}
+
+              <div>
+                <label
+                  htmlFor="password"
+                  className="mb-2 block text-sm font-semibold text-slate-200"
+                >
+                  Create Password
+                </label>
+
+                <div className="relative">
+                  <LockKeyhole
+                    size={18}
+                    className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400"
+                  />
+
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    placeholder="Minimum 8 characters"
+                    value={form.password}
+                    onChange={updateField}
+                    className={`${inputStyle} !pr-12 spl-register-input`}
+                    required
+                  />
+
+                  <button
+                    type="button"
+                    aria-label="Toggle password visibility"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition hover:text-yellow-400"
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
                 </div>
-              );
-            })}
+              </div>
 
-            {/* Password */}
-            <div>
-              <label
-                htmlFor="password"
-                className="mb-2 block text-sm font-semibold text-slate-200"
-              >
-                Create Password
+              <div>
+                <label
+                  htmlFor="confirmPassword"
+                  className="mb-2 block text-sm font-semibold text-slate-200"
+                >
+                  Confirm Password
+                </label>
+
+                <div className="relative">
+                  <LockKeyhole
+                    size={18}
+                    className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400"
+                  />
+
+                  <input
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    type={showConfirm ? "text" : "password"}
+                    autoComplete="new-password"
+                    placeholder="Re-enter your password"
+                    value={form.confirmPassword}
+                    onChange={updateField}
+                    className={`${inputStyle} !pr-12 spl-register-input`}
+                    required
+                  />
+
+                  <button
+                    type="button"
+                    aria-label="Toggle confirm password visibility"
+                    onClick={() => setShowConfirm(!showConfirm)}
+                    className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition hover:text-yellow-400"
+                  >
+                    {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="referralCode"
+                  className="mb-2 block text-sm font-semibold text-slate-200"
+                >
+                  Referral Code <span className="text-slate-500">(Optional)</span>
+                </label>
+
+                <div className="relative">
+                  <Gift
+                    size={18}
+                    className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-yellow-400"
+                  />
+
+                  <input
+                    id="referralCode"
+                    name="referralCode"
+                    type="text"
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    placeholder="Enter referral code"
+                    value={form.referralCode}
+                    onChange={updateField}
+                    className={`${inputStyle} spl-register-input uppercase`}
+                  />
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                <input
+                  type="checkbox"
+                  checked={accepted}
+                  onChange={(event) => setAccepted(event.target.checked)}
+                  className="mt-1 h-4 w-4 shrink-0 accent-yellow-400"
+                />
+
+                <span className="text-xs leading-6 text-slate-400">
+                  I agree to the{" "}
+                  <Link
+                    to="/terms"
+                    className="font-semibold text-yellow-400 hover:underline"
+                  >
+                    Terms & Conditions
+                  </Link>
+                  {" "}and{" "}
+                  <Link
+                    to="/privacy"
+                    className="font-semibold text-yellow-400 hover:underline"
+                  >
+                    Privacy Policy
+                  </Link>
+                  {" "}of SPL LEADX.
+                </span>
               </label>
 
-              <div className="relative">
-                <LockKeyhole
-                  size={18}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400"
-                />
-
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  placeholder="Minimum 8 characters"
-                  value={form.password}
-                  onChange={updateField}
-                  className={`${inputStyle} !pr-12 spl-register-input`}
-                  required
-                />
-
-                <button
-                  type="button"
-                  aria-label="Toggle password visibility"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition hover:text-yellow-400"
+              {error && (
+                <div
+                  role="alert"
+                  aria-live="polite"
+                  className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-xs leading-5 text-red-300"
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-            </div>
+                  {error}
+                </div>
+              )}
 
-            {/* Confirm Password */}
-            <div>
-              <label
-                htmlFor="confirmPassword"
-                className="mb-2 block text-sm font-semibold text-slate-200"
+              <button
+                type="submit"
+                disabled={loading}
+                className="gold-button flex w-full items-center justify-center gap-2 py-4 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Confirm Password
-              </label>
+                {loading ? (
+                  <>
+                    <Loader2 size={18} className="animate-spin" />
+                    Creating Account...
+                  </>
+                ) : (
+                  <>
+                    Create Account
+                    <CheckCircle2 size={18} />
+                  </>
+                )}
+              </button>
+            </form>
+          )}
 
-              <div className="relative">
-                <LockKeyhole
-                  size={18}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400"
-                />
-
-                <input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type={showConfirm ? "text" : "password"}
-                  autoComplete="new-password"
-                  placeholder="Re-enter your password"
-                  value={form.confirmPassword}
-                  onChange={updateField}
-                  className={`${inputStyle} !pr-12 spl-register-input`}
-                  required
-                />
-
-                <button
-                  type="button"
-                  aria-label="Toggle confirm password visibility"
-                  onClick={() => setShowConfirm(!showConfirm)}
-                  className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition hover:text-yellow-400"
-                >
-                  {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-            </div>
-
-            {/* Referral Code */}
-            <div>
-              <label
-                htmlFor="referralCode"
-                className="mb-2 block text-sm font-semibold text-slate-200"
-              >
-                Referral Code <span className="text-slate-500">(Optional)</span>
-              </label>
-
-              <div className="relative">
-                <Gift
-                  size={18}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-yellow-400"
-                />
-
-                <input
-                  id="referralCode"
-                  name="referralCode"
-                  type="text"
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  placeholder="Enter referral code"
-                  value={form.referralCode}
-                  onChange={updateField}
-                  className={`${inputStyle} spl-register-input uppercase`}
-                />
-              </div>
-            </div>
-
-            {/* Terms */}
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
-              <input
-                type="checkbox"
-                checked={accepted}
-                onChange={(event) => setAccepted(event.target.checked)}
-                className="mt-1 h-4 w-4 shrink-0 accent-yellow-400"
-              />
-
-              <span className="text-xs leading-6 text-slate-400">
-                I agree to the{" "}
-                <Link
-                  to="/terms"
-                  className="font-semibold text-yellow-400 hover:underline"
-                >
-                  Terms & Conditions
-                </Link>
-                {" "}and{" "}
-                <Link
-                  to="/privacy"
-                  className="font-semibold text-yellow-400 hover:underline"
-                >
-                  Privacy Policy
-                </Link>
-                {" "}of SPL LEADX.
-              </span>
-            </label>
-
-            {/* Error */}
-            {error && (
-              <div
-                role="alert"
-                aria-live="polite"
-                className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-xs leading-5 text-red-300"
-              >
-                {error}
-              </div>
-            )}
-
-            {/* Create Account */}
-            <button
-              type="submit"
-              className="gold-button flex w-full items-center justify-center gap-2 py-4"
-            >
-              Create Account
-              <CheckCircle2 size={18} />
-            </button>
-
-          </form>
-
-          {/* APK Download */}
           <div className="mt-5">
             <div className="mb-3 flex items-center gap-3">
               <div className="h-px flex-1 bg-white/10" />
@@ -392,7 +495,6 @@ export default function RegisterPage() {
             <DownloadAppButton />
           </div>
 
-          {/* Login */}
           <div className="my-6 flex items-center gap-3">
             <div className="h-px flex-1 bg-white/10" />
             <span className="text-xs text-slate-500">ALREADY REGISTERED?</span>
@@ -410,7 +512,6 @@ export default function RegisterPage() {
             <ShieldCheck size={14} className="mr-1 inline text-green-400" />
             Your information is protected.
           </p>
-
         </div>
       </motion.div>
     </main>
