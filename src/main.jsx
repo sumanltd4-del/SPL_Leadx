@@ -4,7 +4,9 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "sonner";
 
-import App from "./App.jsx";
+import App from "./App";
+import { AuthProvider } from "./context/AuthContext";
+
 import "./index.css";
 
 ReactDOM.createRoot(
@@ -12,13 +14,16 @@ ReactDOM.createRoot(
 ).render(
   <React.StrictMode>
     <BrowserRouter>
-      <App />
-      <Toaster
-        position="top-center"
-        richColors
-        closeButton
-        theme="dark"
-      />
+      <AuthProvider>
+        <App />
+
+        <Toaster
+          position="top-center"
+          richColors
+          closeButton
+          duration={3500}
+        />
+      </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>
 );
