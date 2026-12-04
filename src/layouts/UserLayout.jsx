@@ -19,6 +19,7 @@ import BankDetailsPage from "../pages/BankDetailsPage.jsx";
 import KYCPage from "../pages/KYCPage.jsx";
 import SecurityPage from "../pages/SecurityPage.jsx";
 import LegalPage from "../pages/LegalPage.jsx";
+import NotificationsPage from "../pages/NotificationsPage.jsx";
 
 function PlaceholderPage({ title, description }) {
   return (
@@ -52,6 +53,7 @@ export default function UserLayout() {
     "/app/profile/kyc": "KYC Verification",
     "/app/profile/security": "Security & Account",
     "/app/profile/legal": "Legal & Policies",
+    "/app/notifications": "Notifications",
   };
 
   const currentPage =
@@ -85,6 +87,7 @@ export default function UserLayout() {
             <span className="hidden text-sm capitalize text-slate-400 sm:block">
               {currentPage}
             </span>
+
             <NavLink
               to="/app/notifications"
               className="rounded-xl border border-white/10 p-2 text-slate-300 hover:text-amber-300"
@@ -105,6 +108,7 @@ export default function UserLayout() {
           <nav className="space-y-2">
             {navigation.map((item) => {
               const Icon = item.icon;
+
               return (
                 <NavLink
                   key={item.path}
@@ -190,12 +194,7 @@ export default function UserLayout() {
 
             <Route
               path="notifications"
-              element={
-                <PlaceholderPage
-                  title="Notifications"
-                  description="Your important account updates will appear here."
-                />
-              }
+              element={<NotificationsPage />}
             />
 
             <Route
@@ -224,6 +223,7 @@ export default function UserLayout() {
         <div className="mx-auto flex max-w-lg items-center justify-around">
           {navigation.map((item) => {
             const Icon = item.icon;
+
             return (
               <NavLink
                 key={item.path}
