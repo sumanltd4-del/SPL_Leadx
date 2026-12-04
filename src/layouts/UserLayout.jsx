@@ -18,6 +18,7 @@ import PersonalInformationPage from "../pages/PersonalInformationPage.jsx";
 import BankDetailsPage from "../pages/BankDetailsPage.jsx";
 import KYCPage from "../pages/KYCPage.jsx";
 import SecurityPage from "../pages/SecurityPage.jsx";
+import LegalPage from "../pages/LegalPage.jsx";
 
 function PlaceholderPage({ title, description }) {
   return (
@@ -50,6 +51,7 @@ export default function UserLayout() {
     "/app/profile/bank": "Bank Accounts",
     "/app/profile/kyc": "KYC Verification",
     "/app/profile/security": "Security & Account",
+    "/app/profile/legal": "Legal & Policies",
   };
 
   const currentPage =
@@ -211,6 +213,7 @@ export default function UserLayout() {
             <Route path="profile/bank" element={<BankDetailsPage />} />
             <Route path="profile/kyc" element={<KYCPage />} />
             <Route path="profile/security" element={<SecurityPage />} />
+            <Route path="profile/legal" element={<LegalPage />} />
 
             <Route path="*" element={<Navigate to="/app" replace />} />
           </Routes>
