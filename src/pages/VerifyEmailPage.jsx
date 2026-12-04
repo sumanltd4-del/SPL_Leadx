@@ -11,14 +11,13 @@ import {
   RefreshCw,
   LockKeyhole,
 } from "lucide-react";
-import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext.jsx";
 import DownloadAppButton from "../components/ui/DownloadAppButton";
 
 export default function VerifyEmailPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { resendVerificationEmail } = useAuth();
+  const { verifyEmailOtp, resendVerificationEmail } = useAuth();
 
   const initialEmail = searchParams.get("email") || "";
 
@@ -43,24 +42,18 @@ export default function VerifyEmailPage() {
       return;
     }
 
-    if (!/^\d{6}$/.test(cleanOtp)) {
-      setError("Please enter the valid 6-digit OTP.");
-      return;
-    }
-
-    if (!supabase) {
-      setError("Authentication is not configured yet. Please try again later.");
+    if (!/^\d{8}$/.test(cleanOtp)) {
+      setError("Please enter the valid 8-digit OTP.");
       return;
     }
 
     setLoading(true);
 
     try {
-      const { error: verifyError } = await supabase.auth.verifyOtp({
-        email: cleanEmail,
-        token: cleanOtp,
-        type: "signup",
-      });
+      const { error: verifyError } = await verifyEmailOtp(
+        cleanEmail,
+        cleanOtp
+      );
 
       if (verifyError) {
         setError(
@@ -71,7 +64,9 @@ export default function VerifyEmailPage() {
       }
 
       setVerified(true);
-      setMessage("Your SPL LEADX account has been verified successfully.");
+      setMessage(
+        "Your SPL LEADX account has been verified successfully."
+      );
     } catch (err) {
       setError(err.message || "Something went wrong. Please try again.");
     } finally {
@@ -147,7 +142,7 @@ export default function VerifyEmailPage() {
             <p className="text-sm text-slate-400 mt-3 leading-6">
               {verified
                 ? "Your email verification is complete. You can now continue to login."
-                : "Enter the 6-digit verification code sent to your registered email address."}
+                : "Enter the 8-digit verification code sent to your registered email address."}
             </p>
           </div>
 
@@ -162,7 +157,9 @@ export default function VerifyEmailPage() {
               </div>
 
               <button
-                onClick={() => navigate("/login?verified=1", { replace: true })}
+                onClick={() =>
+                  navigate("/login?verified=1", { replace: true })
+                }
                 className="w-full rounded-xl bg-gradient-to-r from-amber-300 to-yellow-500 py-3.5 font-bold text-[#111827] hover:brightness-110 transition"
               >
                 Continue to Login
@@ -193,7 +190,7 @@ export default function VerifyEmailPage() {
 
               <div>
                 <label className="text-sm text-slate-300 mb-2 block">
-                  6-Digit Email OTP
+                  8-Digit Email OTP
                 </label>
 
                 <div className="relative">
@@ -205,14 +202,16 @@ export default function VerifyEmailPage() {
                     type="text"
                     inputMode="numeric"
                     autoComplete="one-time-code"
-                    maxLength={6}
+                    maxLength={8}
                     value={otp}
                     onChange={(e) =>
-                      setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                      setOtp(
+                        e.target.value.replace(/\D/g, "").slice(0, 8)
+                      )
                     }
-                    placeholder="Enter 6-digit OTP"
+                    placeholder="Enter 8-digit OTP"
                     required
-                    className="w-full rounded-xl border border-white/10 bg-[#080F1C] py-4 pl-11 pr-4 text-center text-xl font-bold tracking-[0.5em] outline-none focus:border-amber-400"
+                    className="w-full rounded-xl border border-white/10 bg-[#080F1C] py-4 pl-11 pr-4 text-center text-xl font-bold tracking-[0.35em] outline-none focus:border-amber-400"
                   />
                 </div>
               </div>
@@ -231,7 +230,7 @@ export default function VerifyEmailPage() {
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || otp.length !== 8}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 to-yellow-500 py-3.5 font-bold text-[#111827] disabled:opacity-60"
               >
                 {loading ? (
