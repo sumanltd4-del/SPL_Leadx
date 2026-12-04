@@ -1,0 +1,10 @@
+
+<?xml version="1.0" encoding="UTF-8"?>
+<browserconfig>
+  <msapplication>
+    <tile>
+      <square150x150logo src="/icons/spl-leadx-icon-192.png"/>
+      <TileColor>#080E1C</TileColor>
+    </tile>
+  </msapplication>
+</browserconfig>
