@@ -16,6 +16,7 @@ import {
 import ProfilePage from "../pages/ProfilePage.jsx";
 import PersonalInformationPage from "../pages/PersonalInformationPage.jsx";
 import BankDetailsPage from "../pages/BankDetailsPage.jsx";
+import KYCPage from "../pages/KYCPage.jsx";
 
 function PlaceholderPage({ title, description }) {
   return (
@@ -41,16 +42,17 @@ export default function UserLayout() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = React.useState(false);
 
+  const pageNames = {
+    "/app": "Dashboard",
+    "/app/profile": "My Profile",
+    "/app/profile/personal": "Personal Information",
+    "/app/profile/bank": "Bank Accounts",
+    "/app/profile/kyc": "KYC Verification",
+  };
+
   const currentPage =
-    location.pathname === "/app"
-      ? "Dashboard"
-      : location.pathname === "/app/profile"
-      ? "My Profile"
-      : location.pathname === "/app/profile/personal"
-      ? "Personal Information"
-      : location.pathname === "/app/profile/bank"
-      ? "Bank Accounts"
-      : location.pathname.split("/").pop().replace("-", " ");
+    pageNames[location.pathname] ||
+    location.pathname.split("/").pop().replaceAll("-", " ");
 
   return (
     <div className="min-h-screen bg-[#080d19] text-white">
@@ -203,16 +205,9 @@ export default function UserLayout() {
             />
 
             <Route path="profile" element={<ProfilePage />} />
-
-            <Route
-              path="profile/personal"
-              element={<PersonalInformationPage />}
-            />
-
-            <Route
-              path="profile/bank"
-              element={<BankDetailsPage />}
-            />
+            <Route path="profile/personal" element={<PersonalInformationPage />} />
+            <Route path="profile/bank" element={<BankDetailsPage />} />
+            <Route path="profile/kyc" element={<KYCPage />} />
 
             <Route path="*" element={<Navigate to="/app" replace />} />
           </Routes>
