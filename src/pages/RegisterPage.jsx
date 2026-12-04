@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   User,
@@ -23,6 +23,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 export default function RegisterPage() {
   const { register } = useAuth();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -117,9 +118,7 @@ export default function RegisterPage() {
           message.toLowerCase().includes("already been registered")
         ) {
           setError("This email is already registered. Please sign in instead.");
-        } else if (
-          message.toLowerCase().includes("password")
-        ) {
+        } else if (message.toLowerCase().includes("password")) {
           setError("Please check your password and try again.");
         } else {
           setError(message || "Registration failed. Please try again.");
@@ -135,12 +134,12 @@ export default function RegisterPage() {
         return;
       }
 
-      setRegisteredEmail(form.email.trim().toLowerCase());
+      const cleanEmail = form.email.trim().toLowerCase();
+
+      setRegisteredEmail(cleanEmail);
       setSuccess(true);
     } catch (err) {
-      setError(
-        err?.message || "Something went wrong. Please try again."
-      );
+      setError(err?.message || "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -265,22 +264,26 @@ export default function RegisterPage() {
               </div>
 
               <div className="rounded-xl border border-amber-400/15 bg-amber-400/5 p-4 text-left text-xs leading-6 text-amber-100/80">
-                Please check your inbox and spam folder. Complete the email
-                verification before signing in. The exact verification
-                experience depends on your Supabase email template settings.
+                Please check your inbox and spam folder. Enter the verification
+                code sent to your registered email to activate your account.
               </div>
 
-              <Link
-                to="/login"
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/verify-email?email=${encodeURIComponent(registeredEmail)}`
+                  )
+                }
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 py-4 text-sm font-bold text-slate-950 transition hover:brightness-110"
               >
-                Continue to Login
+                Verify Email with OTP
                 <ArrowLeft className="rotate-180" size={17} />
-              </Link>
+              </button>
 
               <p className="text-xs text-slate-500">
-                Didn't receive an email? Check your spam folder or contact
-                support.
+                Didn't receive an email? You can request another verification
+                email from the OTP page.
               </p>
             </div>
           ) : (
