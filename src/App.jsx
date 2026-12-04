@@ -22,10 +22,16 @@ function App() {
       {/* User Application */}
       <Route path="/app/*" element={<UserLayout />} />
 
+      {/* Dashboard Redirect */}
+      <Route
+        path="/dashboard/*"
+        element={<Navigate to="/app" replace />}
+      />
+
       {/* Admin / Partner Application */}
       <Route path="/admin/*" element={<AdminLayout />} />
 
-      {/* Redirects */}
+      {/* Other Redirects */}
       <Route path="/home" element={<Navigate to="/app" replace />} />
 
       {/* 404 Page */}
