@@ -1,14 +1,14 @@
 
 import { Routes, Route, Navigate } from "react-router-dom";
 
-import LandingPage from "./pages/LandingPage.jsx";
-import LoginPage from "./pages/LoginPage.jsx";
-import RegisterPage from "./pages/RegisterPage.jsx";
-import PartnerLoginPage from "./pages/PartnerLoginPage.jsx";
-import NotFoundPage from "./pages/NotFoundPage.jsx";
+import LandingPage from "./pages/LandingPage";
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
+import VerifyEmailPage from "./pages/VerifyEmailPage";
+import NotFoundPage from "./pages/NotFoundPage";
 
-import UserLayout from "./layouts/UserLayout.jsx";
-import AdminLayout from "./admin/AdminLayout.jsx";
+import UserLayout from "./layouts/UserLayout";
+import AdminLayout from "./layouts/AdminLayout";
 
 function App() {
   return (
@@ -17,26 +17,18 @@ function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
-
-      {/* Partner / Admin Login */}
-      <Route
-        path="/partner-login"
-        element={<PartnerLoginPage />}
-      />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
 
       {/* User Application */}
       <Route path="/app/*" element={<UserLayout />} />
 
-      {/* Super Admin Application */}
+      {/* Admin / Partner Application */}
       <Route path="/admin/*" element={<AdminLayout />} />
 
       {/* Redirects */}
-      <Route
-        path="/home"
-        element={<Navigate to="/app" replace />}
-      />
+      <Route path="/home" element={<Navigate to="/app" replace />} />
 
-      {/* 404 */}
+      {/* 404 Page */}
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
