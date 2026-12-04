@@ -27,11 +27,47 @@ const configurationError = () =>
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [user, setUser] = useState(null);
+  const [role, setRole] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [roleLoading, setRoleLoading] = useState(true);
+
+  // Fetch the authenticated user's role from Supabase.
+  const fetchUserRole = useCallback(async (userId) => {
+    if (!isSupabaseConfigured || !supabase || !userId) {
+      setRole(null);
+      setRoleLoading(false);
+      return { role: null, error: null };
+    }
+
+    setRoleLoading(true);
+
+    try {
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      const userRole = data?.role || "user";
+      setRole(userRole);
+      setRoleLoading(false);
+
+      return { role: userRole, error: null };
+    } catch (error) {
+      console.error("SPL LEADX Role Verification Error:", error);
+      setRole(null);
+      setRoleLoading(false);
+
+      return { role: null, error };
+    }
+  }, []);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
       setLoading(false);
+      setRoleLoading(false);
       return;
     }
 
@@ -44,9 +80,19 @@ export function AuthProvider({ children }) {
 
         if (error) throw error;
 
-        if (mounted) {
-          setSession(data.session ?? null);
-          setUser(data.session?.user ?? null);
+        if (!mounted) return;
+
+        const currentSession = data.session ?? null;
+        const currentUser = currentSession?.user ?? null;
+
+        setSession(currentSession);
+        setUser(currentUser);
+
+        if (currentUser) {
+          await fetchUserRole(currentUser.id);
+        } else {
+          setRole(null);
+          setRoleLoading(false);
         }
       } catch (error) {
         console.error("SPL LEADX Auth Error:", error);
@@ -54,6 +100,8 @@ export function AuthProvider({ children }) {
         if (mounted) {
           setSession(null);
           setUser(null);
+          setRole(null);
+          setRoleLoading(false);
         }
       } finally {
         if (mounted) setLoading(false);
@@ -68,8 +116,19 @@ export function AuthProvider({ children }) {
       (_event, newSession) => {
         if (!mounted) return;
 
-        setSession(newSession ?? null);
-        setUser(newSession?.user ?? null);
+        const currentSession = newSession ?? null;
+        const currentUser = currentSession?.user ?? null;
+
+        setSession(currentSession);
+        setUser(currentUser);
+
+        if (currentUser) {
+          void fetchUserRole(currentUser.id);
+        } else {
+          setRole(null);
+          setRoleLoading(false);
+        }
+
         setLoading(false);
       }
     );
@@ -78,7 +137,7 @@ export function AuthProvider({ children }) {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [fetchUserRole]);
 
   const checkConfiguration = useCallback(() => {
     if (!isSupabaseConfigured || !supabase) {
@@ -144,7 +203,7 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Verify email using 8-digit signup OTP
+  // Verify email using 8-digit signup OTP.
   const verifyEmailOtp = useCallback(
     async (email, token) => {
       const config = checkConfiguration();
@@ -176,6 +235,9 @@ export function AuthProvider({ children }) {
         if (!error && data?.session) {
           setSession(data.session);
           setUser(data.user ?? data.session.user);
+          await fetchUserRole(
+            (data.user ?? data.session.user).id
+          );
         }
 
         return { data, error };
@@ -183,10 +245,10 @@ export function AuthProvider({ children }) {
         return { data: null, error };
       }
     },
-    [checkConfiguration]
+    [checkConfiguration, fetchUserRole]
   );
 
-  // Resend email verification OTP
+  // Resend email verification OTP.
   const resendVerificationEmail = useCallback(
     async (email) => {
       const config = checkConfiguration();
@@ -228,6 +290,13 @@ export function AuthProvider({ children }) {
         return { data: null, error: config.error };
       }
 
+      if (!email?.trim() || !password) {
+        return {
+          data: null,
+          error: new Error("Email and password are required."),
+        };
+      }
+
       try {
         const { data, error } =
           await supabase.auth.signInWithPassword({
@@ -235,12 +304,16 @@ export function AuthProvider({ children }) {
             password,
           });
 
+        if (!error && data?.user) {
+          await fetchUserRole(data.user.id);
+        }
+
         return { data, error };
       } catch (error) {
         return { data: null, error };
       }
     },
-    [checkConfiguration]
+    [checkConfiguration, fetchUserRole]
   );
 
   const resetPassword = useCallback(
@@ -312,6 +385,8 @@ export function AuthProvider({ children }) {
       if (!error) {
         setSession(null);
         setUser(null);
+        setRole(null);
+        setRoleLoading(false);
       }
 
       return { error };
@@ -334,18 +409,36 @@ export function AuthProvider({ children }) {
       if (!error) {
         setSession(data.session ?? null);
         setUser(data.session?.user ?? null);
+
+        if (data.session?.user) {
+          await fetchUserRole(data.session.user.id);
+        } else {
+          setRole(null);
+        }
       }
 
       return { data, error };
     } catch (error) {
       return { data: null, error };
     }
-  }, [checkConfiguration]);
+  }, [checkConfiguration, fetchUserRole]);
+
+  const refreshRole = useCallback(async () => {
+    if (!user?.id) {
+      setRole(null);
+      return { role: null, error: null };
+    }
+
+    return fetchUserRole(user.id);
+  }, [user, fetchUserRole]);
 
   const value = {
     user,
     session,
+    role,
     loading,
+    roleLoading,
+    isAdmin: role === "admin",
     isAuthenticated: Boolean(session?.user),
     isEmailVerified: Boolean(user?.email_confirmed_at),
     isSupabaseConfigured,
@@ -357,6 +450,7 @@ export function AuthProvider({ children }) {
     resetPassword,
     updatePassword,
     refreshSession,
+    refreshRole,
   };
 
   return (
