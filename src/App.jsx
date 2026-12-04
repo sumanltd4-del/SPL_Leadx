@@ -1,40 +1,76 @@
 
 import { Routes, Route, Navigate } from "react-router-dom";
 
+import { useAuth } from "./context/AuthContext";
+
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
+import PartnerLoginPage from "./pages/PartnerLoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
 import UserLayout from "./layouts/UserLayout";
 import AdminLayout from "./layouts/AdminLayout";
 
+function ProtectedAdminRoute() {
+  const { user, loading, roleLoading, isAdmin } = useAuth();
+
+  if (loading || roleLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-black text-white">
+        <div className="text-center">
+          <div className="h-9 w-9 mx-auto mb-4 rounded-full border-2 border-yellow-400 border-t-transparent animate-spin" />
+          <p className="text-sm text-white/60">
+            Verifying admin access...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/partner-login" replace />;
+  }
+
+  if (!isAdmin) {
+    return <Navigate to="/app" replace />;
+  }
+
+  return <AdminLayout />;
+}
+
 function App() {
   return (
     <Routes>
-      {/* Public Pages */}
       <Route path="/" element={<LandingPage />} />
+
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
 
-      {/* User Application */}
+      <Route
+        path="/partner-login"
+        element={<PartnerLoginPage />}
+      />
+
       <Route path="/app/*" element={<UserLayout />} />
 
-      {/* Dashboard Redirect */}
+      <Route
+        path="/admin/*"
+        element={<ProtectedAdminRoute />}
+      />
+
       <Route
         path="/dashboard/*"
         element={<Navigate to="/app" replace />}
       />
 
-      {/* Admin / Partner Application */}
-      <Route path="/admin/*" element={<AdminLayout />} />
+      <Route
+        path="/home"
+        element={<Navigate to="/app" replace />}
+      />
 
-      {/* Other Redirects */}
-      <Route path="/home" element={<Navigate to="/app" replace />} />
-
-      {/* 404 Page */}
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
