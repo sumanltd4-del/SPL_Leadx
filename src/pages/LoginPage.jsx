@@ -9,32 +9,73 @@ import {
   Mail,
   LockKeyhole,
   ShieldCheck,
-  Sparkles
+  Sparkles,
+  Loader2,
 } from "lucide-react";
+import { useAuth } from "../context/AuthContext.jsx";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const { login, isSupabaseConfigured } = useAuth();
 
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     setError("");
 
-    if (!email.trim() || !password) {
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail || !password) {
       setError("Please enter your email and password.");
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError("Please enter a valid email address.");
       return;
     }
 
-    setError("Authentication setup is pending. Please try again after backend integration.");
+    if (!isSupabaseConfigured) {
+      setError(
+        "SPL LEADX authentication is not configured. Please try again later."
+      );
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const { data, error: loginError } = await login(
+        cleanEmail,
+        password
+      );
+
+      if (loginError) {
+        setError(
+          loginError.message ||
+            "Login failed. Please check your email and password."
+        );
+        return;
+      }
+
+      if (!data?.session) {
+        setError(
+          "Login session was not created. Please verify your email and try again."
+        );
+        return;
+      }
+
+      navigate("/dashboard", { replace: true });
+    } catch (err) {
+      setError(err.message || "Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -169,10 +210,20 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              className="gold-button flex w-full items-center justify-center gap-2 py-4"
+              disabled={loading}
+              className="gold-button flex w-full items-center justify-center gap-2 py-4 disabled:opacity-60"
             >
-              Sign In
-              <ShieldCheck size={18} />
+              {loading ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" />
+                  Signing In...
+                </>
+              ) : (
+                <>
+                  Sign In
+                  <ShieldCheck size={18} />
+                </>
+              )}
             </button>
 
           </form>
