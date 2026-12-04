@@ -6,6 +6,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigate,
 } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -32,77 +33,23 @@ import {
   Clock3,
 } from "lucide-react";
 
+import { useAuth } from "../context/AuthContext";
+
 const adminNavigation = [
-  {
-    label: "Overview",
-    path: "/admin",
-    icon: LayoutDashboard,
-    end: true,
-    group: "MAIN MENU",
-  },
-  {
-    label: "Campaigns",
-    path: "/admin/campaigns",
-    icon: Megaphone,
-    group: "MANAGEMENT",
-  },
-  {
-    label: "Users",
-    path: "/admin/users",
-    icon: Users,
-    group: "MANAGEMENT",
-  },
-  {
-    label: "Lead Management",
-    path: "/admin/leads",
-    icon: ClipboardList,
-    group: "MANAGEMENT",
-  },
-  {
-    label: "Wallet & Earnings",
-    path: "/admin/wallet",
-    icon: Wallet,
-    group: "FINANCE",
-  },
-  {
-    label: "Withdrawals",
-    path: "/admin/withdrawals",
-    icon: CreditCard,
-    group: "FINANCE",
-  },
-  {
-    label: "Support Center",
-    path: "/admin/support",
-    icon: MessageCircle,
-    group: "OPERATIONS",
-  },
-  {
-    label: "Notifications",
-    path: "/admin/notifications",
-    icon: Bell,
-    group: "OPERATIONS",
-  },
-  {
-    label: "Analytics",
-    path: "/admin/analytics",
-    icon: BarChart3,
-    group: "OPERATIONS",
-  },
-  {
-    label: "Admin Settings",
-    path: "/admin/settings",
-    icon: Settings,
-    group: "SYSTEM",
-  },
-  {
-    label: "Activity Logs",
-    path: "/admin/logs",
-    icon: Activity,
-    group: "SYSTEM",
-  },
+  { label: "Overview", path: "/admin", icon: LayoutDashboard, end: true, group: "MAIN MENU" },
+  { label: "Campaigns", path: "/admin/campaigns", icon: Megaphone, group: "MANAGEMENT" },
+  { label: "Users", path: "/admin/users", icon: Users, group: "MANAGEMENT" },
+  { label: "Lead Management", path: "/admin/leads", icon: ClipboardList, group: "MANAGEMENT" },
+  { label: "Wallet & Earnings", path: "/admin/wallet", icon: Wallet, group: "FINANCE" },
+  { label: "Withdrawals", path: "/admin/withdrawals", icon: CreditCard, group: "FINANCE" },
+  { label: "Support Center", path: "/admin/support", icon: MessageCircle, group: "OPERATIONS" },
+  { label: "Notifications", path: "/admin/notifications", icon: Bell, group: "OPERATIONS" },
+  { label: "Analytics", path: "/admin/analytics", icon: BarChart3, group: "OPERATIONS" },
+  { label: "Admin Settings", path: "/admin/settings", icon: Settings, group: "SYSTEM" },
+  { label: "Activity Logs", path: "/admin/logs", icon: Activity, group: "SYSTEM" },
 ];
 
-function AdminSidebar({ closeMenu }) {
+function AdminSidebar({ closeMenu, onSignOut }) {
   const groups = [...new Set(adminNavigation.map((item) => item.group))];
 
   return (
@@ -186,9 +133,7 @@ function AdminSidebar({ closeMenu }) {
         </div>
 
         <button
-          onClick={() => {
-            window.location.href = "/login";
-          }}
+          onClick={onSignOut}
           className="mt-3 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-slate-400 transition hover:bg-red-500/10 hover:text-red-300"
         >
           <LogOut size={17} />
@@ -201,30 +146,10 @@ function AdminSidebar({ closeMenu }) {
 
 function AdminOverview() {
   const stats = [
-    {
-      label: "Total Users",
-      value: "—",
-      icon: Users,
-      color: "blue",
-    },
-    {
-      label: "Active Campaigns",
-      value: "—",
-      icon: Megaphone,
-      color: "yellow",
-    },
-    {
-      label: "Total Leads",
-      value: "—",
-      icon: ClipboardList,
-      color: "purple",
-    },
-    {
-      label: "Pending Withdrawals",
-      value: "—",
-      icon: Wallet,
-      color: "green",
-    },
+    { label: "Total Users", value: "—", icon: Users },
+    { label: "Active Campaigns", value: "—", icon: Megaphone },
+    { label: "Total Leads", value: "—", icon: ClipboardList },
+    { label: "Pending Withdrawals", value: "—", icon: Wallet },
   ];
 
   return (
@@ -332,30 +257,10 @@ function AdminOverview() {
 
           <div className="mt-5 space-y-2">
             {[
-              {
-                title: "Campaign Management",
-                desc: "Create and manage offers",
-                path: "/admin/campaigns",
-                icon: Megaphone,
-              },
-              {
-                title: "Review Leads",
-                desc: "Monitor lead submissions",
-                path: "/admin/leads",
-                icon: ClipboardList,
-              },
-              {
-                title: "Withdrawal Requests",
-                desc: "Review payout requests",
-                path: "/admin/withdrawals",
-                icon: CreditCard,
-              },
-              {
-                title: "Platform Settings",
-                desc: "Configure system options",
-                path: "/admin/settings",
-                icon: Settings,
-              },
+              { title: "Campaign Management", desc: "Create and manage offers", path: "/admin/campaigns", icon: Megaphone },
+              { title: "Review Leads", desc: "Monitor lead submissions", path: "/admin/leads", icon: ClipboardList },
+              { title: "Withdrawal Requests", desc: "Review payout requests", path: "/admin/withdrawals", icon: CreditCard },
+              { title: "Platform Settings", desc: "Configure system options", path: "/admin/settings", icon: Settings },
             ].map((item) => {
               const Icon = item.icon;
 
@@ -414,115 +319,25 @@ function AdminRoutes() {
     <Routes>
       <Route index element={<AdminOverview />} />
 
-      <Route
-        path="campaigns"
-        element={
-          <AdminPlaceholder
-            title="Campaign Management"
-            description="Create, publish, pause, edit and manage campaigns with reward, eligibility, terms and lead form settings."
-            icon={Megaphone}
-          />
-        }
-      />
+      <Route path="campaigns" element={<AdminPlaceholder title="Campaign Management" description="Create, publish, pause, edit and manage campaigns with reward, eligibility, terms and lead form settings." icon={Megaphone} />} />
 
-      <Route
-        path="users"
-        element={
-          <AdminPlaceholder
-            title="User Management"
-            description="Manage partner accounts, user status, profiles, KYC and account permissions."
-            icon={Users}
-          />
-        }
-      />
+      <Route path="users" element={<AdminPlaceholder title="User Management" description="Manage partner accounts, user status, profiles, KYC and account permissions." icon={Users} />} />
 
-      <Route
-        path="leads"
-        element={
-          <AdminPlaceholder
-            title="Lead Management"
-            description="Review submitted leads, verify information and manage successful, rejected and pending statuses."
-            icon={ClipboardList}
-          />
-        }
-      />
+      <Route path="leads" element={<AdminPlaceholder title="Lead Management" description="Review submitted leads, verify information and manage successful, rejected and pending statuses." icon={ClipboardList} />} />
 
-      <Route
-        path="wallet"
-        element={
-          <AdminPlaceholder
-            title="Wallet & Earnings"
-            description="Monitor partner earnings, reward credits, adjustments and transaction history."
-            icon={Wallet}
-          />
-        }
-      />
+      <Route path="wallet" element={<AdminPlaceholder title="Wallet & Earnings" description="Monitor partner earnings, reward credits, adjustments and transaction history." icon={Wallet} />} />
 
-      <Route
-        path="withdrawals"
-        element={
-          <AdminPlaceholder
-            title="Withdrawal Management"
-            description="Review withdrawal requests, verify payment details and manage payout status."
-            icon={CreditCard}
-          />
-        }
-      />
+      <Route path="withdrawals" element={<AdminPlaceholder title="Withdrawal Management" description="Review withdrawal requests, verify payment details and manage payout status." icon={CreditCard} />} />
 
-      <Route
-        path="support"
-        element={
-          <AdminPlaceholder
-            title="Support Center"
-            description="Manage private conversations and support requests between users and administrators."
-            icon={MessageCircle}
-          />
-        }
-      />
+      <Route path="support" element={<AdminPlaceholder title="Support Center" description="Manage private conversations and support requests between users and administrators." icon={MessageCircle} />} />
 
-      <Route
-        path="notifications"
-        element={
-          <AdminPlaceholder
-            title="Notification Center"
-            description="Create and manage platform announcements and user notifications."
-            icon={Bell}
-          />
-        }
-      />
+      <Route path="notifications" element={<AdminPlaceholder title="Notification Center" description="Create and manage platform announcements and user notifications." icon={Bell} />} />
 
-      <Route
-        path="analytics"
-        element={
-          <AdminPlaceholder
-            title="Analytics"
-            description="Review campaign performance, user growth, lead conversion and platform earnings."
-            icon={BarChart3}
-          />
-        }
-      />
+      <Route path="analytics" element={<AdminPlaceholder title="Analytics" description="Review campaign performance, user growth, lead conversion and platform earnings." icon={BarChart3} />} />
 
-      <Route
-        path="settings"
-        element={
-          <AdminPlaceholder
-            title="Admin Settings"
-            description="Manage platform configuration, permissions, security and operational settings."
-            icon={Settings}
-          />
-        }
-      />
+      <Route path="settings" element={<AdminPlaceholder title="Admin Settings" description="Manage platform configuration, permissions, security and operational settings." icon={Settings} />} />
 
-      <Route
-        path="logs"
-        element={
-          <AdminPlaceholder
-            title="Activity Logs"
-            description="Track administrative actions and important system events."
-            icon={FileText}
-          />
-        }
-      />
+      <Route path="logs" element={<AdminPlaceholder title="Activity Logs" description="Track administrative actions and important system events." icon={FileText} />} />
 
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>
@@ -532,6 +347,16 @@ function AdminRoutes() {
 export default function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const { logout } = useAuth();
+
+  const handleSignOut = async () => {
+    try {
+      await logout();
+    } finally {
+      navigate("/partner-login", { replace: true });
+    }
+  };
 
   const currentPage =
     adminNavigation.find(
@@ -551,7 +376,10 @@ export default function AdminLayout() {
       )}
 
       <div className="fixed inset-y-0 left-0 z-50 hidden w-[260px] lg:block">
-        <AdminSidebar closeMenu={() => setMenuOpen(false)} />
+        <AdminSidebar
+          closeMenu={() => setMenuOpen(false)}
+          onSignOut={handleSignOut}
+        />
       </div>
 
       <div
@@ -559,7 +387,10 @@ export default function AdminLayout() {
           menuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <AdminSidebar closeMenu={() => setMenuOpen(false)} />
+        <AdminSidebar
+          closeMenu={() => setMenuOpen(false)}
+          onSignOut={handleSignOut}
+        />
       </div>
 
       <div className="min-h-screen lg:pl-[260px]">
