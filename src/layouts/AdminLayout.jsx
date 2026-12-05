@@ -31,12 +31,14 @@ import {
   Clock3,
   FileCheck2,
   Lock,
+  Trash2,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
 import CampaignsPage from "../pages/CampaignsPage";
 import LeadManagementPage from "../pages/admin/LeadManagementPage";
 import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
+import AdminDeletionRequests from "../components/AdminDeletionRequests";
 
 const adminNavigation = [
   { label: "Overview", path: "/admin", icon: LayoutDashboard, end: true, group: "MAIN MENU" },
@@ -49,6 +51,7 @@ const adminNavigation = [
   { label: "Notifications", path: "/admin/notifications", icon: Bell, group: "OPERATIONS" },
   { label: "Analytics", path: "/admin/analytics", icon: BarChart3, group: "OPERATIONS" },
   { label: "Identity Requests", path: "/admin/identity-requests", icon: FileCheck2, group: "SYSTEM" },
+  { label: "Deletion Requests", path: "/admin/deletion-requests", icon: Trash2, group: "SYSTEM" },
   { label: "Security & Account", path: "/admin/security", icon: Lock, group: "SYSTEM" },
   { label: "Admin Settings", path: "/admin/settings", icon: Settings, group: "SYSTEM" },
   { label: "Activity Logs", path: "/admin/logs", icon: Activity, group: "SYSTEM" },
@@ -265,6 +268,7 @@ function AdminOverview() {
               { title: "Campaign Management", desc: "Create and manage offers", path: "/admin/campaigns", icon: Megaphone },
               { title: "Review Leads", desc: "Monitor lead submissions", path: "/admin/leads", icon: ClipboardList },
               { title: "Identity Requests", desc: "Approve or reject profile identity changes", path: "/admin/identity-requests", icon: FileCheck2 },
+              { title: "Deletion Requests", desc: "Review user account deletion requests", path: "/admin/deletion-requests", icon: Trash2 },
               { title: "Withdrawal Requests", desc: "Review payout requests", path: "/admin/withdrawals", icon: CreditCard },
               { title: "Platform Settings", desc: "Configure system options", path: "/admin/settings", icon: Settings },
             ].map((item) => {
@@ -319,6 +323,14 @@ function AdminSecurityOverview() {
           >
             <FileCheck2 size={15} />
             Open Identity Change Requests
+          </NavLink>
+
+          <NavLink
+            to="/admin/deletion-requests"
+            className="inline-flex items-center gap-2 rounded-xl border border-rose-400/35 bg-rose-500/15 px-4 py-2.5 text-xs font-extrabold text-rose-200"
+          >
+            <Trash2 size={15} />
+            Open Deletion Requests
           </NavLink>
         </div>
       </div>
@@ -428,6 +440,7 @@ function AdminRoutes() {
 
       <Route path="identity-requests" element={<AdminPersonalInfoRequests />} />
       <Route path="personal-info-requests" element={<Navigate to="/admin/identity-requests" replace />} />
+      <Route path="deletion-requests" element={<AdminDeletionRequests />} />
       <Route path="security" element={<AdminSecurityOverview />} />
 
       <Route
