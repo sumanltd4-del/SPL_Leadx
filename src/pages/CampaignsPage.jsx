@@ -43,6 +43,12 @@ const inputClass =
 
 const labelClass = "mb-2 block text-xs font-semibold text-slate-400";
 
+// Safely convert database values into text.
+function cleanText(value) {
+  return String(value ?? "").trim() || null;
+}
+
+// Safely convert database date into datetime-local format.
 function toDateInput(value) {
   if (!value) return "";
 
@@ -57,6 +63,63 @@ function toDateInput(value) {
   return localDate.toISOString().slice(0, 16);
 }
 
+// Safely convert datetime-local value into ISO format.
+function toISOStringOrNull(value) {
+  if (!value) return null;
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    throw new Error("Please enter a valid campaign date.");
+  }
+
+  return date.toISOString();
+}
+
+// Convert nullable database campaign fields into safe form values.
+function normalizeCampaign(campaign) {
+  return {
+    ...emptyForm,
+    ...campaign,
+
+    title: String(campaign.title ?? ""),
+    campaign_code: String(campaign.campaign_code ?? ""),
+    provider: String(campaign.provider ?? ""),
+    category: String(campaign.category ?? ""),
+    logo_url: String(campaign.logo_url ?? ""),
+    banner_url: String(campaign.banner_url ?? ""),
+    short_description: String(campaign.short_description ?? ""),
+    full_description: String(campaign.full_description ?? ""),
+    reward_amount: String(campaign.reward_amount ?? 0),
+    reward_type: String(campaign.reward_type ?? "fixed"),
+    external_link: String(campaign.external_link ?? ""),
+    terms_conditions: String(campaign.terms_conditions ?? ""),
+    eligibility: String(campaign.eligibility ?? ""),
+    rejection_rules: String(campaign.rejection_rules ?? ""),
+
+    start_date: toDateInput(campaign.start_date),
+    end_date: toDateInput(campaign.end_date),
+
+    status: String(campaign.status ?? "draft"),
+    visibility: String(campaign.visibility ?? "all"),
+
+    featured: Boolean(campaign.featured),
+    top_offer: Boolean(campaign.top_offer),
+    is_new: Boolean(campaign.is_new),
+
+    max_total_submissions:
+      campaign.max_total_submissions == null
+        ? ""
+        : String(campaign.max_total_submissions),
+
+    max_partner_submissions:
+      campaign.max_partner_submissions == null
+        ? ""
+        : String(campaign.max_partner_submissions),
+  };
+}
+
+// Prevent requests from loading forever.
 function withTimeout(promise, milliseconds = 20000) {
   let timeoutId;
 
@@ -85,8 +148,9 @@ export default function CampaignsPage() {
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState({ ...emptyForm });
 
+  // Load campaigns from Supabase.
   const loadCampaigns = async () => {
     if (!isSupabaseConfigured || !supabase) {
       setError("Supabase configuration is missing.");
@@ -95,6 +159,7 @@ export default function CampaignsPage() {
     }
 
     setLoading(true);
+    setError("");
 
     try {
       const { data, error: fetchError } = await withTimeout(
@@ -108,9 +173,10 @@ export default function CampaignsPage() {
         throw fetchError;
       }
 
-      setCampaigns(data || []);
+      setCampaigns(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Campaign loading error:", err);
+
       setError(
         err?.message || "Unable to load campaigns. Please try again."
       );
@@ -123,6 +189,7 @@ export default function CampaignsPage() {
     loadCampaigns();
   }, []);
 
+  // Update form fields.
   const updateField = (name, value) => {
     setForm((previous) => ({
       ...previous,
@@ -130,6 +197,7 @@ export default function CampaignsPage() {
     }));
   };
 
+  // Open create campaign modal.
   const openCreate = () => {
     setEditingId(null);
     setForm({ ...emptyForm });
@@ -138,43 +206,33 @@ export default function CampaignsPage() {
     setModalOpen(true);
   };
 
+  // Open edit campaign modal safely.
   const openEdit = (campaign) => {
     setEditingId(campaign.id);
-
-    setForm({
-      ...emptyForm,
-      ...campaign,
-      reward_amount: String(campaign.reward_amount ?? 0),
-      start_date: toDateInput(campaign.start_date),
-      end_date: toDateInput(campaign.end_date),
-      max_total_submissions:
-        campaign.max_total_submissions ?? "",
-      max_partner_submissions:
-        campaign.max_partner_submissions ?? "",
-      external_link: campaign.external_link || "",
-      logo_url: campaign.logo_url || "",
-      banner_url: campaign.banner_url || "",
-    });
+    setForm(normalizeCampaign(campaign));
 
     setError("");
     setSuccess("");
     setModalOpen(true);
   };
 
+  // Create or update campaign.
   const saveCampaign = async (event) => {
     event.preventDefault();
+
+    if (saving) return;
 
     if (!isSupabaseConfigured || !supabase) {
       setError("Supabase configuration is missing.");
       return;
     }
 
-    if (!form.title.trim()) {
+    const campaignTitle = String(form.title ?? "").trim();
+
+    if (!campaignTitle) {
       setError("Campaign title is required.");
       return;
     }
-
-    if (saving) return;
 
     setSaving(true);
     setError("");
@@ -182,45 +240,66 @@ export default function CampaignsPage() {
 
     try {
       const payload = {
-        title: form.title.trim(),
-        campaign_code: form.campaign_code.trim() || null,
-        provider: form.provider.trim() || null,
-        category: form.category.trim() || null,
-        logo_url: form.logo_url.trim() || null,
-        banner_url: form.banner_url.trim() || null,
-        short_description:
-          form.short_description.trim() || null,
-        full_description:
-          form.full_description.trim() || null,
+        title: campaignTitle,
+
+        campaign_code: cleanText(form.campaign_code),
+        provider: cleanText(form.provider),
+        category: cleanText(form.category),
+
+        logo_url: cleanText(form.logo_url),
+        banner_url: cleanText(form.banner_url),
+
+        short_description: cleanText(form.short_description),
+        full_description: cleanText(form.full_description),
+
         reward_amount: Number(form.reward_amount) || 0,
-        reward_type: form.reward_type,
-        external_link: form.external_link.trim() || null,
-        terms_conditions:
-          form.terms_conditions.trim() || null,
-        eligibility: form.eligibility.trim() || null,
-        rejection_rules:
-          form.rejection_rules.trim() || null,
-        start_date: form.start_date
-          ? new Date(form.start_date).toISOString()
-          : null,
-        end_date: form.end_date
-          ? new Date(form.end_date).toISOString()
-          : null,
-        status: form.status,
-        visibility: form.visibility,
+        reward_type: cleanText(form.reward_type) || "fixed",
+
+        external_link: cleanText(form.external_link),
+
+        terms_conditions: cleanText(form.terms_conditions),
+        eligibility: cleanText(form.eligibility),
+        rejection_rules: cleanText(form.rejection_rules),
+
+        start_date: toISOStringOrNull(form.start_date),
+        end_date: toISOStringOrNull(form.end_date),
+
+        status: cleanText(form.status) || "draft",
+        visibility: cleanText(form.visibility) || "all",
+
         featured: Boolean(form.featured),
         top_offer: Boolean(form.top_offer),
         is_new: Boolean(form.is_new),
+
         max_total_submissions:
           form.max_total_submissions === ""
             ? null
             : Number(form.max_total_submissions),
+
         max_partner_submissions:
           form.max_partner_submissions === ""
             ? null
             : Number(form.max_partner_submissions),
+
         updated_at: new Date().toISOString(),
       };
+
+      // Validate submission limits.
+      if (
+        payload.max_total_submissions !== null &&
+        (!Number.isInteger(payload.max_total_submissions) ||
+          payload.max_total_submissions < 0)
+      ) {
+        throw new Error("Maximum total submissions must be a valid non-negative whole number.");
+      }
+
+      if (
+        payload.max_partner_submissions !== null &&
+        (!Number.isInteger(payload.max_partner_submissions) ||
+          payload.max_partner_submissions < 0)
+      ) {
+        throw new Error("Maximum per-partner submissions must be a valid non-negative whole number.");
+      }
 
       let request;
 
@@ -258,11 +337,11 @@ export default function CampaignsPage() {
       );
 
       setModalOpen(false);
-      setSaving(false);
+      setEditingId(null);
+      setForm({ ...emptyForm });
 
-      // Refresh campaign list separately.
-      loadCampaigns();
-
+      // Wait for the refreshed list to finish loading.
+      await loadCampaigns();
     } catch (err) {
       console.error("Campaign save error:", err);
 
@@ -275,15 +354,16 @@ export default function CampaignsPage() {
     }
   };
 
+  // Delete campaign.
   const deleteCampaign = async (campaign) => {
-    if (!supabase) {
+    if (!isSupabaseConfigured || !supabase) {
       setError("Supabase configuration is missing.");
       return;
     }
 
     if (
       !window.confirm(
-        `Delete "${campaign.title}" permanently?`
+        `Delete "${campaign.title || "this campaign"}" permanently?`
       )
     ) {
       return;
@@ -312,15 +392,18 @@ export default function CampaignsPage() {
       }
 
       setSuccess("Campaign deleted successfully.");
-      loadCampaigns();
+
+      await loadCampaigns();
     } catch (err) {
       console.error("Campaign delete error:", err);
+
       setError(err?.message || "Unable to delete campaign.");
     }
   };
 
+  // Change campaign status.
   const changeStatus = async (campaign, status) => {
-    if (!supabase) {
+    if (!isSupabaseConfigured || !supabase) {
       setError("Supabase configuration is missing.");
       return;
     }
@@ -350,22 +433,29 @@ export default function CampaignsPage() {
       }
 
       setSuccess("Campaign status updated.");
-      loadCampaigns();
+
+      await loadCampaigns();
     } catch (err) {
       console.error("Campaign status error:", err);
+
       setError(
         err?.message || "Unable to update campaign status."
       );
     }
   };
 
+  // Search and filter campaigns.
   const filteredCampaigns = campaigns.filter((campaign) => {
-    const term = search.toLowerCase();
+    const term = search.toLowerCase().trim();
+
+    const title = String(campaign.title ?? "").toLowerCase();
+    const provider = String(campaign.provider ?? "").toLowerCase();
+    const code = String(campaign.campaign_code ?? "").toLowerCase();
 
     const matchesSearch =
-      campaign.title?.toLowerCase().includes(term) ||
-      campaign.provider?.toLowerCase().includes(term) ||
-      campaign.campaign_code?.toLowerCase().includes(term);
+      title.includes(term) ||
+      provider.includes(term) ||
+      code.includes(term);
 
     return (
       matchesSearch &&
@@ -382,11 +472,13 @@ export default function CampaignsPage() {
 
   return (
     <div className="space-y-6 text-white">
+      {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-black">
             Campaign Management
           </h1>
+
           <p className="mt-1 text-sm text-slate-400">
             Create, edit and manage SPL LEADX offers.
           </p>
@@ -401,6 +493,7 @@ export default function CampaignsPage() {
         </button>
       </div>
 
+      {/* Alerts */}
       {error && (
         <div className="rounded-xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-300">
           {error}
@@ -413,6 +506,7 @@ export default function CampaignsPage() {
         </div>
       )}
 
+      {/* Campaign Statistics */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           ["Total", campaigns.length],
@@ -436,17 +530,22 @@ export default function CampaignsPage() {
             <p className="text-xs text-slate-400">
               {label} Campaigns
             </p>
-            <p className="mt-2 text-2xl font-black">{value}</p>
+
+            <p className="mt-2 text-2xl font-black">
+              {value}
+            </p>
           </div>
         ))}
       </div>
 
+      {/* Search and Filters */}
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Search
             size={18}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
           />
+
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -469,13 +568,18 @@ export default function CampaignsPage() {
 
         <button
           onClick={loadCampaigns}
-          className="flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300"
+          disabled={loading}
+          className="flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300 disabled:opacity-50"
         >
-          <RefreshCw size={16} />
+          <RefreshCw
+            size={16}
+            className={loading ? "animate-spin" : ""}
+          />
           Refresh
         </button>
       </div>
 
+      {/* Campaign List */}
       {loading ? (
         <div className="flex min-h-52 items-center justify-center text-slate-400">
           <LoaderCircle className="mr-2 animate-spin" />
@@ -484,10 +588,15 @@ export default function CampaignsPage() {
       ) : filteredCampaigns.length === 0 ? (
         <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 p-6 text-center">
           <Megaphone size={34} className="text-slate-500" />
-          <h3 className="mt-4 font-bold">No campaigns found</h3>
+
+          <h3 className="mt-4 font-bold">
+            No campaigns found
+          </h3>
+
           <p className="mt-2 text-sm text-slate-500">
             Create your first campaign to get started.
           </p>
+
           <button
             onClick={openCreate}
             className="mt-5 rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black"
@@ -518,12 +627,14 @@ export default function CampaignsPage() {
 
                   <div className="min-w-0">
                     <h3 className="truncate font-bold">
-                      {campaign.title}
+                      {campaign.title || "Untitled Campaign"}
                     </h3>
+
                     <p className="mt-1 truncate text-xs text-slate-500">
                       {campaign.provider || "No provider"} •{" "}
                       {campaign.campaign_code || "No campaign ID"}
                     </p>
+
                     <p className="mt-1 text-sm font-bold text-yellow-300">
                       ₹
                       {Number(
@@ -541,11 +652,11 @@ export default function CampaignsPage() {
                       statusStyle.draft
                     }`}
                   >
-                    {campaign.status}
+                    {campaign.status || "draft"}
                   </span>
 
                   <select
-                    value={campaign.status}
+                    value={campaign.status || "draft"}
                     onChange={(e) =>
                       changeStatus(campaign, e.target.value)
                     }
@@ -587,11 +698,13 @@ export default function CampaignsPage() {
                     Featured
                   </span>
                 )}
+
                 {campaign.top_offer && (
                   <span className="rounded-full bg-blue-400/10 px-3 py-1 text-blue-300">
                     Top Offer
                   </span>
                 )}
+
                 {campaign.is_new && (
                   <span className="rounded-full bg-green-400/10 px-3 py-1 text-green-300">
                     New
@@ -603,22 +716,30 @@ export default function CampaignsPage() {
         </div>
       )}
 
+      {/* Create / Edit Campaign Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-[100] overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6">
           <div className="mx-auto my-4 max-w-3xl rounded-3xl border border-white/10 bg-[#0b1220] p-5 shadow-2xl sm:p-7">
+            {/* Modal Header */}
             <div className="mb-6 flex items-center justify-between">
               <div>
                 <h2 className="text-xl font-black">
                   {editingId ? "Edit Campaign" : "Create Campaign"}
                 </h2>
+
                 <p className="mt-1 text-xs text-slate-500">
                   Campaign details and publishing settings
                 </p>
               </div>
 
               <button
-                onClick={() => setModalOpen(false)}
-                className="rounded-xl border border-white/10 p-2 text-slate-400"
+                onClick={() => {
+                  if (!saving) {
+                    setModalOpen(false);
+                  }
+                }}
+                disabled={saving}
+                className="rounded-xl border border-white/10 p-2 text-slate-400 disabled:opacity-50"
                 aria-label="Close campaign form"
               >
                 <X size={20} />
@@ -626,6 +747,7 @@ export default function CampaignsPage() {
             </div>
 
             <form onSubmit={saveCampaign} className="space-y-5">
+              {/* 1. Basic Details */}
               <section className="space-y-4">
                 <h3 className="text-sm font-bold text-yellow-300">
                   1. Basic Details
@@ -635,9 +757,10 @@ export default function CampaignsPage() {
                   <label className={labelClass}>
                     Campaign Title *
                   </label>
+
                   <input
                     required
-                    value={form.title}
+                    value={form.title ?? ""}
                     onChange={(e) =>
                       updateField("title", e.target.value)
                     }
@@ -651,8 +774,9 @@ export default function CampaignsPage() {
                     <label className={labelClass}>
                       Campaign ID
                     </label>
+
                     <input
-                      value={form.campaign_code}
+                      value={form.campaign_code ?? ""}
                       onChange={(e) =>
                         updateField("campaign_code", e.target.value)
                       }
@@ -665,8 +789,9 @@ export default function CampaignsPage() {
                     <label className={labelClass}>
                       Provider / Brand
                     </label>
+
                     <input
-                      value={form.provider}
+                      value={form.provider ?? ""}
                       onChange={(e) =>
                         updateField("provider", e.target.value)
                       }
@@ -678,8 +803,9 @@ export default function CampaignsPage() {
 
                 <div>
                   <label className={labelClass}>Category</label>
+
                   <input
-                    value={form.category}
+                    value={form.category ?? ""}
                     onChange={(e) =>
                       updateField("category", e.target.value)
                     }
@@ -692,9 +818,10 @@ export default function CampaignsPage() {
                   <label className={labelClass}>
                     Logo Image URL
                   </label>
+
                   <input
                     type="url"
-                    value={form.logo_url}
+                    value={form.logo_url ?? ""}
                     onChange={(e) =>
                       updateField("logo_url", e.target.value)
                     }
@@ -707,9 +834,10 @@ export default function CampaignsPage() {
                   <label className={labelClass}>
                     Banner Image URL
                   </label>
+
                   <input
                     type="url"
-                    value={form.banner_url}
+                    value={form.banner_url ?? ""}
                     onChange={(e) =>
                       updateField("banner_url", e.target.value)
                     }
@@ -719,6 +847,7 @@ export default function CampaignsPage() {
                 </div>
               </section>
 
+              {/* 2. Campaign Details */}
               <section className="space-y-4 border-t border-white/10 pt-5">
                 <h3 className="text-sm font-bold text-yellow-300">
                   2. Campaign Details
@@ -728,9 +857,10 @@ export default function CampaignsPage() {
                   <label className={labelClass}>
                     Short Description
                   </label>
+
                   <textarea
                     rows={2}
-                    value={form.short_description}
+                    value={form.short_description ?? ""}
                     onChange={(e) =>
                       updateField("short_description", e.target.value)
                     }
@@ -742,9 +872,10 @@ export default function CampaignsPage() {
                   <label className={labelClass}>
                     Full Description
                   </label>
+
                   <textarea
                     rows={4}
-                    value={form.full_description}
+                    value={form.full_description ?? ""}
                     onChange={(e) =>
                       updateField("full_description", e.target.value)
                     }
@@ -756,9 +887,10 @@ export default function CampaignsPage() {
                   <label className={labelClass}>
                     External / Affiliate Link
                   </label>
+
                   <input
                     type="url"
-                    value={form.external_link}
+                    value={form.external_link ?? ""}
                     onChange={(e) =>
                       updateField("external_link", e.target.value)
                     }
@@ -768,6 +900,7 @@ export default function CampaignsPage() {
                 </div>
               </section>
 
+              {/* 3. Reward Settings */}
               <section className="space-y-4 border-t border-white/10 pt-5">
                 <h3 className="text-sm font-bold text-yellow-300">
                   3. Reward Settings
@@ -778,11 +911,12 @@ export default function CampaignsPage() {
                     <label className={labelClass}>
                       Reward Amount (₹)
                     </label>
+
                     <input
                       type="number"
                       min="0"
                       step="0.01"
-                      value={form.reward_amount}
+                      value={form.reward_amount ?? "0"}
                       onChange={(e) =>
                         updateField("reward_amount", e.target.value)
                       }
@@ -794,8 +928,9 @@ export default function CampaignsPage() {
                     <label className={labelClass}>
                       Reward Type
                     </label>
+
                     <select
-                      value={form.reward_type}
+                      value={form.reward_type ?? "fixed"}
                       onChange={(e) =>
                         updateField("reward_type", e.target.value)
                       }
@@ -808,6 +943,7 @@ export default function CampaignsPage() {
                 </div>
               </section>
 
+              {/* 4. Eligibility & Terms */}
               <section className="space-y-4 border-t border-white/10 pt-5">
                 <h3 className="text-sm font-bold text-yellow-300">
                   4. Eligibility & Terms
@@ -815,9 +951,10 @@ export default function CampaignsPage() {
 
                 <div>
                   <label className={labelClass}>Eligibility</label>
+
                   <textarea
                     rows={3}
-                    value={form.eligibility}
+                    value={form.eligibility ?? ""}
                     onChange={(e) =>
                       updateField("eligibility", e.target.value)
                     }
@@ -829,9 +966,10 @@ export default function CampaignsPage() {
                   <label className={labelClass}>
                     Terms & Conditions
                   </label>
+
                   <textarea
                     rows={3}
-                    value={form.terms_conditions}
+                    value={form.terms_conditions ?? ""}
                     onChange={(e) =>
                       updateField("terms_conditions", e.target.value)
                     }
@@ -843,9 +981,10 @@ export default function CampaignsPage() {
                   <label className={labelClass}>
                     Rejection Rules
                   </label>
+
                   <textarea
                     rows={3}
-                    value={form.rejection_rules}
+                    value={form.rejection_rules ?? ""}
                     onChange={(e) =>
                       updateField("rejection_rules", e.target.value)
                     }
@@ -854,6 +993,7 @@ export default function CampaignsPage() {
                 </div>
               </section>
 
+              {/* 5. Availability & Publishing */}
               <section className="space-y-4 border-t border-white/10 pt-5">
                 <h3 className="text-sm font-bold text-yellow-300">
                   5. Availability & Publishing
@@ -862,9 +1002,10 @@ export default function CampaignsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className={labelClass}>Start Date</label>
+
                     <input
                       type="datetime-local"
-                      value={form.start_date}
+                      value={form.start_date ?? ""}
                       onChange={(e) =>
                         updateField("start_date", e.target.value)
                       }
@@ -874,9 +1015,10 @@ export default function CampaignsPage() {
 
                   <div>
                     <label className={labelClass}>End Date</label>
+
                     <input
                       type="datetime-local"
-                      value={form.end_date}
+                      value={form.end_date ?? ""}
                       onChange={(e) =>
                         updateField("end_date", e.target.value)
                       }
@@ -888,8 +1030,9 @@ export default function CampaignsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className={labelClass}>Status</label>
+
                     <select
-                      value={form.status}
+                      value={form.status ?? "draft"}
                       onChange={(e) =>
                         updateField("status", e.target.value)
                       }
@@ -904,8 +1047,9 @@ export default function CampaignsPage() {
 
                   <div>
                     <label className={labelClass}>Visibility</label>
+
                     <select
-                      value={form.visibility}
+                      value={form.visibility ?? "all"}
                       onChange={(e) =>
                         updateField("visibility", e.target.value)
                       }
@@ -922,10 +1066,12 @@ export default function CampaignsPage() {
                     <label className={labelClass}>
                       Maximum Total Submissions
                     </label>
+
                     <input
                       type="number"
                       min="0"
-                      value={form.max_total_submissions}
+                      step="1"
+                      value={form.max_total_submissions ?? ""}
                       onChange={(e) =>
                         updateField(
                           "max_total_submissions",
@@ -941,10 +1087,12 @@ export default function CampaignsPage() {
                     <label className={labelClass}>
                       Maximum Per Partner
                     </label>
+
                     <input
                       type="number"
                       min="0"
-                      value={form.max_partner_submissions}
+                      step="1"
+                      value={form.max_partner_submissions ?? ""}
                       onChange={(e) =>
                         updateField(
                           "max_partner_submissions",
@@ -975,23 +1123,27 @@ export default function CampaignsPage() {
                         }
                         className="accent-yellow-400"
                       />
+
                       {label}
                     </label>
                   ))}
                 </div>
               </section>
 
+              {/* Form Error */}
               {error && (
                 <div className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-300">
                   {error}
                 </div>
               )}
 
+              {/* Form Actions */}
               <div className="flex flex-col-reverse gap-3 border-t border-white/10 pt-5 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-slate-300"
+                  disabled={saving}
+                  className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-slate-300 disabled:opacity-50"
                 >
                   Cancel
                 </button>
