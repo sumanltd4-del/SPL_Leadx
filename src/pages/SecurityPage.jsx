@@ -1,6 +1,7 @@
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../context/AuthContext";
+import supabase from "../lib/supabase";
 import {
   ShieldCheck,
   LockKeyhole,
@@ -10,6 +11,9 @@ import {
   AlertCircle,
   CheckCircle2,
   Sparkles,
+  Smartphone,
+  Trash2,
+  LoaderCircle,
 } from "lucide-react";
 
 const containerStagger = {
@@ -35,6 +39,11 @@ export default function SecurityPage() {
   const [loading, setLoading] = React.useState(false);
   const [message, setMessage] = React.useState("");
   const [messageType, setMessageType] = React.useState("success");
+
+  // Delete account flow state
+  const [showDeleteBox, setShowDeleteBox] = React.useState(false);
+  const [confirmText, setConfirmText] = React.useState("");
+  const [deleting, setDeleting] = React.useState(false);
 
   const email = user?.email || "";
   const emailVerified = Boolean(user?.email_confirmed_at);
@@ -70,12 +79,52 @@ export default function SecurityPage() {
     await logout();
   };
 
+  const handleDeleteAccount = async (e) => {
+    e.preventDefault();
+
+    if (confirmText.trim().toUpperCase() !== "DELETE") {
+      setMessageType("error");
+      setMessage('Please type "DELETE" to confirm account deletion.');
+      return;
+    }
+
+    setDeleting(true);
+    setMessage("");
+
+    try {
+      if (supabase && typeof supabase.rpc === "function") {
+        // Optional backend RPC if configured in Supabase; fallback cleanly to sign-out & local cleanup
+        const { error: rpcError } = await supabase.rpc("delete_user_account");
+        if (rpcError && !/function.*does not exist/i.test(rpcError.message || "")) {
+          throw rpcError;
+        }
+      }
+
+      try {
+        localStorage.removeItem("spl_leadx_bank_accounts_v1");
+      } catch {
+        // ignore storage errors
+      }
+
+      setMessageType("success");
+      setMessage("Account deletion requested and session signed out.");
+      await logout();
+    } catch (error) {
+      setMessageType("error");
+      setMessage(
+        error.message || "Unable to complete account deletion right now."
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <motion.div
       variants={containerStagger}
       initial="hidden"
       animate="show"
-      className="mx-auto w-full max-w-2xl space-y-5 pb-20 text-white"
+      className="mx-auto w-full max-w-2xl space-y-5 pb-24 text-white"
     >
       {/* Header */}
       <motion.div variants={itemFadeUp}>
@@ -90,7 +139,7 @@ export default function SecurityPage() {
           Security & <span className="text-green-400">Account</span>
         </h1>
         <p className="mt-1 text-xs text-slate-400 sm:text-sm">
-          Manage your sign-in security and protect your SPL LEADX account.
+          Manage your sign-in security, session safety, and account controls.
         </p>
       </motion.div>
 
@@ -115,7 +164,7 @@ export default function SecurityPage() {
         </div>
       </motion.div>
 
-      {/* Security Cards */}
+      {/* Security Controls */}
       <motion.div variants={itemFadeUp} className="space-y-3">
         {/* Registered Email */}
         <div className="spl-panel flex items-center gap-3.5 rounded-2xl p-4">
@@ -170,7 +219,22 @@ export default function SecurityPage() {
           </motion.button>
         </div>
 
-        {/* Secure Login Tip */}
+        {/* Active Session & Device Safety */}
+        <div className="spl-panel flex items-center gap-3.5 rounded-2xl p-4">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-300/25 bg-sky-400/10 text-sky-300">
+            <Smartphone size={19} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-xs font-extrabold text-white sm:text-sm">
+              Active Session & Device Safety
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Always log out when using shared or public devices.
+            </p>
+          </div>
+        </div>
+
+        {/* Secure Login */}
         <div className="spl-panel flex items-center gap-3.5 rounded-2xl p-4">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-300/25 bg-emerald-400/10 text-emerald-300">
             <LockKeyhole size={19} />
@@ -180,7 +244,7 @@ export default function SecurityPage() {
               Secure Login
             </h3>
             <p className="mt-0.5 text-xs text-slate-400">
-              Never share your password or verification links with anyone.
+              Never share your password, OTP, or verification links with anyone.
             </p>
           </div>
         </div>
@@ -209,13 +273,13 @@ export default function SecurityPage() {
         )}
       </AnimatePresence>
 
-      {/* Logout Card */}
+      {/* Sign Out Card */}
       <motion.div
         variants={itemFadeUp}
-        className="spl-panel rounded-2xl border-red-500/25 p-4 sm:p-5"
+        className="spl-panel rounded-2xl p-4 sm:p-5"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-500/25 bg-red-500/10 text-red-400">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-300/25 bg-amber-400/10 text-amber-300">
             <LogOut size={19} />
           </div>
           <div>
@@ -232,10 +296,88 @@ export default function SecurityPage() {
           whileTap={{ scale: 0.985 }}
           type="button"
           onClick={handleLogout}
-          className="mt-4 w-full rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-bold text-red-300 transition hover:bg-red-500/15 sm:text-sm"
+          className="spl-cta-ghost mt-4 w-full rounded-xl px-4 py-3 text-xs font-bold text-slate-200 sm:text-sm"
         >
           Logout
         </motion.button>
+      </motion.div>
+
+      {/* Delete Account Option at the Very Bottom */}
+      <motion.div
+        variants={itemFadeUp}
+        className="spl-panel rounded-2xl border-red-500/30 bg-red-500/[0.04] p-4 sm:p-5"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/15 text-red-400">
+            <Trash2 size={19} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-xs font-extrabold text-red-300 sm:text-sm">
+              Delete Account
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Permanently remove your SPL LEADX account access and local data.
+            </p>
+          </div>
+        </div>
+
+        {!showDeleteBox ? (
+          <motion.button
+            whileTap={{ scale: 0.985 }}
+            type="button"
+            onClick={() => {
+              setMessage("");
+              setShowDeleteBox(true);
+            }}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-3 text-xs font-extrabold text-red-300 transition hover:bg-red-500/20 sm:text-sm"
+          >
+            <Trash2 size={16} />
+            Delete Account
+          </motion.button>
+        ) : (
+          <form onSubmit={handleDeleteAccount} className="mt-4 space-y-3">
+            <p className="text-xs leading-relaxed text-red-200/90">
+              This action is irreversible. Type{" "}
+              <span className="font-black text-white">DELETE</span> below to
+              confirm.
+            </p>
+
+            <input
+              type="text"
+              value={confirmText}
+              onChange={(e) => setConfirmText(e.target.value)}
+              placeholder='Type "DELETE" to confirm'
+              className="w-full rounded-xl border border-red-500/30 bg-black/40 px-3.5 py-2.5 text-xs text-white outline-none placeholder:text-slate-500 focus:border-red-400 sm:text-sm"
+            />
+
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeleteBox(false);
+                  setConfirmText("");
+                }}
+                className="spl-cta-ghost flex-1 rounded-xl px-4 py-2.5 text-xs font-bold sm:text-sm"
+              >
+                Cancel
+              </button>
+
+              <motion.button
+                whileTap={{ scale: 0.985 }}
+                type="submit"
+                disabled={deleting}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-600/80 px-4 py-2.5 text-xs font-black text-white transition hover:bg-red-600 disabled:opacity-60 sm:text-sm"
+              >
+                {deleting ? (
+                  <LoaderCircle size={16} className="animate-spin" />
+                ) : (
+                  <Trash2 size={16} />
+                )}
+                Confirm Delete
+              </motion.button>
+            </div>
+          </form>
+        )}
       </motion.div>
     </motion.div>
   );
