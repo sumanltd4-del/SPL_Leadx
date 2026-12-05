@@ -1,6 +1,6 @@
-
 import React from "react";
 import { useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
   UserRound,
   Landmark,
@@ -76,33 +76,52 @@ const profileOptions = [
   },
 ];
 
-function GlassButton({ item, onClick }) {
+const containerStagger = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: { staggerChildren: 0.045 },
+  },
+};
+
+const itemFadeUp = {
+  hidden: { opacity: 0, y: 12 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.26, ease: [0.22, 1, 0.36, 1] },
+  },
+};
+
+function ProfileOptionButton({ item, onClick }) {
   const Icon = item.icon;
 
   return (
-    <button
+    <motion.button
+      variants={itemFadeUp}
+      whileTap={{ scale: 0.985 }}
       type="button"
       onClick={onClick}
-      className="profile-glass-button group flex w-full items-center gap-4 rounded-2xl p-4 text-left transition-all duration-300 hover:-translate-y-0.5 active:scale-[0.98]"
+      className="spl-panel group flex w-full items-center gap-3.5 rounded-2xl p-3.5 text-left transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300/35 sm:p-4"
     >
-      <span className="profile-glass-icon flex h-12 w-12 shrink-0 items-center justify-center rounded-xl">
-        <Icon size={22} />
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-300/25 bg-gradient-to-br from-amber-300/15 to-sky-400/15 text-amber-300 shadow-[inset_0_1px_4px_rgba(255,255,255,0.08)]">
+        <Icon size={20} />
       </span>
 
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-white">
+        <span className="block truncate text-sm font-extrabold text-white">
           {item.title}
         </span>
-        <span className="mt-1 block text-xs text-slate-400">
+        <span className="mt-0.5 block truncate text-xs text-slate-400">
           {item.description}
         </span>
       </span>
 
       <ChevronRight
-        size={20}
-        className="shrink-0 text-slate-400 transition-transform group-hover:translate-x-1"
+        size={18}
+        className="shrink-0 text-slate-400 transition-transform group-hover:translate-x-1 group-hover:text-emerald-300"
       />
-    </button>
+    </motion.button>
   );
 }
 
@@ -129,178 +148,139 @@ export default function ProfilePage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#080E19] px-4 pb-28 pt-6 text-white sm:px-6">
-      <div className="mx-auto w-full max-w-2xl">
-
-        {/* Header */}
-        <div className="mb-6 flex items-center justify-between">
-          <div>
-            <p className="text-sm text-amber-400">
+    <motion.div
+      variants={containerStagger}
+      initial="hidden"
+      animate="show"
+      className="mx-auto w-full max-w-2xl space-y-5 pb-20 text-white"
+    >
+      {/* Header */}
+      <motion.div
+        variants={itemFadeUp}
+        className="flex items-center justify-between gap-3"
+      >
+        <div>
+          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-2.5 py-0.5">
+            <Sparkles size={11} className="text-amber-300" />
+            <span className="text-[9px] font-extrabold uppercase tracking-[0.22em] text-amber-200">
               SPL LEADX ACCOUNT
+            </span>
+          </div>
+
+          <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
+            My <span className="text-green-400">Profile</span>
+          </h1>
+        </div>
+
+        <motion.button
+          whileTap={{ scale: 0.95 }}
+          type="button"
+          onClick={() => navigate("/app/security")}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-300/20 bg-sky-400/10 text-amber-300 transition hover:border-emerald-300/35 hover:bg-emerald-400/10"
+          aria-label="Settings"
+        >
+          <Settings size={20} />
+        </motion.button>
+      </motion.div>
+
+      {/* User Card */}
+      <motion.section
+        variants={itemFadeUp}
+        className="relative overflow-hidden rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-[#092c27] via-[#081933] to-[#040b17] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)] sm:p-5"
+      >
+        <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-emerald-400/15 blur-2xl" />
+
+        <div className="relative z-10 flex items-center gap-3.5 sm:gap-4">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-amber-200/40 bg-gradient-to-br from-amber-300 via-yellow-400 to-amber-600 text-xl font-black text-slate-950 shadow-lg sm:h-16 sm:w-16 sm:text-2xl">
+            {displayName.charAt(0).toUpperCase()}
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-base font-black text-white sm:text-lg">
+              {displayName}
+            </h2>
+            <p className="mt-0.5 truncate text-xs text-slate-300/80 sm:text-sm">
+              {email}
             </p>
-            <h1 className="mt-1 text-2xl font-bold">
-              My Profile
-            </h1>
+            <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+              <ShieldCheck size={13} />
+              SPL LEADX Member
+            </span>
+          </div>
+        </div>
+      </motion.section>
+
+      {/* Account Settings */}
+      <motion.div variants={itemFadeUp}>
+        <h2 className="text-sm font-extrabold text-white sm:text-base">
+          Account Settings
+        </h2>
+        <p className="mt-0.5 text-xs text-slate-400">
+          Manage your account and preferences
+        </p>
+      </motion.div>
+
+      <motion.div variants={containerStagger} className="space-y-2.5">
+        {profileOptions.map((item) => (
+          <ProfileOptionButton
+            key={item.title}
+            item={item}
+            onClick={() => navigate(item.path)}
+          />
+        ))}
+      </motion.div>
+
+      {/* Partner Login */}
+      <motion.section
+        variants={itemFadeUp}
+        className="spl-panel relative overflow-hidden rounded-3xl p-4 sm:p-5"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-300/25 bg-amber-400/10 text-amber-300">
+            <Shield size={21} />
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate("/app/security")}
-            className="profile-glass-icon flex h-11 w-11 items-center justify-center rounded-xl"
-            aria-label="Settings"
-          >
-            <Settings size={21} />
-          </button>
-        </div>
-
-        {/* User Card */}
-        <section className="profile-user-card mb-6 overflow-hidden rounded-3xl p-5">
-          <div className="flex items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-yellow-600 text-2xl font-bold text-slate-950 shadow-lg">
-              {displayName.charAt(0).toUpperCase()}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <h2 className="truncate text-lg font-bold">
-                {displayName}
-              </h2>
-              <p className="mt-1 truncate text-sm text-slate-300">
-                {email}
-              </p>
-              <span className="mt-2 inline-flex items-center gap-1 text-xs text-emerald-400">
-                <ShieldCheck size={14} />
-                SPL LEADX Member
-              </span>
-            </div>
-          </div>
-        </section>
-
-        {/* Profile Options */}
-        <div className="mb-4">
-          <h2 className="text-base font-bold">
-            Account Settings
-          </h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Manage your account and preferences
-          </p>
-        </div>
-
-        <div className="space-y-3">
-          {profileOptions.map((item) => (
-            <GlassButton
-              key={item.title}
-              item={item}
-              onClick={() => navigate(item.path)}
-            />
-          ))}
-        </div>
-
-        {/* Partner Login */}
-        <section className="partner-glass-card mt-8 rounded-3xl p-5">
-          <div className="flex items-center gap-3">
-            <div className="profile-glass-icon flex h-12 w-12 items-center justify-center rounded-xl">
-              <Shield size={23} />
-            </div>
-
-            <div className="flex-1">
-              <h2 className="font-bold">
-                Are you a partner?
-              </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Access the SPL LEADX Partner Portal.
-              </p>
-            </div>
-
-            <Sparkles size={20} className="text-amber-400" />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-black text-white sm:text-base">
+              Are you a partner?
+            </h2>
+            <p className="mt-0.5 truncate text-xs text-slate-400">
+              Access the SPL LEADX Partner Portal.
+            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate("/partner-login")}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 to-yellow-500 px-4 py-3.5 font-bold text-slate-950 shadow-lg transition-all duration-300 hover:brightness-110 active:scale-[0.98]"
-          >
-            <ShieldCheck size={19} />
-            Partner Login
-            <ChevronRight size={19} />
-          </button>
-        </section>
+          <Sparkles size={18} className="shrink-0 text-amber-300" />
+        </div>
 
-        {/* Logout */}
-        <button
+        <motion.button
+          whileTap={{ scale: 0.985 }}
+          type="button"
+          onClick={() => navigate("/partner-login")}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-amber-200/40 bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 px-4 py-3 text-sm font-black text-slate-950 shadow-[0_8px_24px_rgba(245,196,81,0.18)] transition hover:brightness-105"
+        >
+          <ShieldCheck size={18} />
+          Partner Login
+          <ChevronRight size={18} />
+        </motion.button>
+      </motion.section>
+
+      {/* Logout */}
+      <motion.div variants={itemFadeUp}>
+        <motion.button
+          whileTap={{ scale: 0.985 }}
           type="button"
           disabled={loading}
           onClick={handleLogout}
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border border-red-500/20 bg-red-500/5 p-4 font-semibold text-red-400 transition-all hover:bg-red-500/10 disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-red-500/25 bg-red-500/10 p-3.5 text-sm font-bold text-red-300 transition hover:bg-red-500/15 disabled:opacity-50"
         >
-          <LogOut size={19} />
+          <LogOut size={18} />
           Logout
-        </button>
+        </motion.button>
+      </motion.div>
 
-        <p className="mt-6 text-center text-xs text-slate-500">
-          SPL LEADX · Your trusted partner platform
-        </p>
-      </div>
-
-      <style>{`
-        .profile-glass-button,
-        .profile-user-card,
-        .partner-glass-card {
-          position: relative;
-          overflow: hidden;
-          border: 1px solid rgba(148, 190, 220, 0.17);
-          background: linear-gradient(
-            135deg,
-            rgba(37, 66, 91, 0.48),
-            rgba(16, 29, 47, 0.72)
-          );
-          backdrop-filter: blur(18px);
-          -webkit-backdrop-filter: blur(18px);
-          box-shadow:
-            inset 0 1px 0 rgba(255,255,255,0.09),
-            0 8px 25px rgba(0,0,0,0.16);
-        }
-
-        .profile-glass-button::before,
-        .partner-glass-card::before {
-          content: "";
-          position: absolute;
-          top: -100%;
-          left: -70%;
-          width: 45%;
-          height: 300%;
-          transform: rotate(25deg);
-          background: linear-gradient(
-            90deg,
-            transparent,
-            rgba(255,255,255,0.10),
-            transparent
-          );
-          transition: left 0.8s ease;
-          pointer-events: none;
-        }
-
-        .profile-glass-button:hover::before,
-        .partner-glass-card:hover::before {
-          left: 130%;
-        }
-
-        .profile-glass-icon {
-          border: 1px solid rgba(238, 195, 99, 0.24);
-          background: linear-gradient(
-            145deg,
-            rgba(238,195,99,0.16),
-            rgba(56,91,122,0.22)
-          );
-          color: #F3C969;
-          box-shadow: inset 0 1px 5px rgba(255,255,255,0.10);
-        }
-
-        .profile-glass-button:focus-visible,
-        button:focus-visible {
-          outline: 2px solid #F3C969;
-          outline-offset: 3px;
-        }
-      `}</style>
-    </main>
+      <p className="pt-1 text-center text-[11px] text-slate-500">
+        SPL LEADX · Your trusted partner platform
+      </p>
+    </motion.div>
   );
 }
