@@ -22,10 +22,10 @@ import {
   Share2,
   Copy,
   MessageCircle,
-  ArrowLeft,
 } from "lucide-react";
 
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { useAuth } from "../context/AuthContext";
 
 const DEFAULT_STEPS = [
   "Read the campaign terms and eligibility requirements.",
@@ -354,15 +354,11 @@ function LeadFormModal({
   function handleSubmit(event) {
     event.preventDefault();
 
-    if (!form.name.trim()) {
-      return;
-    }
+    if (!form.name.trim()) return;
 
     const digits = form.mobile.replace(/\D/g, "");
 
-    if (digits.length < 10 || digits.length > 15) {
-      return;
-    }
+    if (digits.length < 10 || digits.length > 15) return;
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       return;
@@ -505,7 +501,9 @@ function ShareSuccessModal({ campaign, onClose }) {
       await navigator.clipboard.writeText(campaign.applyUrl);
       setCopyMessage("Link copied successfully!");
     } catch {
-      setCopyMessage("Unable to copy automatically. Please copy the link manually.");
+      setCopyMessage(
+        "Unable to copy automatically. Please copy the link manually."
+      );
     }
   }
 
@@ -524,7 +522,9 @@ function ShareSuccessModal({ campaign, onClose }) {
         });
       } catch (error) {
         if (error.name !== "AbortError") {
-          setCopyMessage("Sharing was not completed. You can copy the link instead.");
+          setCopyMessage(
+            "Sharing was not completed. You can copy the link instead."
+          );
         }
       }
     } else {
@@ -604,6 +604,13 @@ function ShareSuccessModal({ campaign, onClose }) {
 }
 
 export default function TasksPage() {
+  const {
+    user,
+    session,
+    loading: authLoading,
+    refreshSession,
+  } = useAuth();
+
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -619,7 +626,9 @@ export default function TasksPage() {
 
   async function fetchCampaigns() {
     if (!isSupabaseConfigured || !supabase) {
-      setError("Supabase is not configured. Please check your environment variables.");
+      setError(
+        "Supabase is not configured. Please check your environment variables."
+      );
       setLoading(false);
       return;
     }
@@ -651,7 +660,9 @@ export default function TasksPage() {
     async function loadCampaigns() {
       if (!isSupabaseConfigured || !supabase) {
         if (active) {
-          setError("Supabase is not configured. Please check your environment variables.");
+          setError(
+            "Supabase is not configured. Please check your environment variables."
+          );
           setLoading(false);
         }
         return;
@@ -695,16 +706,34 @@ export default function TasksPage() {
       return;
     }
 
+    if (authLoading) {
+      setLeadError("Please wait while we verify your login session.");
+      return;
+    }
+
     setLeadSaving(true);
     setLeadError("");
 
     try {
-      const { data: userData, error: userError } =
-        await supabase.auth.getUser();
+      let currentUser = user || session?.user || null;
 
-      if (userError || !userData?.user) {
-        setLeadError("Please login to your SPL LEADX account before submitting a lead.");
-        setLeadSaving(false);
+      if (!currentUser?.id) {
+        const { data, error: refreshError } = await refreshSession();
+
+        if (refreshError) {
+          console.error("Session refresh error:", refreshError);
+        }
+
+        currentUser =
+          data?.user ||
+          data?.session?.user ||
+          null;
+      }
+
+      if (!currentUser?.id) {
+        setLeadError(
+          "Your login session is not active. Please log in again and try submitting."
+        );
         return;
       }
 
@@ -719,8 +748,9 @@ export default function TasksPage() {
 
       if (insertError) {
         console.error("Lead submission error:", insertError);
-        setLeadError(insertError.message || "Unable to submit your lead.");
-        setLeadSaving(false);
+        setLeadError(
+          insertError.message || "Unable to submit your lead."
+        );
         return;
       }
 
@@ -729,7 +759,9 @@ export default function TasksPage() {
       setSelectedCampaign(null);
     } catch (err) {
       console.error("Lead submission failed:", err);
-      setLeadError(err.message || "Something went wrong. Please try again.");
+      setLeadError(
+        err.message || "Something went wrong. Please try again."
+      );
     } finally {
       setLeadSaving(false);
     }
