@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import {
   Routes,
@@ -26,11 +25,12 @@ import {
   ArrowDownToLine,
   ShieldCheck,
   Crown,
-  Zap,
   TrendingUp,
   CircleHelp,
   ChevronRight,
   Activity,
+  Coins,
+  Rocket,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext.jsx";
@@ -49,7 +49,7 @@ import TasksPage from "../pages/TasksPage.jsx";
 import MyLeadsPage from "../pages/MyLeadsPage.jsx";
 
 /* =========================================
-   NAVIGATION
+   NAVIGATION CONFIG
 ========================================= */
 
 const navigation = [
@@ -72,14 +72,14 @@ const mobileNavigation = [
 ];
 
 const pageVariants = {
-  initial: { opacity: 0, y: 14 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -8 },
+  initial: { opacity: 0, y: 14, scale: 0.992 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: -10, scale: 0.995 },
 };
 
 const pageTransition = {
-  duration: 0.25,
-  ease: "easeOut",
+  duration: 0.24,
+  ease: [0.22, 1, 0.36, 1],
 };
 
 /* =========================================
@@ -103,7 +103,7 @@ function BrandMark({ size = "large" }) {
 }
 
 /* =========================================
-   DASHBOARD
+   DASHBOARD HOME (/app)
 ========================================= */
 
 function DashboardPage() {
@@ -134,7 +134,7 @@ function DashboardPage() {
       value: "0",
       description: "People you invited",
       icon: Users,
-      theme: "purple",
+      theme: "gold",
     },
   ];
 
@@ -146,51 +146,10 @@ function DashboardPage() {
       transition={pageTransition}
       className="spl-dashboard space-y-6 sm:space-y-8"
     >
-      {/* DASHBOARD STYLES */}
       <style>{`
         .spl-dashboard {
           position: relative;
           isolation: isolate;
-        }
-
-        .spl-dashboard::before,
-        .spl-dashboard::after {
-          content: "";
-          position: absolute;
-          z-index: -1;
-          pointer-events: none;
-          border-radius: 999px;
-          filter: blur(70px);
-        }
-
-        .spl-dashboard::before {
-          width: 180px;
-          height: 180px;
-          top: 80px;
-          right: -60px;
-          background: rgba(14,165,233,.10);
-        }
-
-        .spl-dashboard::after {
-          width: 180px;
-          height: 180px;
-          top: 480px;
-          left: -80px;
-          background: rgba(34,197,94,.07);
-        }
-
-        .spl-glass {
-          background: linear-gradient(
-            145deg,
-            rgba(19, 37, 58, .88),
-            rgba(7, 16, 29, .96)
-          );
-          border: 1px solid rgba(125,211,252,.13);
-          box-shadow:
-            inset 0 1px 0 rgba(255,255,255,.055),
-            0 18px 45px rgba(0,0,0,.22);
-          backdrop-filter: blur(20px);
-          -webkit-backdrop-filter: blur(20px);
         }
 
         .spl-wallet-hero {
@@ -198,193 +157,96 @@ function DashboardPage() {
           isolation: isolate;
           overflow: hidden;
           background:
-            radial-gradient(
-              circle at 12% 8%,
-              rgba(14,165,233,.27),
-              transparent 38%
-            ),
-            radial-gradient(
-              circle at 95% 90%,
-              rgba(34,197,94,.18),
-              transparent 38%
-            ),
-            linear-gradient(130deg, #102a43 0%, #091727 55%, #071c1b 100%);
-          border: 1px solid rgba(125,211,252,.25);
+            radial-gradient(circle at 12% 10%, rgba(14, 165, 233, 0.30), transparent 40%),
+            radial-gradient(circle at 88% 85%, rgba(34, 197, 94, 0.24), transparent 42%),
+            linear-gradient(132deg, #0d2847 0%, #071628 52%, #061f1d 100%);
+          border: 1px solid rgba(125, 211, 252, 0.28);
           box-shadow:
-            0 22px 60px rgba(0,0,0,.32),
-            0 0 35px rgba(14,165,233,.08),
-            inset 0 1px 0 rgba(255,255,255,.12);
+            0 24px 60px rgba(0, 0, 0, 0.42),
+            0 0 36px rgba(34, 197, 94, 0.10),
+            inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          transition: transform 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
         }
 
-        .spl-wallet-hero::before {
-          content: "";
-          position: absolute;
-          width: 240px;
-          height: 240px;
-          right: -100px;
-          top: -120px;
-          border-radius: 50%;
-          border: 1px solid rgba(125,211,252,.15);
+        .spl-wallet-hero:hover {
+          transform: translateY(-2px);
+          border-color: rgba(74, 222, 128, 0.42);
           box-shadow:
-            0 0 0 18px rgba(125,211,252,.025),
-            0 0 0 38px rgba(125,211,252,.018);
-          z-index: -1;
+            0 28px 68px rgba(0, 0, 0, 0.48),
+            0 0 42px rgba(34, 197, 94, 0.16),
+            inset 0 1px 0 rgba(255, 255, 255, 0.18);
         }
 
         .spl-wallet-hero::after {
           content: "";
           position: absolute;
-          inset: 0;
+          top: -30%;
+          left: 0;
+          width: 48%;
+          height: 160%;
           background: linear-gradient(
-            115deg,
-            transparent 25%,
-            rgba(255,255,255,.045) 45%,
-            transparent 65%
+            90deg,
+            transparent,
+            rgba(255, 255, 255, 0.08),
+            transparent
           );
-          transform: translateX(-100%);
-          animation: spl-wallet-light 8s ease-in-out infinite;
+          animation: splSweep 7.5s ease-in-out infinite;
           pointer-events: none;
         }
 
-        @keyframes spl-wallet-light {
-          0%, 55% { transform: translateX(-100%); }
-          100% { transform: translateX(100%); }
-        }
-
-        @keyframes spl-soft-float {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(-9px); }
-        }
-
-        @keyframes spl-soft-pulse {
-          0%, 100% { opacity: .45; transform: scale(.94); }
-          50% { opacity: .9; transform: scale(1.08); }
-        }
-
-        @keyframes spl-orbit {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-
-        @keyframes spl-particle {
-          0%, 100% { opacity: .2; transform: translateY(0); }
-          50% { opacity: .8; transform: translateY(-14px); }
-        }
-
-        .spl-float {
-          animation: spl-soft-float 5s ease-in-out infinite;
-        }
-
-        .spl-pulse {
-          animation: spl-soft-pulse 4s ease-in-out infinite;
-        }
-
-        .spl-orbit {
-          animation: spl-orbit 18s linear infinite;
-        }
-
-        .spl-particle {
-          animation: spl-particle 5s ease-in-out infinite;
+        .spl-welcome-banner {
+          position: relative;
+          overflow: hidden;
+          background:
+            radial-gradient(circle at 85% 25%, rgba(34, 197, 94, 0.18), transparent 45%),
+            radial-gradient(circle at 15% 80%, rgba(14, 165, 233, 0.16), transparent 45%),
+            linear-gradient(125deg, rgba(13, 30, 52, 0.92), rgba(7, 17, 31, 0.96));
+          border: 1px solid rgba(74, 222, 128, 0.22);
         }
 
         .spl-stat-card {
           position: relative;
           overflow: hidden;
-          transition:
-            transform .25s ease,
-            border-color .25s ease,
-            box-shadow .25s ease;
+          transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
         }
 
         .spl-stat-card:hover {
-          transform: translateY(-5px);
-          border-color: rgba(125,211,252,.32);
-          box-shadow:
-            0 18px 38px rgba(0,0,0,.25),
-            0 0 24px rgba(14,165,233,.07);
-        }
-
-        .spl-primary-button {
-          color: #03130a;
-          background: linear-gradient(110deg, #22c55e, #86efac);
-          box-shadow: 0 8px 28px rgba(34,197,94,.18);
-          transition: all .25s ease;
-        }
-
-        .spl-primary-button:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 12px 34px rgba(34,197,94,.32);
-          filter: brightness(1.06);
-        }
-
-        .spl-secondary-button {
-          color: #bae6fd;
-          background: rgba(14,165,233,.10);
-          border: 1px solid rgba(56,189,248,.22);
-          transition: all .25s ease;
-        }
-
-        .spl-secondary-button:hover {
-          background: rgba(14,165,233,.18);
-          border-color: rgba(56,189,248,.45);
+          transform: translateY(-4px);
+          border-color: rgba(125, 211, 252, 0.34);
+          box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
         }
 
         .spl-stat-green {
           color: #86efac;
-          background: rgba(34,197,94,.11);
-          border: 1px solid rgba(74,222,128,.20);
+          background: rgba(34, 197, 94, 0.13);
+          border: 1px solid rgba(74, 222, 128, 0.24);
         }
 
         .spl-stat-blue {
           color: #7dd3fc;
-          background: rgba(14,165,233,.11);
-          border: 1px solid rgba(56,189,248,.20);
+          background: rgba(14, 165, 233, 0.13);
+          border: 1px solid rgba(56, 189, 248, 0.24);
         }
 
-        .spl-stat-purple {
-          color: #c4b5fd;
-          background: rgba(139,92,246,.11);
-          border: 1px solid rgba(167,139,250,.20);
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .spl-wallet-hero::after,
-          .spl-float,
-          .spl-pulse,
-          .spl-orbit,
-          .spl-particle {
-            animation: none !important;
-          }
-
-          .spl-stat-card,
-          .spl-primary-button,
-          .spl-secondary-button {
-            transition: none !important;
-          }
+        .spl-stat-gold {
+          color: #fde68a;
+          background: rgba(245, 196, 81, 0.13);
+          border: 1px solid rgba(245, 196, 81, 0.26);
         }
       `}</style>
 
-      {/* AMBIENT PARTICLES */}
-      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <span className="spl-particle absolute left-[8%] top-24 h-1 w-1 rounded-full bg-sky-300" />
-        <span className="spl-particle absolute right-[15%] top-40 h-1.5 w-1.5 rounded-full bg-green-300" />
-        <span className="spl-particle absolute left-[68%] top-[48%] h-1 w-1 rounded-full bg-blue-300" />
-        <span className="spl-particle absolute left-[22%] top-[75%] h-1.5 w-1.5 rounded-full bg-emerald-300" />
-      </div>
-
-      {/* WELCOME / BRAND INTRO */}
-      <section className="flex items-center justify-between gap-3">
+      {/* WELCOME HEADER */}
+      <section className="flex items-center justify-between gap-4">
         <div className="min-w-0">
-          <div className="mb-2 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-green-400 shadow-[0_0_10px_#4ade80]" />
-            <span className="text-[10px] font-bold uppercase tracking-[.22em] text-green-300">
-              Partner dashboard
+          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-green-400/20 bg-green-400/10 px-3 py-1">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green-400 shadow-[0_0_10px_#4ade80]" />
+            <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-green-300">
+              Partner Dashboard
             </span>
           </div>
 
           <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
-            Hello, {firstName}
-            <span className="ml-2">👋</span>
+            Hello, {firstName} <span className="ml-1">👋</span>
           </h1>
 
           <p className="mt-1 text-xs text-slate-400 sm:text-sm">
@@ -392,142 +254,173 @@ function DashboardPage() {
           </p>
         </div>
 
-        <div className="spl-float hidden shrink-0 sm:block">
+        <div className="animate-float hidden shrink-0 sm:block">
           <BrandMark />
         </div>
       </section>
 
-      {/* WALLET HERO */}
+      {/* WALLET HERO CARD */}
       <motion.div
-        initial={{ opacity: 0, y: 18 }}
+        initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: .55 }}
+        transition={{ duration: 0.45 }}
       >
         <NavLink
           to="/app/wallet"
           className="spl-wallet-hero block rounded-[28px] p-5 sm:p-7"
         >
-          <div className="relative z-10">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-200/20 bg-sky-300/10 text-sky-200 shadow-[0_0_25px_rgba(14,165,233,.12)]">
-                  <Wallet size={22} />
+          <div className="relative z-10 flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-start sm:gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-green-300/25 bg-green-400/15 text-green-300 shadow-[0_0_24px_rgba(34,197,94,0.16)]">
+                    <Wallet size={22} />
+                  </div>
+
+                  <div>
+                    <p className="text-sm font-extrabold text-white">
+                      My Wallet
+                    </p>
+                    <p className="text-[9px] font-bold tracking-[0.2em] text-sky-200/65">
+                      SPL LEADX WALLET
+                    </p>
+                  </div>
                 </div>
 
-                <div>
-                  <p className="text-sm font-bold text-white">
-                    My Wallet
-                  </p>
-                  <p className="mt-1 text-[9px] font-bold tracking-[.2em] text-sky-200/60">
-                    SPL LEADX WALLET
-                  </p>
-                </div>
-              </div>
-
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-green-300/20 bg-green-300/10 px-2.5 py-1.5 text-[9px] font-bold text-green-200 sm:px-3 sm:text-[10px]">
-                <ShieldCheck size={12} />
-                Secure Wallet
-              </span>
-            </div>
-
-            <div className="mt-8">
-              <p className="text-[10px] font-bold tracking-[.2em] text-sky-100/55">
-                AVAILABLE BALANCE
-              </p>
-
-              <div className="mt-2 flex items-center gap-2">
-                <span className="text-4xl font-black tracking-tight text-white sm:text-5xl">
-                  ₹0.00
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-green-300/25 bg-green-400/15 px-3 py-1 text-[10px] font-bold text-green-200">
+                  <ShieldCheck size={12} />
+                  Secure Wallet
                 </span>
-                <Sparkles size={20} className="text-green-300" />
               </div>
 
-              <p className="mt-2 text-xs text-slate-300/60">
-                Your SPL LEADX earnings in one place
-              </p>
+              <div className="mt-7">
+                <p className="text-[10px] font-bold tracking-[0.2em] text-sky-100/60">
+                  AVAILABLE BALANCE
+                </p>
+
+                <div className="mt-1.5 flex items-center gap-2.5">
+                  <span className="text-4xl font-black tracking-tight text-white sm:text-5xl">
+                    ₹0.00
+                  </span>
+                  <Sparkles size={20} className="animate-coin-bob text-amber-300" />
+                </div>
+
+                <p className="mt-2 text-xs text-slate-300/65">
+                  Your SPL LEADX earnings in one place
+                </p>
+              </div>
             </div>
 
-            <div className="my-6 h-px bg-gradient-to-r from-sky-300/35 via-green-300/20 to-transparent" />
-
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-green-300/15 bg-green-300/10 text-green-300">
-                  <ArrowDownToLine size={18} />
-                </div>
-
-                <div>
-                  <p className="text-xs font-bold text-white">
-                    Withdraw & Manage
-                  </p>
-                  <p className="mt-1 text-[10px] text-slate-300/55">
-                    View wallet and payout history
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex h-10 w-10 items-center justify-center rounded-full border border-green-300/25 bg-green-300/10 text-green-300 transition group-hover:bg-green-300/20">
-                <ArrowUpRight size={19} />
-              </div>
+            {/* Subtle 3D Coin & Vault Accent */}
+            <div className="relative flex h-24 w-24 shrink-0 items-center justify-center self-end rounded-3xl border border-amber-300/25 bg-gradient-to-br from-sky-400/15 via-slate-900/70 to-emerald-400/15 sm:h-28 sm:w-28 sm:self-center">
+              <div className="animate-orbit absolute inset-2 rounded-2xl border border-dashed border-amber-300/25" />
+              <Coins size={34} className="animate-coin-bob text-amber-300 drop-shadow-[0_0_14px_rgba(245,196,81,0.45)]" />
             </div>
           </div>
 
-          {/* DECORATIVE ORBIT */}
-          <div className="spl-orbit pointer-events-none absolute -right-16 top-12 h-48 w-48 rounded-full border border-dashed border-sky-200/15 sm:right-8 sm:h-56 sm:w-56" />
-          <div className="spl-pulse pointer-events-none absolute -bottom-16 right-1/4 h-36 w-36 rounded-full bg-green-400/10 blur-3xl" />
+          <div className="relative z-10 my-6 h-px bg-gradient-to-r from-sky-300/35 via-green-300/25 to-transparent" />
+
+          <div className="relative z-10 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-green-300/20 bg-green-400/15 text-green-300">
+                <ArrowDownToLine size={18} />
+              </div>
+
+              <div>
+                <p className="text-xs font-extrabold text-white">
+                  Withdraw & Manage
+                </p>
+                <p className="mt-0.5 text-[10px] text-slate-300/60">
+                  View wallet and payout history
+                </p>
+              </div>
+            </div>
+
+            <div className="flex h-10 w-10 items-center justify-center rounded-full border border-green-300/30 bg-green-400/15 text-green-300">
+              <ArrowUpRight size={19} />
+            </div>
+          </div>
         </NavLink>
       </motion.div>
 
-      {/* OVERVIEW */}
+      {/* WELCOME LAUNCH BANNER */}
+      <section className="spl-welcome-banner rounded-[26px] p-5 sm:p-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+              <Crown size={12} />
+              Welcome to SPL LEADX
+            </span>
+
+            <h2 className="mt-3 text-lg font-extrabold text-white sm:text-xl">
+              Discover high-reward campaigns & grow daily
+            </h2>
+
+            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-300/75 sm:text-sm">
+              Complete eligible tasks, track lead approvals transparently, and build steady rewards in your wallet.
+            </p>
+          </div>
+
+          <NavLink
+            to="/app/tasks"
+            className="spl-cta-emerald inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-5 py-3 text-xs sm:text-sm"
+          >
+            <Rocket size={16} />
+            Explore Tasks
+          </NavLink>
+        </div>
+      </section>
+
+      {/* OVERVIEW STATS (3 CLEAN EQUAL CARDS ON DESKTOP, BALANCED GRID ON MOBILE) */}
       <section>
         <div className="mb-4 flex items-end justify-between">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[.2em] text-sky-300">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-sky-300">
               Performance
             </p>
             <h2 className="mt-1 text-lg font-extrabold text-white">
               Your Overview
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-slate-400">
               A quick look at your account activity
             </p>
           </div>
 
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-300/15 bg-sky-300/10 text-sky-300">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-300/20 bg-sky-400/10 text-sky-300">
             <Activity size={18} />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
           {stats.map((item, index) => {
             const Icon = item.icon;
-
-            const iconTheme = {
+            const themeClass = {
               green: "spl-stat-green",
               blue: "spl-stat-blue",
-              purple: "spl-stat-purple",
-            };
+              gold: "spl-stat-gold",
+            }[item.theme];
 
             return (
               <motion.div
                 key={item.label}
-                initial={{ opacity: 0, y: 18 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: .12 + index * .08 }}
-                className={`spl-glass spl-stat-card rounded-2xl p-4 ${
-                  index === 2 ? "col-span-2 sm:col-span-1" : ""
-                }`}
+                transition={{ delay: 0.1 + index * 0.07 }}
+                className="spl-panel spl-stat-card rounded-2xl p-4 sm:p-5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconTheme[item.theme]}`}>
+                  <div
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl ${themeClass}`}
+                  >
                     <Icon size={19} />
                   </div>
 
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-600">
+                  <span className="text-[9px] font-bold uppercase tracking-widest text-slate-500">
                     Overview
                   </span>
                 </div>
 
-                <p className="mt-5 text-xl font-black tracking-tight text-white sm:text-2xl">
+                <p className="mt-5 text-2xl font-black tracking-tight text-white">
                   {item.value}
                 </p>
 
@@ -535,7 +428,7 @@ function DashboardPage() {
                   {item.label}
                 </p>
 
-                <p className="mt-1 text-[10px] text-slate-500">
+                <p className="mt-1 text-[11px] text-slate-400">
                   {item.description}
                 </p>
               </motion.div>
@@ -544,32 +437,31 @@ function DashboardPage() {
         </div>
       </section>
 
-      {/* CAMPAIGN FEATURE */}
-      <section className="spl-glass relative overflow-hidden rounded-[26px] p-5 sm:p-6">
-        <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-green-400/10 blur-3xl" />
+      {/* OPPORTUNITY CALLOUT */}
+      <section className="spl-panel relative overflow-hidden rounded-[26px] p-5 sm:p-6">
+        <div className="animate-pulse-glow pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-green-400/15 blur-3xl" />
 
         <div className="relative z-10 flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-green-300/20 bg-green-300/10 text-green-300 shadow-[0_0_24px_rgba(34,197,94,.08)]">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-green-300/25 bg-green-400/15 text-green-300">
             <Crown size={23} />
           </div>
 
           <div className="min-w-0 flex-1">
-            <span className="inline-flex rounded-full border border-green-300/20 bg-green-300/10 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-green-300">
-              Your next opportunity
+            <span className="inline-flex rounded-full border border-green-300/25 bg-green-400/15 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-green-300">
+              Your Next Opportunity
             </span>
 
-            <h2 className="mt-3 text-lg font-extrabold text-white">
+            <h2 className="mt-2.5 text-lg font-extrabold text-white">
               Ready to grow with SPL LEADX?
             </h2>
 
-            <p className="mt-2 text-xs leading-6 text-slate-400">
-              Explore available campaigns, review eligibility and terms,
-              and complete the tasks that match your profile.
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-400 sm:text-sm">
+              Explore available campaigns, review eligibility and terms, and complete the tasks that match your profile.
             </p>
 
             <NavLink
               to="/app/tasks"
-              className="spl-primary-button mt-5 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-xs font-extrabold"
+              className="spl-cta-emerald mt-4 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-xs"
             >
               Explore Opportunities
               <ArrowUpRight size={16} />
@@ -581,77 +473,83 @@ function DashboardPage() {
       {/* QUICK ACCESS */}
       <section>
         <div className="mb-4">
-          <p className="text-[10px] font-bold uppercase tracking-[.2em] text-sky-300">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-sky-300">
             Shortcuts
           </p>
           <h2 className="mt-1 text-lg font-extrabold text-white">
             Quick Access
           </h2>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-400">
             Jump directly to your important sections
           </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3.5 sm:grid-cols-2">
           <NavLink
             to="/app/tasks"
-            className="spl-glass group rounded-2xl p-5 transition duration-300 hover:-translate-y-1 hover:border-green-300/35"
+            className="spl-panel group rounded-2xl p-5 transition duration-300 hover:-translate-y-1 hover:border-green-300/35"
           >
             <div className="flex items-center justify-between">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-green-300/20 bg-green-300/10 text-green-300">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-green-300/25 bg-green-400/15 text-green-300">
                 <BriefcaseBusiness size={21} />
               </div>
 
-              <ArrowUpRight size={18} className="text-green-300 transition group-hover:-translate-y-1 group-hover:translate-x-1" />
+              <ArrowUpRight
+                size={18}
+                className="text-green-300 transition group-hover:-translate-y-1 group-hover:translate-x-1"
+              />
             </div>
 
             <h3 className="mt-5 text-sm font-extrabold text-white">
               Explore Campaigns
             </h3>
 
-            <p className="mt-1 text-xs leading-5 text-slate-500">
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">
               Discover available earning opportunities.
             </p>
 
-            <div className="mt-4 flex items-center gap-2 text-[10px] font-bold text-green-300">
+            <div className="mt-4 flex items-center gap-1.5 text-[11px] font-bold text-green-300">
               Explore now <ChevronRight size={13} />
             </div>
           </NavLink>
 
           <NavLink
             to="/app/leads"
-            className="spl-glass group rounded-2xl p-5 transition duration-300 hover:-translate-y-1 hover:border-sky-300/35"
+            className="spl-panel group rounded-2xl p-5 transition duration-300 hover:-translate-y-1 hover:border-sky-300/35"
           >
             <div className="flex items-center justify-between">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-sky-300/20 bg-sky-300/10 text-sky-300">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-sky-300/25 bg-sky-400/15 text-sky-300">
                 <ClipboardList size={21} />
               </div>
 
-              <ArrowUpRight size={18} className="text-sky-300 transition group-hover:-translate-y-1 group-hover:translate-x-1" />
+              <ArrowUpRight
+                size={18}
+                className="text-sky-300 transition group-hover:-translate-y-1 group-hover:translate-x-1"
+              />
             </div>
 
             <h3 className="mt-5 text-sm font-extrabold text-white">
               Track My Leads
             </h3>
 
-            <p className="mt-1 text-xs leading-5 text-slate-500">
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">
               Check submitted leads and their status.
             </p>
 
-            <div className="mt-4 flex items-center gap-2 text-[10px] font-bold text-sky-300">
+            <div className="mt-4 flex items-center gap-1.5 text-[11px] font-bold text-sky-300">
               View leads <ChevronRight size={13} />
             </div>
           </NavLink>
         </div>
       </section>
 
-      {/* SUPPORT */}
+      {/* SUPPORT STRIP */}
       <NavLink
         to="/app/support"
-        className="group flex items-center justify-between gap-3 rounded-2xl border border-sky-300/15 bg-gradient-to-r from-sky-400/[0.07] to-transparent p-4 transition hover:border-sky-300/30"
+        className="group flex items-center justify-between gap-3 rounded-2xl border border-sky-300/20 bg-gradient-to-r from-sky-400/10 via-emerald-400/[0.04] to-transparent p-4 transition hover:border-green-300/35"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-300/15 bg-sky-300/10 text-sky-300">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-300/20 bg-sky-400/15 text-sky-300">
             <CircleHelp size={20} />
           </div>
 
@@ -659,16 +557,19 @@ function DashboardPage() {
             <p className="text-sm font-bold text-white">
               Need Assistance?
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-slate-400">
               Connect with SPL LEADX support
             </p>
           </div>
         </div>
 
-        <ArrowUpRight size={19} className="text-sky-300 transition group-hover:-translate-y-1 group-hover:translate-x-1" />
+        <ArrowUpRight
+          size={19}
+          className="text-sky-300 transition group-hover:-translate-y-1 group-hover:translate-x-1"
+        />
       </NavLink>
 
-      <p className="pb-2 text-center text-[9px] font-semibold tracking-[.18em] text-slate-700">
+      <p className="pb-2 text-center text-[9px] font-semibold tracking-[0.2em] text-slate-600">
         SPL LEADX · PARTNER EXPERIENCE
       </p>
     </motion.div>
@@ -688,8 +589,7 @@ function UserLayout() {
     navigation.find(
       (item) =>
         item.path === location.pathname ||
-        (item.path !== "/app" &&
-          location.pathname.startsWith(item.path))
+        (item.path !== "/app" && location.pathname.startsWith(item.path))
     )?.label || "Dashboard";
 
   const displayName =
@@ -714,8 +614,8 @@ function UserLayout() {
             className={({ isActive }) =>
               `group flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold transition-all duration-200 ${
                 isActive
-                  ? "border-green-300/20 bg-gradient-to-r from-green-400/15 to-sky-400/[0.06] text-green-300 shadow-[0_0_22px_rgba(34,197,94,.06)]"
-                  : "border-transparent text-slate-400 hover:border-sky-300/10 hover:bg-white/[0.035] hover:text-white"
+                  ? "border-green-300/25 bg-gradient-to-r from-green-400/15 to-sky-400/[0.08] text-green-300 shadow-[0_0_22px_rgba(34,197,94,0.08)]"
+                  : "border-transparent text-slate-400 hover:border-sky-300/10 hover:bg-white/[0.04] hover:text-white"
               } ${mobile ? "w-full" : ""}`
             }
           >
@@ -723,7 +623,7 @@ function UserLayout() {
             <span>{item.label}</span>
             <ChevronRight
               size={14}
-              className="ml-auto opacity-0 transition group-hover:translate-x-1 group-hover:opacity-50"
+              className="ml-auto opacity-0 transition group-hover:translate-x-1 group-hover:opacity-60"
             />
           </NavLink>
         );
@@ -732,18 +632,11 @@ function UserLayout() {
   );
 
   return (
-    <div className="spl-app-shell min-h-screen bg-[#050b14] text-white">
+    <div className="spl-app-shell min-h-screen bg-[#040914] text-white">
       <style>{`
-        .spl-app-shell {
-          background:
-            radial-gradient(ellipse at 10% 0%, rgba(14,165,233,.09), transparent 38%),
-            radial-gradient(ellipse at 90% 75%, rgba(34,197,94,.055), transparent 35%),
-            #050b14;
-        }
-
         .spl-sidebar {
-          background: linear-gradient(180deg, #091625 0%, #060e19 100%);
-          border-right: 1px solid rgba(125,211,252,.11);
+          background: linear-gradient(180deg, #091728 0%, #050d18 100%);
+          border-right: 1px solid rgba(125, 211, 252, 0.14);
         }
 
         .spl-brand-mark {
@@ -757,12 +650,12 @@ function UserLayout() {
           font-weight: 950;
           font-style: italic;
           background:
-            radial-gradient(circle at 25% 15%, rgba(125,211,252,.35), transparent 48%),
-            linear-gradient(145deg, #153c59, #071522 70%);
-          border: 1px solid rgba(125,211,252,.35);
+            radial-gradient(circle at 25% 15%, rgba(125, 211, 252, 0.35), transparent 48%),
+            linear-gradient(145deg, #133956, #061320 72%);
+          border: 1px solid rgba(125, 211, 252, 0.35);
           box-shadow:
-            inset 0 1px 0 rgba(255,255,255,.16),
-            0 0 25px rgba(14,165,233,.15);
+            inset 0 1px 0 rgba(255, 255, 255, 0.16),
+            0 0 25px rgba(14, 165, 233, 0.16);
         }
 
         .spl-brand-mark > span:first-of-type {
@@ -778,10 +671,10 @@ function UserLayout() {
           position: absolute;
           width: 145%;
           height: 55%;
-          border: 1px solid rgba(74,222,128,.45);
+          border: 1px solid rgba(74, 222, 128, 0.48);
           border-radius: 50%;
           transform: rotate(-35deg);
-          box-shadow: 0 0 12px rgba(74,222,128,.12);
+          box-shadow: 0 0 12px rgba(74, 222, 128, 0.14);
         }
 
         .spl-brand-dot {
@@ -791,67 +684,55 @@ function UserLayout() {
           width: 5px;
           height: 5px;
           border-radius: 50%;
-          background: #86efac;
-          box-shadow: 0 0 10px #4ade80;
+          background: #fde047;
+          box-shadow: 0 0 10px #fde047;
         }
 
         .spl-header-glass {
-          background: rgba(5,11,20,.84);
+          background: rgba(4, 9, 20, 0.86);
           backdrop-filter: blur(22px);
           -webkit-backdrop-filter: blur(22px);
-          border-bottom: 1px solid rgba(125,211,252,.11);
+          border-bottom: 1px solid rgba(125, 211, 252, 0.14);
         }
 
         .spl-bottom-nav {
-          background: rgba(5,11,20,.94);
+          background: rgba(4, 9, 20, 0.94);
           backdrop-filter: blur(24px);
           -webkit-backdrop-filter: blur(24px);
-          border-top: 1px solid rgba(125,211,252,.15);
-          box-shadow: 0 -12px 40px rgba(0,0,0,.32);
+          border-top: 1px solid rgba(125, 211, 252, 0.16);
+          box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.42);
         }
 
         .spl-bottom-active {
           color: #86efac;
-          text-shadow: 0 0 14px rgba(74,222,128,.4);
+          text-shadow: 0 0 14px rgba(74, 222, 128, 0.45);
         }
 
         .spl-avatar {
-          background: linear-gradient(145deg, rgba(14,165,233,.22), rgba(34,197,94,.15));
-          border: 1px solid rgba(125,211,252,.24);
-          box-shadow: 0 0 20px rgba(14,165,233,.08);
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .spl-app-shell *,
-          .spl-app-shell *::before,
-          .spl-app-shell *::after {
-            scroll-behavior: auto !important;
-            animation-duration: .01ms !important;
-            animation-iteration-count: 1 !important;
-            transition-duration: .01ms !important;
-          }
+          background: linear-gradient(145deg, rgba(14, 165, 233, 0.24), rgba(34, 197, 94, 0.18));
+          border: 1px solid rgba(125, 211, 252, 0.28);
+          box-shadow: 0 0 20px rgba(14, 165, 233, 0.12);
         }
       `}</style>
 
       <div className="flex min-h-screen">
-
         {/* DESKTOP SIDEBAR */}
-        <aside className="spl-sidebar sticky top-0 hidden h-screen w-[258px] shrink-0 flex-col p-5 lg:flex">
-          <NavLink to="/app" className="mb-9 flex items-center gap-3 px-1">
+        <aside className="spl-sidebar sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col p-5 lg:flex">
+          <NavLink to="/app" className="mb-8 flex items-center gap-3 px-1">
             <BrandMark />
 
             <div>
               <p className="text-lg font-black tracking-wide text-white">
                 SPL <span className="text-green-400">LEADX</span>
               </p>
-              <p className="mt-0.5 text-[9px] font-bold tracking-[.22em] text-slate-500">
+              <p className="mt-0.5 text-[9px] font-bold tracking-[0.22em] text-slate-400">
                 PARTNER PLATFORM
               </p>
             </div>
           </NavLink>
 
           <div className="mb-3 flex items-center justify-between px-3">
-            <p className="text-[10px] font-bold uppercase tracking-[.2em] text-slate-500">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
               Main Menu
             </p>
             <span className="h-1.5 w-1.5 rounded-full bg-green-400 shadow-[0_0_8px_#4ade80]" />
@@ -860,7 +741,7 @@ function UserLayout() {
           <NavItems />
 
           <div className="mt-auto pt-6">
-            <div className="mb-3 rounded-2xl border border-sky-300/10 bg-white/[0.035] p-3">
+            <div className="mb-3 rounded-2xl border border-sky-300/15 bg-white/[0.035] p-3">
               <div className="flex items-center gap-3">
                 <div className="spl-avatar flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold text-green-200">
                   {avatarLetter}
@@ -870,7 +751,7 @@ function UserLayout() {
                   <p className="truncate text-sm font-bold text-white">
                     {displayName}
                   </p>
-                  <p className="mt-1 text-[10px] text-slate-500">
+                  <p className="mt-0.5 text-[10px] text-slate-400">
                     SPL LEADX Partner
                   </p>
                 </div>
@@ -885,15 +766,14 @@ function UserLayout() {
               Logout
             </button>
 
-            <p className="mt-4 text-center text-[9px] tracking-widest text-slate-700">
+            <p className="mt-3 text-center text-[9px] tracking-widest text-slate-600">
               POWERED BY SPL LEADX
             </p>
           </div>
         </aside>
 
-        {/* MAIN APPLICATION */}
+        {/* MAIN CONTENT SHELL */}
         <div className="min-w-0 flex-1">
-
           {/* TOP HEADER */}
           <header className="spl-header-glass sticky top-0 z-30 flex h-[68px] items-center justify-between px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
@@ -909,7 +789,7 @@ function UserLayout() {
                 <p className="truncate text-sm font-extrabold text-white">
                   {currentPage}
                 </p>
-                <p className="mt-0.5 hidden text-[10px] text-slate-500 sm:block">
+                <p className="mt-0.5 hidden text-[10px] text-slate-400 sm:block">
                   Your SPL LEADX partner workspace
                 </p>
               </div>
@@ -918,7 +798,7 @@ function UserLayout() {
             <div className="flex items-center gap-2.5">
               <NavLink
                 to="/app/notifications"
-                className="relative rounded-xl border border-sky-300/15 bg-white/[0.04] p-2.5 text-slate-300 transition hover:border-sky-300/35 hover:text-sky-300"
+                className="relative rounded-xl border border-sky-300/15 bg-white/[0.04] p-2.5 text-slate-300 transition hover:border-green-300/35 hover:text-green-300"
                 aria-label="Notifications"
               >
                 <Bell size={18} />
@@ -934,7 +814,7 @@ function UserLayout() {
             </div>
           </header>
 
-          {/* MOBILE SLIDE MENU */}
+          {/* MOBILE SLIDE DRAWER */}
           <AnimatePresence>
             {menuOpen && (
               <motion.div
@@ -948,7 +828,7 @@ function UserLayout() {
                   initial={{ x: -300 }}
                   animate={{ x: 0 }}
                   exit={{ x: -300 }}
-                  transition={{ duration: .24, ease: "easeOut" }}
+                  transition={{ duration: 0.24, ease: "easeOut" }}
                   className="spl-sidebar flex h-full w-[min(300px,85vw)] flex-col p-5"
                   onClick={(event) => event.stopPropagation()}
                 >
@@ -959,7 +839,7 @@ function UserLayout() {
                         <p className="font-black text-white">
                           SPL <span className="text-green-400">LEADX</span>
                         </p>
-                        <p className="text-[9px] tracking-widest text-slate-500">
+                        <p className="text-[9px] tracking-widest text-slate-400">
                           PARTNER PLATFORM
                         </p>
                       </div>
@@ -974,7 +854,7 @@ function UserLayout() {
                     </button>
                   </div>
 
-                  <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[.2em] text-slate-500">
+                  <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
                     Navigation
                   </p>
 
@@ -1031,10 +911,7 @@ function UserLayout() {
                   <Route path="profile/security" element={<SecurityPage />} />
                   <Route path="profile/legal" element={<LegalPage />} />
 
-                  <Route
-                    path="*"
-                    element={<Navigate to="/app" replace />}
-                  />
+                  <Route path="*" element={<Navigate to="/app" replace />} />
                 </Routes>
               </motion.div>
             </AnimatePresence>
@@ -1063,13 +940,13 @@ function UserLayout() {
                       {isActive && (
                         <motion.span
                           layoutId="spl-active-nav"
-                          className="absolute -top-2 h-[3px] w-8 rounded-full bg-green-400 shadow-[0_0_12px_rgba(74,222,128,.8)]"
+                          className="absolute -top-2 h-[3px] w-8 rounded-full bg-green-400 shadow-[0_0_12px_rgba(74,222,128,0.85)]"
                         />
                       )}
 
                       <span
                         className={`flex h-8 w-10 items-center justify-center rounded-xl transition ${
-                          isActive ? "bg-green-400/10" : ""
+                          isActive ? "bg-green-400/12" : ""
                         }`}
                       >
                         <Icon size={19} />
