@@ -1,316 +1,551 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowRight, Sparkles, CheckCircle2, LogIn } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowLeft,
+  Sparkles,
+  CheckCircle2,
+  ClipboardCheck,
+  Coins,
+  ShieldCheck,
+  Wallet,
+  LineChart,
+  Compass,
+  FileSearch,
+  Send,
+  BadgeCheck,
+  Rocket,
+  LogIn,
+  FastForward,
+} from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 
-const guideSteps = [
+const ONBOARDING_STORAGE_KEY = "spl_leadx_onboarding_done_v1";
+const MASCOT_IMAGE_SRC = "/file_000000003a448211b3b796ba16d3c244.png";
+
+const screens = [
   {
+    id: "welcome",
+    indicator: "01/03",
     badge: "STEP 01 · WELCOME",
-    title: "Hi! Main Hoon Aapki SPL LEADX Guide",
-    message:
-      "Yahan hum aapko simple campaigns, genuine tasks aur clear progress tracking ke saath aage badhne mein help karte hain.",
-    highlight: "Aasan & Transparent Shuruat",
-    buttonLabel: "Next",
+    heading: "Hi! Main hoon aapki SPL LEADX Guide 👋",
+    description:
+      "Namaste! Main aapko SPL LEADX par genuine campaigns explore karne aur tasks complete karne mein help karungi.",
+    supportingBadge: "Aasan, Transparent aur Simple Shuruaat",
+    pose: "wave",
+    primaryLabel: "NEXT",
+    showBack: false,
+    showSkip: true,
   },
   {
-    badge: "STEP 02 · SMART WORKFLOW",
-    title: "Ek Hi Jagah Tasks, Leads Aur Wallet",
-    message:
-      "Har campaign ki details, status aur rewards ko clean aur organized tareeke se track karo—bina kisi confusion ke.",
-    highlight: "Clean & Fast Experience",
-    buttonLabel: "Next",
+    id: "how-it-works",
+    indicator: "02/03",
+    badge: "STEP 02 · HOW IT WORKS",
+    heading: "Tasks Complete Karein, Rewards Paayein!",
+    description: "",
+    pose: "checklist",
+    steps: [
+      {
+        num: "01",
+        title: "Explore Campaigns",
+        desc: "Apni pasand ka campaign select karein.",
+        icon: Compass,
+      },
+      {
+        num: "02",
+        title: "Check Instructions",
+        desc: "Eligibility aur campaign terms dhyan se padhein.",
+        icon: FileSearch,
+      },
+      {
+        num: "03",
+        title: "Complete Your Task",
+        desc: "Campaign ke required steps follow karke lead submit karein.",
+        icon: Send,
+      },
+      {
+        num: "04",
+        title: "Verification",
+        desc: "Apne submitted lead ka verification status track karein.",
+        icon: BadgeCheck,
+      },
+    ],
+    primaryLabel: "NEXT",
+    showBack: true,
+    showSkip: true,
   },
   {
-    badge: "STEP 03 · READY TO BEGIN",
-    title: "Apna Account Aur 6-Digit PIN Set Karo",
-    message:
-      "Ab bas kuch aasan steps mein account banao, email verify karo, password aur 6-digit PIN set karo aur shuru ho jao!",
-    highlight: "Quick & Secure Setup",
-    buttonLabel: "Start Now",
+    id: "earnings-trust",
+    indicator: "03/03",
+    badge: "STEP 03 · EARNINGS & TRUST",
+    heading: "Har Progress Par Rahegi Nazar!",
+    description: "",
+    pose: "reward-shield",
+    features: [
+      {
+        title: "Lead Tracking",
+        desc: "Submitted leads ka status dekhein.",
+        icon: LineChart,
+      },
+      {
+        title: "Verified Rewards",
+        desc: "Approved leads par applicable rewards paayein.",
+        icon: Coins,
+      },
+      {
+        title: "Smart Wallet",
+        desc: "Earnings aur transaction history track karein.",
+        icon: Wallet,
+      },
+      {
+        title: "Easy Withdrawals",
+        desc: "Eligible balance ke liye withdrawal request karein.",
+        icon: ShieldCheck,
+      },
+    ],
+    supportingNote:
+      "Rewards campaign terms, verification aur withdrawal eligibility ke according milenge.",
+    primaryLabel: "CONTINUE",
+    showBack: true,
+    showSkip: true,
+  },
+  {
+    id: "ready",
+    indicator: "READY",
+    badge: "ONBOARDING COMPLETED",
+    heading: "You're Ready to Lead! 🚀",
+    description:
+      "Ab aap ready hain SPL LEADX ki journey shuru karne ke liye. Explore campaigns, complete genuine tasks aur apni progress track karein.",
+    highlight: "LET'S GROW TOGETHER!",
+    pose: "celebrate",
+    primaryLabel: "START NOW",
+    showBack: true,
+    showSkip: false,
   },
 ];
 
-function CuteGirlAvatar({ stepIndex }) {
+const particles = [
+  { left: "10%", top: "18%", size: 5, delay: 0, duration: 4.5 },
+  { left: "86%", top: "14%", size: 6, delay: 0.8, duration: 5.2 },
+  { left: "22%", top: "76%", size: 4, delay: 1.4, duration: 4.8 },
+  { left: "78%", top: "72%", size: 5, delay: 0.5, duration: 5.5 },
+  { left: "50%", top: "9%", size: 4, delay: 1.1, duration: 4.2 },
+];
+
+function MascotShowcase({ pose, stepIndex }) {
+  const poseMeta = useMemo(() => {
+    switch (pose) {
+      case "checklist":
+        return {
+          tag: "Task Checklist Ready",
+          Icon: ClipboardCheck,
+          accent: "text-emerald-300 border-emerald-400/35 bg-emerald-500/15",
+        };
+      case "reward-shield":
+        return {
+          tag: "Reward + Shield Protected",
+          Icon: ShieldCheck,
+          accent: "text-amber-300 border-amber-400/35 bg-amber-500/15",
+        };
+      case "celebrate":
+        return {
+          tag: "Pointing to Start Now ↓",
+          Icon: Rocket,
+          accent: "text-cyan-300 border-cyan-400/35 bg-cyan-500/15",
+        };
+      case "wave":
+      default:
+        return {
+          tag: "Waving Hello!",
+          Icon: Sparkles,
+          accent: "text-emerald-300 border-emerald-400/35 bg-emerald-500/15",
+        };
+    }
+  }, [pose]);
+
+  const PoseIcon = poseMeta.Icon;
+
   return (
-    <motion.div
-      key={stepIndex}
-      initial={{ scale: 0.92, opacity: 0, y: 8 }}
-      animate={{ scale: 1, opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className="relative mx-auto flex h-36 w-36 items-center justify-center sm:h-40 sm:w-40"
-    >
-      {/* Soft ambient glow */}
-      <div className="pointer-events-none absolute inset-2 rounded-full bg-gradient-to-tr from-emerald-400/20 via-sky-400/15 to-amber-300/20 blur-xl" />
+    <div className="relative mx-auto flex w-full max-w-[270px] flex-col items-center justify-center sm:max-w-[300px]">
+      <motion.div
+        animate={{
+          scale: [1, 1.08, 1],
+          opacity: [0.45, 0.75, 0.45],
+        }}
+        transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
+        className="pointer-events-none absolute inset-4 rounded-full bg-gradient-to-tr from-sky-500/25 via-emerald-400/20 to-cyan-300/20 blur-2xl"
+      />
 
-      <motion.svg
-        viewBox="0 0 180 180"
-        className="relative z-10 h-full w-full drop-shadow-[0_14px_28px_rgba(0,0,0,0.55)]"
-        animate={{ y: [0, -5, 0] }}
-        transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
+      <motion.div
+        key={`mascot-${stepIndex}`}
+        initial={{ opacity: 0.85, scale: 0.95, y: 8 }}
+        animate={{
+          opacity: 1,
+          scale: [1, 1.018, 1],
+          y: [0, -6, 0],
+        }}
+        transition={{
+          opacity: { duration: 0.25 },
+          scale: { duration: 2.6, repeat: Infinity, ease: "easeInOut" },
+          y: { duration: 3.2, repeat: Infinity, ease: "easeInOut" },
+        }}
+        className="relative z-10 flex h-40 w-40 items-center justify-center overflow-hidden rounded-3xl border border-sky-300/25 bg-gradient-to-b from-[#0b1f3a]/90 to-[#050d1c]/95 p-1.5 shadow-[0_18px_40px_rgba(2,132,199,0.22)] sm:h-44 sm:w-44"
       >
-        {/* Outer subtle ring */}
-        <circle
-          cx="90"
-          cy="90"
-          r="80"
-          fill="rgba(10, 25, 47, 0.75)"
-          stroke="rgba(125, 211, 252, 0.28)"
-          strokeWidth="2"
+        <img
+          src={MASCOT_IMAGE_SRC}
+          alt="SPL LEADX Cute Girl Guide Mascot"
+          className="h-full w-full rounded-2xl object-cover object-top select-none"
+          draggable={false}
         />
 
-        {/* Back hair */}
-        <path
-          d="M46 92 C44 48, 70 28, 90 28 C110 28, 136 48, 134 92 C136 116, 128 130, 118 134 L62 134 C52 130, 44 116, 46 92 Z"
-          fill="#1e1b4b"
+        <motion.div
+          animate={{ opacity: [0, 0.14, 0, 0, 0.1, 0] }}
+          transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
+          className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-tr from-transparent via-cyan-300/20 to-emerald-300/20"
         />
+      </motion.div>
 
-        {/* Cute hair buns / clips */}
-        <circle cx="48" cy="64" r="11" fill="#312e81" />
-        <circle cx="132" cy="64" r="11" fill="#312e81" />
-        <circle cx="55" cy="54" r="4.5" fill="#fbbf24" />
-        <circle cx="125" cy="54" r="4.5" fill="#fbbf24" />
-
-        {/* Shoulders & outfit */}
-        <path
-          d="M52 152 C56 128, 72 120, 90 120 C108 120, 124 128, 128 152 Z"
-          fill="url(#outfitGrad)"
-        />
-        {/* Collar accent */}
-        <path
-          d="M76 121 L90 135 L104 121"
-          fill="none"
-          stroke="#4ade80"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        {/* Neck */}
-        <rect x="81" y="104" width="18" height="20" rx="8" fill="#fdba74" />
-
-        {/* Face */}
-        <rect
-          x="56"
-          y="48"
-          width="68"
-          height="64"
-          rx="32"
-          fill="#fed7aa"
-        />
-
-        {/* Rosy cheeks */}
-        <ellipse cx="69" cy="86" rx="7" ry="4" fill="#fb7185" opacity="0.45" />
-        <ellipse cx="111" cy="86" rx="7" ry="4" fill="#fb7185" opacity="0.45" />
-
-        {/* Cute eyes with gentle blink */}
-        <motion.g
-          animate={{ scaleY: [1, 1, 0.1, 1, 1] }}
-          transition={{ duration: 4.2, repeat: Infinity, times: [0, 0.45, 0.48, 0.51, 1] }}
-          style={{ transformOrigin: "90px 76px" }}
-        >
-          <circle cx="75" cy="76" r="6.5" fill="#0f172a" />
-          <circle cx="73" cy="73.5" r="2.3" fill="#ffffff" />
-          <circle cx="77.5" cy="78" r="1.2" fill="#7dd3fc" />
-
-          <circle cx="105" cy="76" r="6.5" fill="#0f172a" />
-          <circle cx="103" cy="73.5" r="2.3" fill="#ffffff" />
-          <circle cx="107.5" cy="78" r="1.2" fill="#7dd3fc" />
-        </motion.g>
-
-        {/* Eyebrows */}
-        <path
-          d="M68 65 Q75 61 81 65"
-          fill="none"
-          stroke="#1e1b4b"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M99 65 Q105 61 112 65"
-          fill="none"
-          stroke="#1e1b4b"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-
-        {/* Sweet smile */}
-        <path
-          d="M82 91 Q90 98 98 91"
-          fill="none"
-          stroke="#be123c"
-          strokeWidth="2.8"
-          strokeLinecap="round"
-        />
-
-        {/* Front bangs */}
-        <path
-          d="M56 72 C58 44, 80 36, 92 38 C108 36, 122 46, 124 72 C116 58, 105 53, 95 62 C89 54, 74 54, 56 72 Z"
-          fill="#1e1b4b"
-        />
-
-        {/* Waving hand on step 0 & 2 */}
-        <motion.g
-          animate={
-            stepIndex !== 1
-              ? { rotate: [0, 14, -8, 14, 0] }
-              : { rotate: [0, 4, 0] }
-          }
-          transition={{ duration: 1.8, repeat: Infinity, repeatDelay: 1.2 }}
-          style={{ transformOrigin: "126px 132px" }}
-        >
-          <path
-            d="M124 134 C136 126, 145 114, 148 103"
-            fill="none"
-            stroke="#fed7aa"
-            strokeWidth="9"
-            strokeLinecap="round"
-          />
-          <circle cx="149" cy="101" r="6" fill="#fed7aa" />
-        </motion.g>
-
-        <defs>
-          <linearGradient id="outfitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#059669" />
-            <stop offset="100%" stopColor="#0284c7" />
-          </linearGradient>
-        </defs>
-      </motion.svg>
-    </motion.div>
+      <motion.div
+        key={`pose-${pose}`}
+        initial={{ opacity: 0, y: 6, scale: 0.94 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.28 }}
+        className={`relative z-20 -mt-2.5 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold shadow-lg backdrop-blur-md ${poseMeta.accent}`}
+      >
+        {pose === "reward-shield" ? (
+          <motion.span
+            animate={{ rotate: [-6, 6, -6] }}
+            transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+            className="inline-flex items-center gap-1"
+          >
+            <Coins size={13} className="text-amber-300" />
+            <ShieldCheck size={13} className="text-emerald-300" />
+          </motion.span>
+        ) : (
+          <motion.span
+            animate={
+              pose === "wave" || pose === "celebrate"
+                ? { rotate: [0, 12, -8, 12, 0] }
+                : { scale: [1, 1.12, 1] }
+            }
+            transition={{ duration: 1.8, repeat: Infinity, repeatDelay: 1 }}
+          >
+            <PoseIcon size={13} />
+          </motion.span>
+        )}
+        <span>{poseMeta.tag}</span>
+      </motion.div>
+    </div>
   );
 }
 
 export default function LandingPage() {
   const navigate = useNavigate();
-  const [stepIndex, setStepIndex] = useState(0);
+  const { user, loading } = useAuth();
 
-  const current = guideSteps[stepIndex];
-  const isLastStep = stepIndex === guideSteps.length - 1;
+  const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState(1);
+  const navigatingRef = useRef(false);
+
+  const current = screens[step];
+  const isFinalStep = step === screens.length - 1;
+  const progressPercent = ((step + 1) / screens.length) * 100;
+
+  useEffect(() => {
+    try {
+      const completed = localStorage.getItem(ONBOARDING_STORAGE_KEY);
+      if (completed === "true" && !loading && user) {
+        navigate("/app", { replace: true });
+      }
+    } catch {
+      // Ignore storage read issues
+    }
+  }, [user, loading, navigate]);
+
+  const finishAndNavigate = (targetOverride) => {
+    if (navigatingRef.current) return;
+    navigatingRef.current = true;
+
+    try {
+      localStorage.setItem(ONBOARDING_STORAGE_KEY, "true");
+    } catch {
+      // Ignore storage write issues
+    }
+
+    const destination = targetOverride || (user ? "/app" : "/register");
+    navigate(destination);
+  };
 
   const handleNext = () => {
-    if (isLastStep) {
-      navigate("/register");
+    if (navigatingRef.current) return;
+    if (isFinalStep) {
+      finishAndNavigate();
       return;
     }
-    setStepIndex((prev) => prev + 1);
+    setDirection(1);
+    setStep((prev) => Math.min(prev + 1, screens.length - 1));
+  };
+
+  const handleBack = () => {
+    if (navigatingRef.current || step === 0) return;
+    setDirection(-1);
+    setStep((prev) => Math.max(prev - 1, 0));
+  };
+
+  const handleSkip = () => {
+    if (navigatingRef.current) return;
+    finishAndNavigate(user ? "/app" : "/register");
+  };
+
+  const handleLoginClick = () => {
+    if (navigatingRef.current) return;
+    navigatingRef.current = true;
+    navigate("/login");
   };
 
   return (
-    <main className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#040914] px-4 py-6 text-white sm:px-6">
-      {/* Background glows */}
-      <div className="pointer-events-none absolute -left-24 top-12 h-72 w-72 rounded-full bg-emerald-500/10 blur-[110px]" />
-      <div className="pointer-events-none absolute -right-24 bottom-12 h-72 w-72 rounded-full bg-sky-500/10 blur-[110px]" />
+    <main className="relative flex min-h-[100dvh] flex-col justify-between overflow-x-clip bg-[#040914] px-3.5 py-3.5 pb-[max(16px,env(safe-area-inset-bottom))] text-white sm:px-6 sm:py-5">
+      <div className="pointer-events-none fixed -left-24 top-10 h-72 w-72 rounded-full bg-sky-500/15 blur-[110px]" />
+      <div className="pointer-events-none fixed -right-24 bottom-12 h-72 w-72 rounded-full bg-emerald-500/15 blur-[110px]" />
+      <div className="pointer-events-none fixed left-1/2 top-1/3 h-64 w-64 -translate-x-1/2 rounded-full bg-cyan-400/10 blur-[120px]" />
 
-      {/* Minimal Top Bar */}
-      <header className="relative z-10 mx-auto flex w-full max-w-xl items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-300/30 bg-gradient-to-br from-emerald-400/20 via-sky-500/20 to-amber-300/20 text-lg font-black italic text-emerald-300">
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        {particles.map((p, idx) => (
+          <motion.span
+            key={idx}
+            style={{
+              left: p.left,
+              top: p.top,
+              width: p.size,
+              height: p.size,
+            }}
+            animate={{
+              y: [0, -14, 0],
+              opacity: [0.2, 0.65, 0.2],
+            }}
+            transition={{
+              duration: p.duration,
+              delay: p.delay,
+              repeat: Infinity,
+              ease: "easeInOut",
+            }}
+            className="absolute rounded-full bg-emerald-300/60 shadow-[0_0_10px_rgba(52,211,153,0.6)]"
+          />
+        ))}
+      </div>
+
+      <header className="relative z-20 mx-auto flex w-full max-w-2xl items-center justify-between gap-2">
+        <Link to="/" className="flex items-center gap-2.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-300/35 bg-gradient-to-br from-emerald-400/20 via-sky-500/20 to-teal-400/15 text-lg font-black italic text-emerald-300 shadow-[0_0_20px_rgba(14,165,233,0.2)]">
             S
           </div>
           <div>
             <p className="text-sm font-black tracking-wide text-white">
-              SPL <span className="text-green-400">LEADX</span>
+              SPL <span className="text-emerald-400">LEADX</span>
             </p>
-            <p className="text-[9px] font-bold tracking-[0.2em] text-slate-400">
-              ONBOARDING GUIDE
+            <p className="text-[9px] font-bold tracking-[0.2em] text-sky-300/75">
+              INTERACTIVE GUIDE
             </p>
           </div>
-        </div>
-
-        <Link
-          to="/login"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-emerald-300/35 hover:text-white"
-        >
-          <LogIn size={14} className="text-emerald-300" />
-          Login
         </Link>
+
+        <div className="flex items-center gap-2">
+          {current.showSkip && (
+            <button
+              type="button"
+              onClick={handleSkip}
+              className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-sky-300/30 hover:text-white"
+            >
+              <FastForward size={13} className="text-sky-300" />
+              Skip
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleLoginClick}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-2 text-xs font-bold text-emerald-300 transition hover:border-emerald-300/50 hover:bg-emerald-400/15"
+          >
+            <LogIn size={14} />
+            Login
+          </button>
+        </div>
       </header>
 
-      {/* Center Guide Card */}
-      <section className="relative z-10 mx-auto my-auto w-full max-w-xl py-6">
-        <div className="rounded-3xl border border-sky-300/15 bg-gradient-to-b from-[#09182e]/95 via-[#071222]/95 to-[#040a14]/95 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] backdrop-blur-xl sm:p-8">
-          {/* Step Dots */}
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-amber-200">
-              <Sparkles size={12} className="text-amber-300" />
-              {current.badge}
-            </span>
+      <section className="relative z-10 mx-auto my-auto w-full max-w-2xl py-2 sm:py-3">
+        <div className="relative overflow-hidden rounded-3xl border border-sky-300/20 bg-[#071122]/80 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:p-6">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-emerald-400/70 to-transparent" />
 
-            <div className="flex items-center gap-1.5">
-              {guideSteps.map((s, idx) => (
-                <span
-                  key={s.badge}
-                  className={`h-2 rounded-full transition-all duration-300 ${
-                    idx === stepIndex
-                      ? "w-6 bg-emerald-400 shadow-[0_0_10px_rgba(74,222,128,0.7)]"
-                      : idx < stepIndex
-                      ? "w-2 bg-emerald-400/50"
-                      : "w-2 bg-slate-700"
-                  }`}
-                />
-              ))}
+          <div className="mb-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-emerald-300">
+                <Sparkles size={12} />
+                {current.badge}
+              </span>
+
+              <motion.span
+                key={current.indicator}
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-lg border border-sky-300/25 bg-sky-400/10 px-2.5 py-1 font-mono text-xs font-extrabold text-sky-200"
+              >
+                {current.indicator}
+              </motion.span>
+            </div>
+
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
+              <motion.div
+                initial={false}
+                animate={{ width: `${progressPercent}%` }}
+                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-teal-300 to-sky-400 shadow-[0_0_12px_rgba(52,211,153,0.65)]"
+              />
             </div>
           </div>
 
-          {/* Cute Girl Avatar */}
-          <CuteGirlAvatar stepIndex={stepIndex} />
+          <MascotShowcase pose={current.pose} stepIndex={step} />
 
-          {/* Instruction Content */}
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" custom={direction}>
             <motion.div
-              key={stepIndex}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              className="mt-4 text-center"
+              key={current.id}
+              custom={direction}
+              initial={{ opacity: 0, x: direction * 28 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: direction * -28 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="mt-4"
             >
-              <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-[11px] font-bold text-emerald-300">
-                <CheckCircle2 size={13} />
-                {current.highlight}
-              </div>
-
-              <h1 className="mt-1 text-xl font-black leading-snug text-white sm:text-2xl">
-                {current.title}
+              <h1 className="text-center text-xl font-black leading-snug tracking-tight text-white sm:text-2xl">
+                {current.heading}
               </h1>
 
-              <p className="mx-auto mt-3 max-w-md text-xs leading-6 text-slate-300/90 sm:text-sm">
-                {current.message}
-              </p>
+              {current.id === "welcome" && (
+                <div className="mt-2.5 text-center">
+                  <p className="mx-auto max-w-lg text-xs leading-6 text-slate-300 sm:text-sm">
+                    {current.description}
+                  </p>
+                  <div className="mt-3.5 inline-flex items-center gap-1.5 rounded-full border border-sky-300/25 bg-sky-400/10 px-3.5 py-1.5 text-xs font-bold text-sky-200">
+                    <CheckCircle2 size={14} className="text-emerald-400" />
+                    {current.supportingBadge}
+                  </div>
+                </div>
+              )}
+
+              {current.id === "how-it-works" && (
+                <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {current.steps.map((item) => {
+                    const StepIcon = item.icon;
+                    return (
+                      <div
+                        key={item.num}
+                        className="flex items-start gap-3 rounded-2xl border border-sky-300/15 bg-white/[0.035] p-3 transition hover:border-emerald-400/35"
+                      >
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-400/15 text-xs font-black text-emerald-300">
+                          {item.num}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <StepIcon
+                              size={13}
+                              className="shrink-0 text-sky-300"
+                            />
+                            <p className="truncate text-xs font-extrabold text-white sm:text-sm">
+                              {item.title}
+                            </p>
+                          </div>
+                          <p className="mt-0.5 text-[11px] leading-4 text-slate-400 sm:text-xs">
+                            {item.desc}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {current.id === "earnings-trust" && (
+                <div className="mt-3.5 space-y-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {current.features.map((feat) => {
+                      const FeatIcon = feat.icon;
+                      return (
+                        <div
+                          key={feat.title}
+                          className="flex items-start gap-3 rounded-2xl border border-sky-300/15 bg-white/[0.035] p-3 transition hover:border-emerald-400/35"
+                        >
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-300/25 bg-sky-400/10 text-emerald-300">
+                            <FeatIcon size={16} />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-extrabold text-white sm:text-sm">
+                              {feat.title}
+                            </p>
+                            <p className="mt-0.5 text-[11px] leading-4 text-slate-400 sm:text-xs">
+                              {feat.desc}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <p className="rounded-xl border border-amber-300/20 bg-amber-400/[0.06] px-3 py-2 text-center text-[11px] leading-4 text-amber-200/90">
+                    {current.supportingNote}
+                  </p>
+                </div>
+              )}
+
+              {current.id === "ready" && (
+                <div className="mt-2.5 text-center">
+                  <p className="mx-auto max-w-lg text-xs leading-6 text-slate-300 sm:text-sm">
+                    {current.description}
+                  </p>
+                  <motion.div
+                    animate={{ scale: [1, 1.03, 1] }}
+                    transition={{ duration: 2.2, repeat: Infinity }}
+                    className="mt-3.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-gradient-to-r from-emerald-400/15 to-cyan-400/15 px-4 py-1.5 text-xs font-black tracking-wider text-emerald-300"
+                  >
+                    <Rocket size={14} />
+                    {current.highlight}
+                  </motion.div>
+                </div>
+              )}
             </motion.div>
           </AnimatePresence>
 
-          {/* Action Button */}
-          <div className="mt-7 flex flex-col gap-2.5 sm:flex-row">
-            {stepIndex > 0 && (
-              <button
+          <div className="mt-5 flex items-center gap-2.5">
+            {current.showBack && (
+              <motion.button
+                whileTap={{ scale: 0.97 }}
                 type="button"
-                onClick={() => setStepIndex((prev) => prev - 1)}
-                className="rounded-2xl border border-white/15 bg-white/[0.04] px-5 py-3.5 text-xs font-bold text-slate-300 transition hover:bg-white/[0.08] hover:text-white sm:text-sm"
+                onClick={handleBack}
+                className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-sky-300/20 bg-white/[0.04] px-4 py-3.5 text-xs font-extrabold tracking-wide text-slate-200 transition hover:border-sky-300/40 hover:bg-white/[0.08] sm:px-5 sm:text-sm"
               >
-                Back
-              </button>
+                <ArrowLeft size={16} />
+                BACK
+              </motion.button>
             )}
 
             <motion.button
-              whileTap={{ scale: 0.985 }}
+              whileTap={{ scale: 0.98 }}
               type="button"
               onClick={handleNext}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-black transition ${
-                isLastStep
-                  ? "border border-amber-200/40 bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-slate-950 shadow-[0_10px_28px_rgba(245,196,81,0.22)] hover:brightness-105"
-                  : "border border-emerald-300/35 bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 shadow-[0_10px_28px_rgba(52,211,153,0.22)] hover:brightness-105"
+              className={`flex flex-1 items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-xs font-black tracking-wider transition sm:text-sm ${
+                isFinalStep
+                  ? "border border-emerald-200/40 bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 text-slate-950 shadow-[0_12px_30px_rgba(45,212,191,0.28)] hover:brightness-105"
+                  : "border border-emerald-300/35 bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 shadow-[0_10px_26px_rgba(52,211,153,0.22)] hover:brightness-105"
               }`}
             >
-              {current.buttonLabel}
-              <ArrowRight size={18} />
+              <span>{current.primaryLabel}</span>
+              <ArrowRight size={17} />
             </motion.button>
           </div>
         </div>
       </section>
 
-      {/* Footer Note */}
-      <footer className="relative z-10 text-center text-[11px] text-slate-500">
-        SPL LEADX · Simple, Guided & Secure Onboarding
+      <footer className="relative z-10 text-center text-[10px] tracking-wider text-slate-500">
+        SPL LEADX · FINTECH PARTNER ONBOARDING
       </footer>
     </main>
   );
