@@ -7,8 +7,8 @@ import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
 import PartnerLoginPage from "./pages/PartnerLoginPage";
-import TermsPage from "./pages/TermsPage";
-import PrivacyPage from "./pages/PrivacyPage";
+import LegalCenterPage from "./pages/LegalCenterPage";
+import PolicyDetailPage from "./pages/PolicyDetailPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
 import UserLayout from "./layouts/UserLayout";
@@ -50,22 +50,17 @@ function App() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
 
-      {/* Dedicated A-to-Z Legal Screens */}
-      <Route path="/terms" element={<TermsPage />} />
-      <Route path="/privacy" element={<PrivacyPage />} />
-      <Route path="/app/terms" element={<TermsPage />} />
-      <Route path="/app/privacy" element={<PrivacyPage />} />
-
       <Route
         path="/partner-login"
         element={<PartnerLoginPage />}
       />
 
-      {/* Direct convenience redirects if /legal or /security is visited outside /app */}
-      <Route
-        path="/legal"
-        element={<Navigate to="/app/legal" replace />}
-      />
+      {/* Legal & Policies Center + Individual Policy Routes */}
+      <Route path="/legal" element={<LegalCenterPage />} />
+      <Route path="/legal/:slug" element={<PolicyDetailPage />} />
+      <Route path="/app/legal" element={<LegalCenterPage />} />
+      <Route path="/app/legal/:slug" element={<PolicyDetailPage />} />
+
       <Route
         path="/security"
         element={<Navigate to="/app/security" replace />}
