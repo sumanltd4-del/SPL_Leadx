@@ -103,11 +103,15 @@ function UserLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const currentPage =
-    navigation.find(
-      (item) =>
-        item.path === location.pathname ||
-        (item.path !== "/app" && location.pathname.startsWith(item.path))
-    )?.label || "Dashboard";
+    location.pathname.endsWith("/legal")
+      ? "Legal & Policies"
+      : location.pathname.endsWith("/security")
+      ? "Security & Account"
+      : navigation.find(
+          (item) =>
+            item.path === location.pathname ||
+            (item.path !== "/app" && location.pathname.startsWith(item.path))
+        )?.label || "Dashboard";
 
   const displayName =
     user?.user_metadata?.full_name ||
@@ -420,6 +424,8 @@ function UserLayout() {
                   <Route path="referrals" element={<ReferralPage />} />
                   <Route path="notifications" element={<NotificationsPage />} />
                   <Route path="support" element={<SupportPage />} />
+                  <Route path="security" element={<SecurityPage />} />
+                  <Route path="legal" element={<LegalPage />} />
 
                   <Route path="profile" element={<ProfilePage />} />
                   <Route path="profile/personal" element={<PersonalInformationPage />} />
