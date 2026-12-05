@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -8,6 +7,7 @@ import {
   EyeOff,
   Mail,
   LockKeyhole,
+  KeyRound,
   ShieldCheck,
   Sparkles,
   Loader2,
@@ -30,11 +30,16 @@ const particles = Array.from({ length: 24 }, (_, index) => ({
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { login, isSupabaseConfigured } = useAuth();
+  const { login, loginWithPin, isSupabaseConfigured } = useAuth();
 
+  const [loginMode, setLoginMode] = useState("password"); // "password" | "pin"
   const [showPassword, setShowPassword] = useState(false);
+  const [showPin, setShowPin] = useState(false);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [pin, setPin] = useState("");
+
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorKey, setErrorKey] = useState(0);
@@ -50,12 +55,7 @@ export default function LoginPage() {
 
     const cleanEmail = email.trim().toLowerCase();
 
-    if (!cleanEmail || !password) {
-      showLoginError("Please enter your email and password.");
-      return;
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       showLoginError("Please enter a valid email address.");
       return;
     }
@@ -67,20 +67,52 @@ export default function LoginPage() {
       return;
     }
 
-    if (typeof login !== "function") {
-      showLoginError(
-        "Login service is not available. Please refresh and try again."
-      );
-      return;
-    }
-
     setLoading(true);
 
     try {
-      const { data, error: loginError } = await login(
-        cleanEmail,
-        password
-      );
+      if (loginMode === "pin") {
+        if (!/^\d{6}$/.test(pin.trim())) {
+          showLoginError("Please enter your 6-digit PIN.");
+          return;
+        }
+
+        if (typeof loginWithPin !== "function") {
+          showLoginError("PIN login is unavailable right now.");
+          return;
+        }
+
+        const { data, error: pinError } = await loginWithPin(
+          cleanEmail,
+          pin.trim()
+        );
+
+        if (pinError) {
+          showLoginError(pinError.message || "Invalid 6-digit PIN.");
+          return;
+        }
+
+        if (data?.pinVerified || data?.session) {
+          navigate("/dashboard", { replace: true });
+          return;
+        }
+
+        showLoginError("Please sign in with your password to continue.");
+        return;
+      }
+
+      if (!password) {
+        showLoginError("Please enter your password.");
+        return;
+      }
+
+      if (typeof login !== "function") {
+        showLoginError(
+          "Login service is not available. Please refresh and try again."
+        );
+        return;
+      }
+
+      const { data, error: loginError } = await login(cleanEmail, password);
 
       if (loginError) {
         const message = loginError.message || "";
@@ -90,12 +122,8 @@ export default function LoginPage() {
           lowerMessage.includes("email not confirmed") ||
           lowerMessage.includes("email_not_confirmed")
         ) {
-          showLoginError(
-            "Please verify your email address before signing in."
-          );
-        } else if (
-          lowerMessage.includes("invalid login credentials")
-        ) {
+          showLoginError("Please verify your email address before signing in.");
+        } else if (lowerMessage.includes("invalid login credentials")) {
           showLoginError(
             "Incorrect email or password. Please check your details."
           );
@@ -117,9 +145,7 @@ export default function LoginPage() {
 
       navigate("/dashboard", { replace: true });
     } catch (err) {
-      showLoginError(
-        err?.message || "Something went wrong. Please try again."
-      );
+      showLoginError(err?.message || "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -350,20 +376,8 @@ export default function LoginPage() {
           from { translate: -2% 0; }
           to { translate: 2% -12px; }
         }
-
-        @media (prefers-reduced-motion: reduce) {
-          .spl-login-particle,
-          .spl-login-ring,
-          .spl-login-logo-glow,
-          .spl-login-crown,
-          .spl-login-gold-button::before,
-          .spl-login-wave {
-            animation: none !important;
-          }
-        }
       `}</style>
 
-      {/* Background animation */}
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         {particles.map((particle) => (
           <span
@@ -381,10 +395,8 @@ export default function LoginPage() {
             }}
           />
         ))}
-
         <div className="absolute -left-32 top-32 h-80 w-80 rounded-full bg-blue-600/15 blur-[110px]" />
         <div className="absolute -right-32 bottom-28 h-80 w-80 rounded-full bg-amber-500/10 blur-[110px]" />
-
         <div className="spl-login-wave top-[24%]" />
         <div className="spl-login-wave gold-wave top-[26%]" />
         <div className="spl-login-wave bottom-[8%]" />
@@ -405,66 +417,34 @@ export default function LoginPage() {
           Back to Home
         </Link>
 
-        {/* SPL LEADX animated branding */}
         <div className="relative mb-9 flex flex-col items-center text-center">
           <div className="relative mb-3 flex h-32 w-32 items-center justify-center">
             <div className="spl-login-ring" />
             <div className="spl-login-ring ring-two" />
-
-            <div className="absolute inset-3 rounded-full bg-blue-500/10 blur-xl" />
-
-            <motion.div
-              initial={{ scale: 0.45, opacity: 0, rotate: -18 }}
-              animate={{ scale: 1, opacity: 1, rotate: 0 }}
-              transition={{
-                duration: 0.85,
-                type: "spring",
-                stiffness: 120,
-              }}
-              className="spl-login-logo-glow relative z-10 flex h-24 w-24 items-center justify-center rounded-full border border-amber-300/70 bg-gradient-to-br from-[#10284d] via-[#050c1c] to-[#2b1b08] shadow-[0_0_30px_rgba(255,188,40,.25)]"
-            >
+            <div className="spl-login-logo-glow relative z-10 flex h-24 w-24 items-center justify-center rounded-full border border-amber-300/70 bg-gradient-to-br from-[#10284d] via-[#050c1c] to-[#2b1b08] shadow-[0_0_30px_rgba(255,188,40,.25)]">
               <img
                 src="/icons/spl-leadx-icon-192.png"
                 alt="SPL LEADX Logo"
                 className="h-[78px] w-[78px] rounded-full object-contain"
               />
-            </motion.div>
-
-            <motion.div
-              className="spl-login-crown absolute -top-5 z-20 text-amber-300"
-              initial={{ opacity: 0, y: -15, scale: 0.5 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ delay: 0.5, duration: 0.6 }}
-            >
+            </div>
+            <div className="spl-login-crown absolute -top-5 z-20 text-amber-300">
               <Crown size={30} fill="currentColor" strokeWidth={1.4} />
-            </motion.div>
+            </div>
           </div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.35, duration: 0.6 }}
-          >
-            <h1 className="text-4xl font-black tracking-tight text-white sm:text-5xl">
-              SPL <span className="gold-text">LEADX</span>
-            </h1>
-
-            <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.35em] text-sky-300">
-              Lead <span className="mx-2 text-amber-300">•</span>
-              Earn <span className="mx-2 text-amber-300">•</span>
-              Grow
-            </p>
-          </motion.div>
+          <h1 className="text-4xl font-black tracking-tight text-white sm:text-5xl">
+            SPL <span className="gold-text">LEADX</span>
+          </h1>
+          <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.35em] text-sky-300">
+            Lead <span className="mx-2 text-amber-300">•</span>
+            Earn <span className="mx-2 text-amber-300">•</span>
+            Grow
+          </p>
         </div>
 
-        {/* Glass login card */}
-        <motion.section
-          initial={{ opacity: 0, y: 35, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ delay: 0.2, duration: 0.7 }}
-          className="spl-login-card overflow-hidden rounded-[28px] p-6 sm:p-8"
-        >
-          <div className="mb-7 text-center">
+        <section className="spl-login-card overflow-hidden rounded-[28px] p-6 sm:p-8">
+          <div className="mb-6 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-amber-300/60 bg-[#09162c] shadow-[0_0_22px_rgba(255,190,40,.25)]">
               <img
                 src="/icons/spl-leadx-icon-192.png"
@@ -476,50 +456,57 @@ export default function LoginPage() {
             <h2 className="text-2xl font-extrabold text-white sm:text-3xl">
               Welcome <span className="gold-text">Back</span>
             </h2>
-
             <p className="mt-2 text-sm leading-6 text-slate-400">
-              Sign in to continue your SPL LEADX journey.
+              Sign in using your Password or 6-Digit PIN.
             </p>
           </div>
 
-          {/* Welcome panel */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4 }}
-            className="mb-7 rounded-2xl border border-amber-400/20 bg-amber-400/[0.055] p-4"
-          >
-            <div className="flex items-center gap-2 text-sm font-semibold text-amber-300">
-              <Sparkles size={17} />
-              Your Journey Continues
-            </div>
+          {/* Login Mode Switcher: Password vs 6-Digit PIN */}
+          <div className="mb-6 grid grid-cols-2 gap-2 rounded-2xl border border-sky-400/25 bg-[#040d1d]/90 p-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setLoginMode("password");
+                setError("");
+              }}
+              className={`rounded-xl py-2.5 text-xs font-extrabold transition ${
+                loginMode === "password"
+                  ? "bg-gradient-to-r from-amber-300 to-yellow-500 text-slate-950 shadow"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              Password Login
+            </button>
 
-            <p className="mt-2 text-xs leading-6 text-slate-400">
-              Access your campaigns, leads, rewards and account dashboard.
-              Your next opportunity is waiting.
-            </p>
-          </motion.div>
+            <button
+              type="button"
+              onClick={() => {
+                setLoginMode("pin");
+                setError("");
+              }}
+              className={`rounded-xl py-2.5 text-xs font-extrabold transition ${
+                loginMode === "pin"
+                  ? "bg-gradient-to-r from-amber-300 to-yellow-500 text-slate-950 shadow"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              6-Digit PIN Login
+            </button>
+          </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Email */}
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.48, duration: 0.5 }}
-            >
+            <div>
               <label
                 htmlFor="login-email"
                 className="mb-2 block text-sm font-semibold text-slate-200"
               >
                 Email Address
               </label>
-
               <div className="group relative">
                 <Mail
                   size={19}
                   className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300 transition group-focus-within:text-amber-300"
                 />
-
                 <input
                   id="login-email"
                   name="email"
@@ -533,83 +520,101 @@ export default function LoginPage() {
                     setEmail(event.target.value);
                     if (error) setError("");
                   }}
-                  className="spl-login-input block w-full rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-4 text-sm outline-none transition-all duration-300 placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20 focus:shadow-[0_0_20px_rgba(0,153,255,.20)]"
+                  className="spl-login-input block w-full rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-4 text-sm outline-none transition-all duration-300 placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20"
                   required
                 />
               </div>
-            </motion.div>
+            </div>
 
-            {/* Password */}
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.58, duration: 0.5 }}
-            >
-              <div className="mb-2 flex items-center justify-between gap-2">
+            {loginMode === "password" ? (
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="login-password"
+                    className="text-sm font-semibold text-slate-200"
+                  >
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/forgot-password")}
+                    className="text-xs font-semibold text-amber-300 transition hover:text-sky-300"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+
+                <div className="group relative">
+                  <LockKeyhole
+                    size={19}
+                    className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300 transition group-focus-within:text-amber-300"
+                  />
+                  <input
+                    id="login-password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={(event) => {
+                      setPassword(event.target.value);
+                      if (error) setError("");
+                    }}
+                    className="spl-login-input block w-full rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-12 text-sm outline-none transition-all duration-300 placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20"
+                    required
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword((value) => !value)}
+                    className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition hover:text-amber-300"
+                  >
+                    {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div>
                 <label
-                  htmlFor="login-password"
-                  className="text-sm font-semibold text-slate-200"
+                  htmlFor="login-pin"
+                  className="mb-2 block text-sm font-semibold text-slate-200"
                 >
-                  Password
+                  6-Digit PIN
                 </label>
 
-                <button
-                  type="button"
-                  onClick={() => navigate("/forgot-password")}
-                  className="text-xs font-semibold text-amber-300 transition hover:text-sky-300"
-                >
-                  Forgot Password?
-                </button>
+                <div className="group relative">
+                  <KeyRound
+                    size={19}
+                    className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-amber-300"
+                  />
+                  <input
+                    id="login-pin"
+                    name="pin"
+                    type={showPin ? "text" : "password"}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="Enter 6-digit PIN"
+                    value={pin}
+                    onChange={(event) => {
+                      setPin(event.target.value.replace(/\D/g, "").slice(0, 6));
+                      if (error) setError("");
+                    }}
+                    maxLength={6}
+                    className="spl-login-input block w-full rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-12 font-mono text-sm tracking-[0.35em] outline-none transition-all duration-300 placeholder:tracking-normal placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20"
+                    required
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPin ? "Hide PIN" : "Show PIN"}
+                    onClick={() => setShowPin((value) => !value)}
+                    className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition hover:text-amber-300"
+                  >
+                    {showPin ? <EyeOff size={19} /> : <Eye size={19} />}
+                  </button>
+                </div>
               </div>
+            )}
 
-              <div className="group relative">
-                <LockKeyhole
-                  size={19}
-                  className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300 transition group-focus-within:text-amber-300"
-                />
-
-                <input
-                  id="login-password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(event) => {
-                    setPassword(event.target.value);
-                    if (error) setError("");
-                  }}
-                  className="spl-login-input block w-full rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-12 text-sm outline-none transition-all duration-300 placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20 focus:shadow-[0_0_20px_rgba(0,153,255,.20)]"
-                  required
-                />
-
-                <button
-                  type="button"
-                  aria-label={
-                    showPassword ? "Hide password" : "Show password"
-                  }
-                  onClick={() => setShowPassword((value) => !value)}
-                  className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition hover:text-amber-300"
-                >
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.span
-                      key={showPassword ? "visible" : "hidden"}
-                      initial={{ opacity: 0, scale: 0.6 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.6 }}
-                    >
-                      {showPassword ? (
-                        <EyeOff size={19} />
-                      ) : (
-                        <Eye size={19} />
-                      )}
-                    </motion.span>
-                  </AnimatePresence>
-                </button>
-              </div>
-            </motion.div>
-
-            {/* Error message */}
             <AnimatePresence>
               {error && (
                 <motion.div
@@ -626,9 +631,7 @@ export default function LoginPage() {
               )}
             </AnimatePresence>
 
-            {/* Login button */}
-            <motion.button
-              whileTap={{ scale: 0.98 }}
+            <button
               type="submit"
               disabled={loading}
               className="spl-login-gold-button flex w-full items-center justify-center gap-3 rounded-2xl py-4 text-base font-extrabold disabled:cursor-not-allowed disabled:opacity-60"
@@ -640,16 +643,15 @@ export default function LoginPage() {
                 </>
               ) : (
                 <>
-                  Sign In
+                  {loginMode === "pin" ? "Sign In with PIN" : "Sign In"}
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-950 text-amber-300">
                     <CheckCircle2 size={17} />
                   </span>
                 </>
               )}
-            </motion.button>
+            </button>
           </form>
 
-          {/* Register link */}
           <div className="my-7 flex items-center gap-3">
             <div className="h-px flex-1 bg-white/10" />
             <span className="text-[10px] font-semibold tracking-[0.2em] text-slate-500">
@@ -666,7 +668,6 @@ export default function LoginPage() {
             <span className="ml-2 font-bold text-sky-300">›</span>
           </Link>
 
-          {/* Security indicators */}
           <div className="mt-7 grid grid-cols-3 divide-x divide-white/10 rounded-2xl border border-white/10 bg-white/[0.025] py-4">
             <div className="flex flex-col items-center gap-2 px-2 text-center">
               <ShieldCheck size={22} className="text-amber-300" />
@@ -676,7 +677,6 @@ export default function LoginPage() {
                 Access
               </span>
             </div>
-
             <div className="flex flex-col items-center gap-2 px-2 text-center">
               <Zap size={22} className="text-amber-300" />
               <span className="text-[10px] leading-4 text-slate-300">
@@ -685,7 +685,6 @@ export default function LoginPage() {
                 Login
               </span>
             </div>
-
             <div className="flex flex-col items-center gap-2 px-2 text-center">
               <Sparkles size={22} className="text-amber-300" />
               <span className="text-[10px] leading-4 text-slate-300">
@@ -695,41 +694,16 @@ export default function LoginPage() {
               </span>
             </div>
           </div>
+        </section>
 
-          <p className="mt-6 text-center text-xs leading-6 text-slate-500">
-            <ShieldCheck size={14} className="mr-1 inline text-emerald-400" />
-            Your account security matters to us.
-          </p>
-        </motion.section>
-
-        {/* Android download */}
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.7 }}
-          className="mt-8 flex w-full flex-col items-center justify-center gap-3 pb-3"
-        >
+        <div className="mt-8 flex w-full flex-col items-center justify-center gap-3 pb-3">
           <p className="text-center text-[10px] font-bold tracking-[0.25em] text-slate-500">
             GET THE ANDROID APP
           </p>
-
           <div className="w-full max-w-[260px]">
             <DownloadAppButton />
           </div>
-
-          <div className="mt-2 text-center">
-            <p className="font-bold tracking-wide text-amber-300">
-              ♛ SPL LEADX
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Your Success, Our Mission
-            </p>
-          </div>
-        </motion.div>
-
-        <p className="mt-6 text-center text-xs text-slate-600">
-          © {new Date().getFullYear()} SPL LEADX. All rights reserved.
-        </p>
+        </div>
       </motion.div>
     </main>
   );
