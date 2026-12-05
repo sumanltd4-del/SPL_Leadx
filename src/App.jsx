@@ -12,7 +12,10 @@ import PolicyDetailPage from "./pages/PolicyDetailPage";
 import SecurityAccountPage from "./pages/SecurityAccountPage";
 import SecuritySessionsPrivacyPage from "./pages/SecuritySessionsPrivacyPage";
 import DeleteAccountPage from "./pages/DeleteAccountPage";
+import PersonalInfoChangesPage from "./pages/PersonalInfoChangesPage";
 import NotFoundPage from "./pages/NotFoundPage";
+
+import AdminPersonalInfoRequests from "./components/AdminPersonalInfoRequests";
 
 import UserLayout from "./layouts/UserLayout";
 import AdminLayout from "./layouts/AdminLayout";
@@ -71,6 +74,10 @@ function App() {
       />
       <Route path="/app/security" element={<SecurityAccountPage />} />
       <Route
+        path="/app/security/personal-info"
+        element={<PersonalInfoChangesPage />}
+      />
+      <Route
         path="/app/security/sessions"
         element={<SecuritySessionsPrivacyPage initialSection="sessions" />}
       />
@@ -88,6 +95,14 @@ function App() {
       />
 
       <Route path="/app/*" element={<UserLayout />} />
+
+      {/* Protected Admin Routes */}
+      <Route
+        path="/admin/personal-info-requests"
+        element={<ProtectedAdminRoute />}
+      >
+        <Route index element={<AdminPersonalInfoRequests />} />
+      </Route>
 
       <Route
         path="/admin/*"
