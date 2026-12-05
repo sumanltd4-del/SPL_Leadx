@@ -34,6 +34,7 @@ import {
 
 import { useAuth } from "../context/AuthContext";
 import CampaignsPage from "../pages/CampaignsPage";
+import LeadManagementPage from "../pages/admin/LeadManagementPage";
 
 const adminNavigation = [
   { label: "Overview", path: "/admin", icon: LayoutDashboard, end: true, group: "MAIN MENU" },
@@ -321,23 +322,98 @@ function AdminRoutes() {
 
       <Route path="campaigns" element={<CampaignsPage />} />
 
-      <Route path="users" element={<AdminPlaceholder title="User Management" description="Manage partner accounts, user status, profiles, KYC and account permissions." icon={Users} />} />
+      <Route
+        path="users"
+        element={
+          <AdminPlaceholder
+            title="User Management"
+            description="Manage partner accounts, user status, profiles, KYC and account permissions."
+            icon={Users}
+          />
+        }
+      />
 
-      <Route path="leads" element={<AdminPlaceholder title="Lead Management" description="Review submitted leads, verify information and manage successful, rejected and pending statuses." icon={ClipboardList} />} />
+      <Route
+        path="leads"
+        element={<LeadManagementPage />}
+      />
 
-      <Route path="wallet" element={<AdminPlaceholder title="Wallet & Earnings" description="Monitor partner earnings, reward credits, adjustments and transaction history." icon={Wallet} />} />
+      <Route
+        path="wallet"
+        element={
+          <AdminPlaceholder
+            title="Wallet & Earnings"
+            description="Monitor partner earnings, reward credits, adjustments and transaction history."
+            icon={Wallet}
+          />
+        }
+      />
 
-      <Route path="withdrawals" element={<AdminPlaceholder title="Withdrawal Management" description="Review withdrawal requests, verify payment details and manage payout status." icon={CreditCard} />} />
+      <Route
+        path="withdrawals"
+        element={
+          <AdminPlaceholder
+            title="Withdrawal Management"
+            description="Review withdrawal requests, verify payment details and manage payout status."
+            icon={CreditCard}
+          />
+        }
+      />
 
-      <Route path="support" element={<AdminPlaceholder title="Support Center" description="Manage private conversations and support requests between users and administrators." icon={MessageCircle} />} />
+      <Route
+        path="support"
+        element={
+          <AdminPlaceholder
+            title="Support Center"
+            description="Manage private conversations and support requests between users and administrators."
+            icon={MessageCircle}
+          />
+        }
+      />
 
-      <Route path="notifications" element={<AdminPlaceholder title="Notification Center" description="Create and manage platform announcements and user notifications." icon={Bell} />} />
+      <Route
+        path="notifications"
+        element={
+          <AdminPlaceholder
+            title="Notification Center"
+            description="Create and manage platform announcements and user notifications."
+            icon={Bell}
+          />
+        }
+      />
 
-      <Route path="analytics" element={<AdminPlaceholder title="Analytics" description="Review campaign performance, user growth, lead conversion and platform earnings." icon={BarChart3} />} />
+      <Route
+        path="analytics"
+        element={
+          <AdminPlaceholder
+            title="Analytics"
+            description="Review campaign performance, user growth, lead conversion and platform earnings."
+            icon={BarChart3}
+          />
+        }
+      />
 
-      <Route path="settings" element={<AdminPlaceholder title="Admin Settings" description="Manage platform configuration, permissions, security and operational settings." icon={Settings} />} />
+      <Route
+        path="settings"
+        element={
+          <AdminPlaceholder
+            title="Admin Settings"
+            description="Manage platform configuration, permissions, security and operational settings."
+            icon={Settings}
+          />
+        }
+      />
 
-      <Route path="logs" element={<AdminPlaceholder title="Activity Logs" description="Track administrative actions and important system events." icon={FileText} />} />
+      <Route
+        path="logs"
+        element={
+          <AdminPlaceholder
+            title="Activity Logs"
+            description="Track administrative actions and important system events."
+            icon={FileText}
+          />
+        }
+      />
 
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>
