@@ -1,23 +1,24 @@
-
 import { useState } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   User,
   Mail,
-  Phone,
   LockKeyhole,
+  KeyRound,
   Eye,
   EyeOff,
   Gift,
   ShieldCheck,
   ArrowLeft,
-  CheckCircle2,
+  ArrowRight,
   Loader2,
   MailCheck,
   Crown,
   Zap,
   Handshake,
+  CheckCircle2,
+  RefreshCw,
 } from "lucide-react";
 
 import DownloadAppButton from "../components/ui/DownloadAppButton";
@@ -32,84 +33,213 @@ const particles = Array.from({ length: 24 }, (_, index) => ({
   size: index % 4 === 0 ? "4px" : "2px",
 }));
 
-const fieldVariants = {
-  hidden: { opacity: 0, y: 22 },
-  visible: (index) => ({
-    opacity: 1,
-    y: 0,
-    transition: {
-      delay: 0.12 + index * 0.09,
-      duration: 0.55,
-      ease: [0.22, 1, 0.36, 1],
-    },
-  }),
-};
+const STEPS = [
+  { id: 1, title: "Details & Terms", badge: "STEP 01 / 04" },
+  { id: 2, title: "Verify Code", badge: "STEP 02 / 04" },
+  { id: 3, title: "Create Password", badge: "STEP 03 / 04" },
+  { id: 4, title: "Create 6-Digit PIN", badge: "STEP 04 / 04" },
+];
 
 export default function RegisterPage() {
-  const { register } = useAuth();
+  const {
+    startRegistration,
+    verifyEmailOtp,
+    resendVerificationEmail,
+    updatePassword,
+    setSixDigitPin,
+    isSupabaseConfigured,
+  } = useAuth();
+
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [accepted, setAccepted] = useState(false);
+  const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [registeredEmail, setRegisteredEmail] = useState("");
+  const [resending, setResending] = useState(false);
+  const [infoMessage, setInfoMessage] = useState("");
   const [error, setError] = useState("");
   const [errorKey, setErrorKey] = useState(0);
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showPin, setShowPin] = useState(false);
+  const [showConfirmPin, setShowConfirmPin] = useState(false);
+  const [accepted, setAccepted] = useState(false);
 
   const [form, setForm] = useState({
     name: "",
     email: "",
-    mobile: "",
+    referralCode: searchParams.get("ref")?.toUpperCase() || "",
+    otp: "",
     password: "",
     confirmPassword: "",
-    referralCode: searchParams.get("ref")?.toUpperCase() || "",
+    pin: "",
+    confirmPin: "",
   });
+
+  function showFormError(message) {
+    setInfoMessage("");
+    setError(message);
+    setErrorKey((prev) => prev + 1);
+  }
 
   function updateField(event) {
     const { name, value } = event.target;
 
-    setForm((previous) => ({
-      ...previous,
+    setForm((prev) => ({
+      ...prev,
       [name]:
         name === "referralCode"
           ? value.toUpperCase()
-          : name === "mobile"
-            ? value.replace(/\D/g, "").slice(0, 10)
-            : value,
+          : name === "otp"
+            ? value.replace(/\D/g, "").slice(0, 8)
+            : name === "pin" || name === "confirmPin"
+              ? value.replace(/\D/g, "").slice(0, 6)
+              : value,
     }));
 
     if (error) setError("");
   }
 
-  function showFormError(message) {
-    setError(message);
-    setErrorKey((previous) => previous + 1);
-  }
-
-  async function handleSubmit(event) {
+  // STEP 1: Name + Email + Agree Terms -> Send Verification Code
+  async function handleStepOneSubmit(event) {
     event.preventDefault();
     setError("");
+    setInfoMessage("");
 
-    if (!form.name.trim()) {
+    const cleanName = form.name.trim();
+    const cleanEmail = form.email.trim().toLowerCase();
+
+    if (!cleanName) {
       showFormError("Please enter your full name.");
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       showFormError("Please enter a valid email address.");
       return;
     }
 
-    if (!/^[6-9]\d{9}$/.test(form.mobile)) {
-      showFormError("Please enter a valid 10-digit Indian mobile number.");
+    if (!accepted) {
+      showFormError("Please agree to the Terms & Conditions to continue.");
       return;
     }
 
+    if (!isSupabaseConfigured || typeof startRegistration !== "function") {
+      showFormError(
+        "Registration service is not available. Please refresh and try again."
+      );
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error: regError } = await startRegistration({
+        name: cleanName,
+        email: cleanEmail,
+        referralCode: form.referralCode.trim().toUpperCase(),
+        agreedTerms: true,
+      });
+
+      if (regError) {
+        const msg = (regError.message || "").toLowerCase();
+        if (
+          msg.includes("already registered") ||
+          msg.includes("already exists") ||
+          msg.includes("already been registered")
+        ) {
+          showFormError(
+            "This email is already registered. Please login instead."
+          );
+        } else {
+          showFormError(
+            regError.message || "Could not send verification code. Try again."
+          );
+        }
+        return;
+      }
+
+      setInfoMessage(`Verification code sent to ${cleanEmail}.`);
+      setStep(2);
+    } catch (err) {
+      showFormError(err?.message || "Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // STEP 2: Verify Code
+  async function handleStepTwoSubmit(event) {
+    event.preventDefault();
+    setError("");
+    setInfoMessage("");
+
+    const cleanEmail = form.email.trim().toLowerCase();
+    const cleanOtp = form.otp.trim();
+
+    if (!/^\d{8}$/.test(cleanOtp)) {
+      showFormError("Please enter the 8-digit verification code.");
+      return;
+    }
+
+    if (typeof verifyEmailOtp !== "function") {
+      showFormError("Verification service is unavailable.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error: otpError } = await verifyEmailOtp(cleanEmail, cleanOtp);
+
+      if (otpError) {
+        showFormError(
+          otpError.message || "Invalid verification code. Please try again."
+        );
+        return;
+      }
+
+      setInfoMessage("Email verified! Now create your account password.");
+      setStep(3);
+    } catch (err) {
+      showFormError(err?.message || "Verification failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResendOtp() {
+    setError("");
+    setInfoMessage("");
+    const cleanEmail = form.email.trim().toLowerCase();
+
+    if (!cleanEmail || typeof resendVerificationEmail !== "function") {
+      showFormError("Unable to resend verification code.");
+      return;
+    }
+
+    setResending(true);
+    try {
+      const { error: resendErr } = await resendVerificationEmail(cleanEmail);
+      if (resendErr) {
+        showFormError(resendErr.message || "Could not resend code.");
+      } else {
+        setInfoMessage(`Fresh verification code sent to ${cleanEmail}.`);
+      }
+    } catch (err) {
+      showFormError(err?.message || "Failed to resend code.");
+    } finally {
+      setResending(false);
+    }
+  }
+
+  // STEP 3: Create Password
+  async function handleStepThreeSubmit(event) {
+    event.preventDefault();
+    setError("");
+    setInfoMessage("");
+
     if (form.password.length < 8) {
-      showFormError("Password must contain at least 8 characters.");
+      showFormError("Password must be at least 8 characters long.");
       return;
     }
 
@@ -118,100 +248,74 @@ export default function RegisterPage() {
       return;
     }
 
-    if (!accepted) {
-      showFormError("Please accept the Terms & Conditions.");
-      return;
-    }
-
-    if (typeof register !== "function") {
-      showFormError(
-        "Registration service is not available. Please refresh and try again."
-      );
+    if (typeof updatePassword !== "function") {
+      showFormError("Password setup service is unavailable.");
       return;
     }
 
     setLoading(true);
-
     try {
-      const { data, error: signupError } = await register({
-        name: form.name.trim(),
-        email: form.email.trim().toLowerCase(),
-        password: form.password,
-        phone: form.mobile,
-        referralCode: form.referralCode.trim().toUpperCase(),
-      });
+      const { error: pwError } = await updatePassword(form.password);
 
-      if (signupError) {
-        const message = signupError.message || "";
-        const lowerMessage = message.toLowerCase();
-
-        if (
-          lowerMessage.includes("already registered") ||
-          lowerMessage.includes("already exists") ||
-          lowerMessage.includes("already been registered")
-        ) {
-          showFormError(
-            "This email is already registered. Please sign in instead."
-          );
-        } else if (lowerMessage.includes("password")) {
-          showFormError("Please check your password and try again.");
-        } else {
-          showFormError(message || "Registration failed. Please try again.");
-        }
-
+      if (pwError) {
+        showFormError(pwError.message || "Could not set password.");
         return;
       }
 
-      if (!data?.user) {
-        showFormError(
-          "Account creation could not be confirmed. Please try again or contact support."
-        );
-        return;
-      }
-
-      const cleanEmail = form.email.trim().toLowerCase();
-
-      setRegisteredEmail(cleanEmail);
-      setSuccess(true);
+      setInfoMessage("Password saved! Now create your 6-Digit PIN.");
+      setStep(4);
     } catch (err) {
-      showFormError(
-        err?.message || "Something went wrong. Please try again."
-      );
+      showFormError(err?.message || "Failed to save password.");
     } finally {
       setLoading(false);
     }
   }
 
-  const fields = [
-    {
-      name: "name",
-      label: "Full Name",
-      placeholder: "Enter your full name",
-      type: "text",
-      icon: User,
-      autoComplete: "name",
-    },
-    {
-      name: "email",
-      label: "Email Address",
-      placeholder: "eg. user@example.com",
-      type: "email",
-      icon: Mail,
-      autoComplete: "email",
-    },
-    {
-      name: "mobile",
-      label: "Mobile Number",
-      placeholder: "Enter 10-digit mobile number",
-      type: "tel",
-      icon: Phone,
-      autoComplete: "tel",
-      inputMode: "numeric",
-    },
-  ];
+  // STEP 4: Create 6-Digit PIN -> Complete Registration
+  async function handleStepFourSubmit(event) {
+    event.preventDefault();
+    setError("");
+    setInfoMessage("");
+
+    if (!/^\d{6}$/.test(form.pin)) {
+      showFormError("Please enter a valid 6-digit numeric PIN.");
+      return;
+    }
+
+    if (form.pin !== form.confirmPin) {
+      showFormError("6-Digit PINs do not match.");
+      return;
+    }
+
+    if (typeof setSixDigitPin !== "function") {
+      showFormError("PIN setup service is unavailable.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error: pinError } = await setSixDigitPin(
+        form.pin,
+        form.email.trim().toLowerCase()
+      );
+
+      if (pinError) {
+        showFormError(pinError.message || "Could not save 6-digit PIN.");
+        return;
+      }
+
+      navigate("/dashboard", { replace: true });
+    } catch (err) {
+      showFormError(err?.message || "Failed to complete registration.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   const inputClass =
     "spl-register-input block w-full min-w-0 rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-4 text-[14px] text-white outline-none transition-all duration-300 placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20 focus:shadow-[0_0_20px_rgba(0,153,255,0.20),0_0_28px_rgba(255,190,40,0.08)]";
+
+  const progressPercent = (step / STEPS.length) * 100;
 
   return (
     <main className="spl-register-page relative flex min-h-screen flex-col items-center overflow-hidden px-4 py-7 sm:py-10">
@@ -405,20 +509,9 @@ export default function RegisterPage() {
           from { translate: -2% 0; }
           to { translate: 2% -12px; }
         }
-
-        @media (prefers-reduced-motion: reduce) {
-          .spl-particle,
-          .spl-energy-ring,
-          .spl-logo-glow,
-          .spl-crown,
-          .spl-gold-button::before,
-          .spl-wave {
-            animation: none !important;
-          }
-        }
       `}</style>
 
-      {/* Animated background particles */}
+      {/* Background particles & glow */}
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         {particles.map((particle) => (
           <span
@@ -434,7 +527,6 @@ export default function RegisterPage() {
             }}
           />
         ))}
-
         <div className="absolute -left-32 top-32 h-80 w-80 rounded-full bg-blue-600/15 blur-[110px]" />
         <div className="absolute -right-32 bottom-28 h-80 w-80 rounded-full bg-amber-500/10 blur-[110px]" />
         <div className="spl-wave top-[24%]" />
@@ -444,374 +536,175 @@ export default function RegisterPage() {
       </div>
 
       <motion.div
-        initial={{ opacity: 0, y: 30 }}
+        initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, ease: "easeOut" }}
+        transition={{ duration: 0.6, ease: "easeOut" }}
         className="relative z-10 w-full max-w-lg"
       >
-        <Link
-          to="/"
-          className="mb-5 inline-flex items-center gap-2 text-sm text-slate-400 transition hover:text-yellow-300"
-        >
-          <ArrowLeft size={17} />
-          Back to Home
-        </Link>
+        <div className="mb-5 flex items-center justify-between">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 text-sm text-slate-400 transition hover:text-yellow-300"
+          >
+            <ArrowLeft size={17} />
+            Back to Home
+          </Link>
 
-        {/* Animated SPL LEADX branding */}
-        <div className="relative mb-9 flex flex-col items-center text-center">
-          <div className="relative mb-3 flex h-32 w-32 items-center justify-center">
+          {step > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setStep((prev) => Math.max(1, prev - 1));
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-amber-300/40 hover:text-amber-300"
+            >
+              <ArrowLeft size={14} />
+              Previous Step
+            </button>
+          )}
+        </div>
+
+        {/* SPL LEADX Branding */}
+        <div className="relative mb-8 flex flex-col items-center text-center">
+          <div className="relative mb-3 flex h-28 w-28 items-center justify-center">
             <div className="spl-energy-ring" />
             <div className="spl-energy-ring ring-two" />
-
-            <div className="absolute inset-3 rounded-full bg-blue-500/10 blur-xl" />
-
-            <motion.div
-              initial={{ scale: 0.45, opacity: 0, rotate: -18 }}
-              animate={{ scale: 1, opacity: 1, rotate: 0 }}
-              transition={{ duration: 0.85, type: "spring", stiffness: 120 }}
-              className="spl-logo-glow relative z-10 flex h-24 w-24 items-center justify-center rounded-full border border-amber-300/70 bg-gradient-to-br from-[#10284d] via-[#050c1c] to-[#2b1b08] shadow-[0_0_30px_rgba(255,188,40,.25)]"
-            >
+            <div className="spl-logo-glow relative z-10 flex h-20 w-20 items-center justify-center rounded-full border border-amber-300/70 bg-gradient-to-br from-[#10284d] via-[#050c1c] to-[#2b1b08] shadow-[0_0_30px_rgba(255,188,40,.25)]">
               <img
                 src="/icons/spl-leadx-icon-192.png"
                 alt="SPL LEADX"
-                className="h-[78px] w-[78px] rounded-full object-contain"
-              />
-            </motion.div>
-
-            <motion.div
-              className="spl-crown absolute -top-5 z-20 text-amber-300"
-              initial={{ opacity: 0, y: -15, scale: 0.5 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ delay: 0.5, duration: 0.6 }}
-            >
-              <Crown size={30} fill="currentColor" strokeWidth={1.4} />
-            </motion.div>
-          </div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.35, duration: 0.6 }}
-          >
-            <h2 className="text-4xl font-black tracking-tight text-white sm:text-5xl">
-              SPL <span className="gold-text">LEADX</span>
-            </h2>
-
-            <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.35em] text-sky-300">
-              Lead <span className="mx-2 text-amber-300">•</span>
-              Earn <span className="mx-2 text-amber-300">•</span>
-              Grow
-            </p>
-          </motion.div>
-        </div>
-
-        {/* Registration glass card */}
-        <motion.section
-          initial={{ opacity: 0, y: 35, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ delay: 0.2, duration: 0.7 }}
-          className="spl-glass-card rounded-[28px] p-5 sm:p-8"
-        >
-          {/* Card top logo */}
-          <div className="mb-6 flex flex-col items-center text-center">
-            <div className="relative mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-amber-300/60 bg-[#09162c] shadow-[0_0_22px_rgba(255,190,40,.25)]">
-              <div className="spl-energy-ring" />
-              <img
-                src="/icons/spl-leadx-icon-192.png"
-                alt="SPL LEADX Logo"
-                className="h-12 w-12 rounded-full object-contain"
+                className="h-16 w-16 rounded-full object-contain"
               />
             </div>
+            <div className="spl-crown absolute -top-4 z-20 text-amber-300">
+              <Crown size={26} fill="currentColor" strokeWidth={1.4} />
+            </div>
+          </div>
 
-            <AnimatePresence mode="wait">
+          <h2 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
+            SPL <span className="gold-text">LEADX</span>
+          </h2>
+          <p className="mt-1.5 text-[11px] font-bold uppercase tracking-[0.35em] text-sky-300">
+            Lead <span className="mx-1.5 text-amber-300">•</span>
+            Earn <span className="mx-1.5 text-amber-300">•</span>
+            Grow
+          </p>
+        </div>
+
+        {/* Glass Card */}
+        <section className="spl-glass-card rounded-[28px] p-5 sm:p-8">
+          {/* Step Indicator & Progress */}
+          <div className="mb-6 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="rounded-full border border-amber-300/40 bg-amber-400/10 px-3 py-1 text-[10px] font-extrabold tracking-[0.16em] text-amber-300">
+                {STEPS[step - 1].badge}
+              </span>
+              <span className="text-xs font-bold text-sky-300">
+                {STEPS[step - 1].title}
+              </span>
+            </div>
+
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/90">
               <motion.div
-                key={success ? "verify-title" : "register-title"}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.3 }}
-              >
-                <h1 className="text-2xl font-extrabold text-white sm:text-3xl">
-                  {success ? (
-                    <>
-                      Verify Your <span className="gold-text">Email</span>
-                    </>
-                  ) : (
-                    <>
-                      Create Your <span className="gold-text">Account</span>
-                    </>
-                  )}
-                </h1>
-
-                <p className="mt-2 text-sm leading-6 text-slate-400">
-                  {success
-                    ? "One more step to activate your SPL LEADX account."
-                    : "Join SPL LEADX and start your earning journey today!"}
-                </p>
-              </motion.div>
-            </AnimatePresence>
+                initial={false}
+                animate={{ width: `${progressPercent}%` }}
+                transition={{ duration: 0.35 }}
+                className="h-full rounded-full bg-gradient-to-r from-amber-300 via-yellow-400 to-sky-400"
+              />
+            </div>
           </div>
 
           <AnimatePresence mode="wait">
-            {success ? (
-              <motion.div
-                key="success"
-                initial={{ opacity: 0, y: 25, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -15 }}
-                transition={{ duration: 0.5 }}
-                className="space-y-5 py-3 text-center"
-              >
-                <motion.div
-                  initial={{ scale: 0, rotate: -90 }}
-                  animate={{ scale: 1, rotate: 0 }}
-                  transition={{ type: "spring", stiffness: 150, delay: 0.15 }}
-                  className="mx-auto flex h-24 w-24 items-center justify-center rounded-full border border-emerald-300/40 bg-emerald-400/10 shadow-[0_0_30px_rgba(16,185,129,.15)]"
-                >
-                  <MailCheck size={43} className="text-emerald-300" />
-                </motion.div>
-
-                <div>
-                  <h2 className="text-xl font-bold text-white">
-                    Account Created Successfully!
-                  </h2>
-
-                  <p className="mt-3 text-sm leading-6 text-slate-400">
-                    Verification instructions have been requested for:
-                  </p>
-
-                  <p className="mt-2 break-all font-semibold text-amber-300">
-                    {registeredEmail}
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-4 text-left text-xs leading-6 text-amber-100/80">
-                  Please check your inbox and spam folder. Enter the
-                  verification code sent to your registered email to activate
-                  your account.
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      `/verify-email?email=${encodeURIComponent(registeredEmail)}`
-                    )
-                  }
-                  className="spl-gold-button flex w-full items-center justify-center gap-2 rounded-2xl py-4 text-sm font-extrabold"
-                >
-                  Verify Email with OTP
-                  <ArrowLeft className="rotate-180" size={18} />
-                </button>
-
-                <p className="text-xs leading-5 text-slate-500">
-                  Didn't receive an email? You can request another
-                  verification email from the OTP page.
-                </p>
-              </motion.div>
-            ) : (
+            {/* STEP 1: Name + Email + Agree Terms */}
+            {step === 1 && (
               <motion.form
-                key="register-form"
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                onSubmit={handleSubmit}
+                key="step-1"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                transition={{ duration: 0.25 }}
+                onSubmit={handleStepOneSubmit}
                 className="space-y-4"
               >
-                {fields.map((field, index) => {
-                  const Icon = field.icon;
+                <div className="mb-4 text-center">
+                  <h1 className="text-2xl font-extrabold text-white">
+                    Create Your <span className="gold-text">Account</span>
+                  </h1>
+                  <p className="mt-1.5 text-xs leading-6 text-slate-400 sm:text-sm">
+                    Enter your name, email, and agree to terms to receive a verification code.
+                  </p>
+                </div>
 
-                  return (
-                    <motion.div
-                      key={field.name}
-                      custom={index}
-                      variants={fieldVariants}
-                      initial="hidden"
-                      animate="visible"
-                    >
-                      <label
-                        htmlFor={field.name}
-                        className="mb-2 block text-sm font-semibold text-slate-200"
-                      >
-                        {field.label}
-                      </label>
-
-                      <div className="group relative">
-                        <Icon
-                          size={19}
-                          aria-hidden="true"
-                          className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300 transition group-focus-within:text-amber-300"
-                        />
-
-                        {field.name === "mobile" && (
-                          <span className="pointer-events-none absolute right-4 top-1/2 z-10 -translate-y-1/2 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-xs text-slate-300">
-                            🇮🇳 +91
-                          </span>
-                        )}
-
-                        <input
-                          id={field.name}
-                          name={field.name}
-                          type={field.type}
-                          inputMode={field.inputMode}
-                          autoComplete={field.autoComplete}
-                          autoCapitalize={
-                            field.name === "name" ? "words" : "none"
-                          }
-                          spellCheck={false}
-                          placeholder={field.placeholder}
-                          value={form[field.name]}
-                          onChange={updateField}
-                          maxLength={field.name === "mobile" ? 10 : undefined}
-                          className={`${inputClass} ${field.name === "mobile" ? "!pr-20" : ""}`}
-                          required
-                        />
-                      </div>
-                    </motion.div>
-                  );
-                })}
-
-                {/* Password */}
-                <motion.div
-                  custom={3}
-                  variants={fieldVariants}
-                  initial="hidden"
-                  animate="visible"
-                >
+                <div>
                   <label
-                    htmlFor="password"
+                    htmlFor="reg-name"
                     className="mb-2 block text-sm font-semibold text-slate-200"
                   >
-                    Create Password
+                    Full Name
                   </label>
-
                   <div className="group relative">
-                    <LockKeyhole
+                    <User
                       size={19}
                       className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300 transition group-focus-within:text-amber-300"
                     />
-
                     <input
-                      id="password"
-                      name="password"
-                      type={showPassword ? "text" : "password"}
-                      autoComplete="new-password"
-                      placeholder="Minimum 8 characters"
-                      value={form.password}
+                      id="reg-name"
+                      name="name"
+                      type="text"
+                      autoComplete="name"
+                      autoCapitalize="words"
+                      placeholder="Enter your full name"
+                      value={form.name}
                       onChange={updateField}
-                      className={`${inputClass} !pr-12`}
+                      className={inputClass}
                       required
                     />
-
-                    <button
-                      type="button"
-                      aria-label={
-                        showPassword ? "Hide password" : "Show password"
-                      }
-                      onClick={() => setShowPassword((value) => !value)}
-                      className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition hover:text-amber-300"
-                    >
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.span
-                          key={showPassword ? "visible" : "hidden"}
-                          initial={{ opacity: 0, scale: 0.6 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.6 }}
-                        >
-                          {showPassword ? (
-                            <EyeOff size={19} />
-                          ) : (
-                            <Eye size={19} />
-                          )}
-                        </motion.span>
-                      </AnimatePresence>
-                    </button>
                   </div>
-                </motion.div>
+                </div>
 
-                {/* Confirm Password */}
-                <motion.div
-                  custom={4}
-                  variants={fieldVariants}
-                  initial="hidden"
-                  animate="visible"
-                >
+                <div>
                   <label
-                    htmlFor="confirmPassword"
+                    htmlFor="reg-email"
                     className="mb-2 block text-sm font-semibold text-slate-200"
                   >
-                    Confirm Password
+                    Email Address
                   </label>
-
                   <div className="group relative">
-                    <LockKeyhole
+                    <Mail
                       size={19}
                       className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300 transition group-focus-within:text-amber-300"
                     />
-
                     <input
-                      id="confirmPassword"
-                      name="confirmPassword"
-                      type={showConfirm ? "text" : "password"}
-                      autoComplete="new-password"
-                      placeholder="Re-enter your password"
-                      value={form.confirmPassword}
+                      id="reg-email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder="eg. user@example.com"
+                      value={form.email}
                       onChange={updateField}
-                      className={`${inputClass} !pr-12`}
+                      className={inputClass}
                       required
                     />
-
-                    <button
-                      type="button"
-                      aria-label={
-                        showConfirm
-                          ? "Hide confirm password"
-                          : "Show confirm password"
-                      }
-                      onClick={() => setShowConfirm((value) => !value)}
-                      className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 transition hover:text-amber-300"
-                    >
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.span
-                          key={showConfirm ? "visible" : "hidden"}
-                          initial={{ opacity: 0, scale: 0.6 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.6 }}
-                        >
-                          {showConfirm ? (
-                            <EyeOff size={19} />
-                          ) : (
-                            <Eye size={19} />
-                          )}
-                        </motion.span>
-                      </AnimatePresence>
-                    </button>
                   </div>
-                </motion.div>
+                </div>
 
-                {/* Referral */}
-                <motion.div
-                  custom={5}
-                  variants={fieldVariants}
-                  initial="hidden"
-                  animate="visible"
-                >
+                <div>
                   <label
-                    htmlFor="referralCode"
+                    htmlFor="reg-referral"
                     className="mb-2 block text-sm font-semibold text-slate-200"
                   >
-                    Referral Code{" "}
-                    <span className="text-slate-500">(Optional)</span>
+                    Referral Code <span className="text-slate-500">(Optional)</span>
                   </label>
-
                   <div className="group relative">
                     <Gift
                       size={19}
                       className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-amber-300"
                     />
-
                     <input
-                      id="referralCode"
+                      id="reg-referral"
                       name="referralCode"
                       type="text"
                       autoComplete="off"
@@ -823,23 +716,18 @@ export default function RegisterPage() {
                       className={`${inputClass} uppercase`}
                     />
                   </div>
-                </motion.div>
+                </div>
 
-                {/* Terms */}
-                <motion.label
-                  custom={6}
-                  variants={fieldVariants}
-                  initial="hidden"
-                  animate="visible"
-                  className="flex cursor-pointer items-start gap-3 rounded-2xl border border-sky-400/20 bg-white/[0.035] p-4 transition hover:border-amber-300/35"
-                >
+                <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-sky-400/20 bg-white/[0.035] p-4 transition hover:border-amber-300/35">
                   <input
                     type="checkbox"
                     checked={accepted}
-                    onChange={(event) => setAccepted(event.target.checked)}
+                    onChange={(e) => {
+                      setAccepted(e.target.checked);
+                      if (error) setError("");
+                    }}
                     className="mt-1 h-4 w-4 shrink-0 accent-yellow-400"
                   />
-
                   <span className="text-xs leading-6 text-slate-400">
                     I agree to the{" "}
                     <Link
@@ -847,8 +735,8 @@ export default function RegisterPage() {
                       className="font-semibold text-amber-300 hover:underline"
                     >
                       SPL Leadx Terms & Conditions
-                    </Link>
-                    {" "}and{" "}
+                    </Link>{" "}
+                    and{" "}
                     <Link
                       to="/privacy"
                       className="font-semibold text-amber-300 hover:underline"
@@ -857,51 +745,399 @@ export default function RegisterPage() {
                     </Link>
                     .
                   </span>
-                </motion.label>
+                </label>
 
-                {/* Error */}
-                <AnimatePresence>
-                  {error && (
-                    <motion.div
-                      key={errorKey}
-                      initial={{ opacity: 0, height: 0, y: -8 }}
-                      animate={{ opacity: 1, height: "auto", y: 0 }}
-                      exit={{ opacity: 0, height: 0, y: -8 }}
-                      role="alert"
-                      aria-live="polite"
-                      className="spl-error-shake overflow-hidden rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-xs leading-5 text-red-300"
-                    >
-                      {error}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {error && (
+                  <div
+                    key={errorKey}
+                    role="alert"
+                    className="spl-error-shake rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-xs leading-5 text-red-300"
+                  >
+                    {error}
+                  </div>
+                )}
 
-                {/* Submit */}
-                <motion.button
-                  whileTap={{ scale: 0.98 }}
+                <button
                   type="submit"
                   disabled={loading}
-                  className="spl-gold-button flex w-full items-center justify-center gap-3 rounded-2xl py-4 text-base font-extrabold disabled:cursor-not-allowed disabled:opacity-60"
+                  className="spl-gold-button flex w-full items-center justify-center gap-2.5 rounded-2xl py-4 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-60 sm:text-base"
                 >
                   {loading ? (
                     <>
                       <Loader2 size={19} className="animate-spin" />
-                      Creating Account...
+                      Sending Code...
                     </>
                   ) : (
                     <>
-                      Create Account
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-950 text-amber-300">
-                        <ArrowLeft size={17} className="rotate-180" />
-                      </span>
+                      Continue & Send Code
+                      <ArrowRight size={18} />
                     </>
                   )}
-                </motion.button>
+                </button>
+              </motion.form>
+            )}
+
+            {/* STEP 2: Verification Code */}
+            {step === 2 && (
+              <motion.form
+                key="step-2"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                transition={{ duration: 0.25 }}
+                onSubmit={handleStepTwoSubmit}
+                className="space-y-4"
+              >
+                <div className="text-center">
+                  <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-emerald-300/40 bg-emerald-400/10">
+                    <MailCheck size={28} className="text-emerald-300" />
+                  </div>
+                  <h1 className="text-2xl font-extrabold text-white">
+                    Verify <span className="gold-text">Code</span>
+                  </h1>
+                  <p className="mt-1.5 text-xs leading-6 text-slate-400">
+                    Enter the 8-digit verification code sent to{" "}
+                    <span className="font-semibold text-amber-300">
+                      {form.email}
+                    </span>
+                  </p>
+                </div>
+
+                {infoMessage && (
+                  <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+                    {infoMessage}
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="reg-otp"
+                    className="mb-2 block text-sm font-semibold text-slate-200"
+                  >
+                    Verification Code (8 Digits)
+                  </label>
+                  <div className="group relative">
+                    <ShieldCheck
+                      size={19}
+                      className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300"
+                    />
+                    <input
+                      id="reg-otp"
+                      name="otp"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      placeholder="Enter 8-digit code"
+                      value={form.otp}
+                      onChange={updateField}
+                      maxLength={8}
+                      className={`${inputClass} tracking-[0.25em] font-mono`}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {error && (
+                  <div
+                    key={errorKey}
+                    role="alert"
+                    className="spl-error-shake rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-xs leading-5 text-red-300"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="spl-gold-button flex w-full items-center justify-center gap-2.5 rounded-2xl py-4 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-60 sm:text-base"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 size={19} className="animate-spin" />
+                      Verifying...
+                    </>
+                  ) : (
+                    <>
+                      Verify Code
+                      <ArrowRight size={18} />
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResendOtp}
+                  disabled={resending}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] py-3 text-xs font-semibold text-slate-300 transition hover:border-sky-300/40 hover:text-sky-300 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    size={14}
+                    className={resending ? "animate-spin" : ""}
+                  />
+                  {resending ? "Resending Code..." : "Resend Verification Code"}
+                </button>
+              </motion.form>
+            )}
+
+            {/* STEP 3: Create Password */}
+            {step === 3 && (
+              <motion.form
+                key="step-3"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                transition={{ duration: 0.25 }}
+                onSubmit={handleStepThreeSubmit}
+                className="space-y-4"
+              >
+                <div className="text-center">
+                  <h1 className="text-2xl font-extrabold text-white">
+                    Create <span className="gold-text">Password</span>
+                  </h1>
+                  <p className="mt-1.5 text-xs leading-6 text-slate-400 sm:text-sm">
+                    Set a strong password (minimum 8 characters) for your account.
+                  </p>
+                </div>
+
+                {infoMessage && (
+                  <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+                    {infoMessage}
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="reg-password"
+                    className="mb-2 block text-sm font-semibold text-slate-200"
+                  >
+                    Create Password
+                  </label>
+                  <div className="group relative">
+                    <LockKeyhole
+                      size={19}
+                      className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300"
+                    />
+                    <input
+                      id="reg-password"
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      placeholder="Minimum 8 characters"
+                      value={form.password}
+                      onChange={updateField}
+                      className={`${inputClass} !pr-12`}
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 hover:text-amber-300"
+                    >
+                      {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="reg-confirm-password"
+                    className="mb-2 block text-sm font-semibold text-slate-200"
+                  >
+                    Confirm Password
+                  </label>
+                  <div className="group relative">
+                    <LockKeyhole
+                      size={19}
+                      className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300"
+                    />
+                    <input
+                      id="reg-confirm-password"
+                      name="confirmPassword"
+                      type={showConfirmPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      placeholder="Re-enter your password"
+                      value={form.confirmPassword}
+                      onChange={updateField}
+                      className={`${inputClass} !pr-12`}
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((v) => !v)}
+                      className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 hover:text-amber-300"
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff size={19} />
+                      ) : (
+                        <Eye size={19} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {error && (
+                  <div
+                    key={errorKey}
+                    role="alert"
+                    className="spl-error-shake rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-xs leading-5 text-red-300"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="spl-gold-button flex w-full items-center justify-center gap-2.5 rounded-2xl py-4 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-60 sm:text-base"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 size={19} className="animate-spin" />
+                      Saving Password...
+                    </>
+                  ) : (
+                    <>
+                      Save Password & Continue
+                      <ArrowRight size={18} />
+                    </>
+                  )}
+                </button>
+              </motion.form>
+            )}
+
+            {/* STEP 4: Create 6-Digit PIN */}
+            {step === 4 && (
+              <motion.form
+                key="step-4"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+                transition={{ duration: 0.25 }}
+                onSubmit={handleStepFourSubmit}
+                className="space-y-4"
+              >
+                <div className="text-center">
+                  <h1 className="text-2xl font-extrabold text-white">
+                    Create <span className="gold-text">6-Digit PIN</span>
+                  </h1>
+                  <p className="mt-1.5 text-xs leading-6 text-slate-400 sm:text-sm">
+                    Set a 6-digit numeric PIN for fast and secure login access.
+                  </p>
+                </div>
+
+                {infoMessage && (
+                  <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+                    {infoMessage}
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="reg-pin"
+                    className="mb-2 block text-sm font-semibold text-slate-200"
+                  >
+                    Create 6-Digit PIN
+                  </label>
+                  <div className="group relative">
+                    <KeyRound
+                      size={19}
+                      className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-amber-300"
+                    />
+                    <input
+                      id="reg-pin"
+                      name="pin"
+                      type={showPin ? "text" : "password"}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="Enter 6-digit PIN"
+                      value={form.pin}
+                      onChange={updateField}
+                      maxLength={6}
+                      className={`${inputClass} !pr-12 font-mono tracking-[0.35em]`}
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPin((v) => !v)}
+                      className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 hover:text-amber-300"
+                    >
+                      {showPin ? <EyeOff size={19} /> : <Eye size={19} />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="reg-confirm-pin"
+                    className="mb-2 block text-sm font-semibold text-slate-200"
+                  >
+                    Confirm 6-Digit PIN
+                  </label>
+                  <div className="group relative">
+                    <KeyRound
+                      size={19}
+                      className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-amber-300"
+                    />
+                    <input
+                      id="reg-confirm-pin"
+                      name="confirmPin"
+                      type={showConfirmPin ? "text" : "password"}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="Re-enter 6-digit PIN"
+                      value={form.confirmPin}
+                      onChange={updateField}
+                      maxLength={6}
+                      className={`${inputClass} !pr-12 font-mono tracking-[0.35em]`}
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPin((v) => !v)}
+                      className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 hover:text-amber-300"
+                    >
+                      {showConfirmPin ? (
+                        <EyeOff size={19} />
+                      ) : (
+                        <Eye size={19} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {error && (
+                  <div
+                    key={errorKey}
+                    role="alert"
+                    className="spl-error-shake rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-xs leading-5 text-red-300"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="spl-gold-button flex w-full items-center justify-center gap-2.5 rounded-2xl py-4 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-60 sm:text-base"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 size={19} className="animate-spin" />
+                      Completing Setup...
+                    </>
+                  ) : (
+                    <>
+                      Complete Registration
+                      <CheckCircle2 size={18} />
+                    </>
+                  )}
+                </button>
               </motion.form>
             )}
           </AnimatePresence>
 
-          {/* Login link */}
+          {/* Login Link */}
           <div className="my-6 flex items-center gap-3">
             <div className="h-px flex-1 bg-white/10" />
             <span className="text-[10px] font-semibold tracking-[0.2em] text-slate-500">
@@ -918,7 +1154,7 @@ export default function RegisterPage() {
             <span className="ml-2 font-bold text-sky-300">Login ›</span>
           </Link>
 
-          {/* Trust indicators */}
+          {/* Trust Indicators */}
           <div className="mt-7 grid grid-cols-3 divide-x divide-white/10 rounded-2xl border border-white/10 bg-white/[0.025] py-4">
             <div className="flex flex-col items-center gap-2 px-2 text-center">
               <ShieldCheck size={23} className="text-amber-300" />
@@ -928,7 +1164,6 @@ export default function RegisterPage() {
                 & Trusted
               </span>
             </div>
-
             <div className="flex flex-col items-center gap-2 px-2 text-center">
               <Zap size={23} className="text-amber-300" />
               <span className="text-[10px] leading-4 text-slate-300">
@@ -937,7 +1172,6 @@ export default function RegisterPage() {
                 Access
               </span>
             </div>
-
             <div className="flex flex-col items-center gap-2 px-2 text-center">
               <Handshake size={23} className="text-amber-300" />
               <span className="text-[10px] leading-4 text-slate-300">
@@ -947,37 +1181,17 @@ export default function RegisterPage() {
               </span>
             </div>
           </div>
-
-          <p className="mt-5 text-center text-xs text-slate-500">
-            <ShieldCheck size={14} className="mr-1 inline text-emerald-400" />
-            Your information is protected.
-          </p>
-        </motion.section>
+        </section>
 
         {/* Android App Download */}
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.7 }}
-          className="mt-8 flex w-full flex-col items-center justify-center gap-3 pb-3"
-        >
+        <div className="mt-8 flex w-full flex-col items-center justify-center gap-3 pb-3">
           <p className="text-center text-[10px] font-bold tracking-[0.25em] text-slate-500">
             GET THE ANDROID APP
           </p>
-
           <div className="w-full max-w-[260px]">
             <DownloadAppButton />
           </div>
-
-          <div className="mt-2 text-center">
-            <p className="font-bold tracking-wide text-amber-300">
-              ♛ SPL LEADX
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Your Success, Our Mission
-            </p>
-          </div>
-        </motion.div>
+        </div>
       </motion.div>
     </main>
   );
