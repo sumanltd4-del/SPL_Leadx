@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import {
   NavLink,
@@ -30,11 +29,14 @@ import {
   BarChart3,
   Plus,
   Clock3,
+  FileCheck2,
+  Lock,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
 import CampaignsPage from "../pages/CampaignsPage";
 import LeadManagementPage from "../pages/admin/LeadManagementPage";
+import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 
 const adminNavigation = [
   { label: "Overview", path: "/admin", icon: LayoutDashboard, end: true, group: "MAIN MENU" },
@@ -46,6 +48,8 @@ const adminNavigation = [
   { label: "Support Center", path: "/admin/support", icon: MessageCircle, group: "OPERATIONS" },
   { label: "Notifications", path: "/admin/notifications", icon: Bell, group: "OPERATIONS" },
   { label: "Analytics", path: "/admin/analytics", icon: BarChart3, group: "OPERATIONS" },
+  { label: "Identity Requests", path: "/admin/identity-requests", icon: FileCheck2, group: "SYSTEM" },
+  { label: "Security & Account", path: "/admin/security", icon: Lock, group: "SYSTEM" },
   { label: "Admin Settings", path: "/admin/settings", icon: Settings, group: "SYSTEM" },
   { label: "Activity Logs", path: "/admin/logs", icon: Activity, group: "SYSTEM" },
 ];
@@ -260,6 +264,7 @@ function AdminOverview() {
             {[
               { title: "Campaign Management", desc: "Create and manage offers", path: "/admin/campaigns", icon: Megaphone },
               { title: "Review Leads", desc: "Monitor lead submissions", path: "/admin/leads", icon: ClipboardList },
+              { title: "Identity Requests", desc: "Approve or reject profile identity changes", path: "/admin/identity-requests", icon: FileCheck2 },
               { title: "Withdrawal Requests", desc: "Review payout requests", path: "/admin/withdrawals", icon: CreditCard },
               { title: "Platform Settings", desc: "Configure system options", path: "/admin/settings", icon: Settings },
             ].map((item) => {
@@ -291,6 +296,34 @@ function AdminOverview() {
           </div>
         </div>
       </section>
+    </div>
+  );
+}
+
+function AdminSecurityOverview() {
+  return (
+    <div className="space-y-6">
+      <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6">
+        <div className="flex items-center gap-2.5 text-yellow-300">
+          <Lock size={20} />
+          <h2 className="text-lg font-bold text-white">Security &amp; Account Controls</h2>
+        </div>
+        <p className="mt-2 text-xs leading-6 text-slate-400">
+          Protected identity fields (Account ID, Referral Code, Registration Date) are locked against direct edits, and sensitive personal information updates follow verification and admin review.
+        </p>
+
+        <div className="mt-5 flex flex-wrap gap-3">
+          <NavLink
+            to="/admin/identity-requests"
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-yellow-300 to-amber-500 px-4 py-2.5 text-xs font-extrabold text-black"
+          >
+            <FileCheck2 size={15} />
+            Open Identity Change Requests
+          </NavLink>
+        </div>
+      </div>
+
+      <AdminPersonalInfoRequests />
     </div>
   );
 }
@@ -392,6 +425,10 @@ function AdminRoutes() {
           />
         }
       />
+
+      <Route path="identity-requests" element={<AdminPersonalInfoRequests />} />
+      <Route path="personal-info-requests" element={<Navigate to="/admin/identity-requests" replace />} />
+      <Route path="security" element={<AdminSecurityOverview />} />
 
       <Route
         path="settings"
