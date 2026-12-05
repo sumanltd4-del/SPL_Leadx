@@ -9,6 +9,9 @@ import VerifyEmailPage from "./pages/VerifyEmailPage";
 import PartnerLoginPage from "./pages/PartnerLoginPage";
 import LegalCenterPage from "./pages/LegalCenterPage";
 import PolicyDetailPage from "./pages/PolicyDetailPage";
+import SecurityAccountPage from "./pages/SecurityAccountPage";
+import SecuritySessionsPrivacyPage from "./pages/SecuritySessionsPrivacyPage";
+import DeleteAccountPage from "./pages/DeleteAccountPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
 import UserLayout from "./layouts/UserLayout";
@@ -61,9 +64,27 @@ function App() {
       <Route path="/app/legal" element={<LegalCenterPage />} />
       <Route path="/app/legal/:slug" element={<PolicyDetailPage />} />
 
+      {/* Direct & /app Security Routes */}
       <Route
         path="/security"
         element={<Navigate to="/app/security" replace />}
+      />
+      <Route path="/app/security" element={<SecurityAccountPage />} />
+      <Route
+        path="/app/security/sessions"
+        element={<SecuritySessionsPrivacyPage initialSection="sessions" />}
+      />
+      <Route
+        path="/app/security/alerts"
+        element={<SecuritySessionsPrivacyPage initialSection="alerts" />}
+      />
+      <Route
+        path="/app/security/privacy"
+        element={<SecuritySessionsPrivacyPage initialSection="privacy" />}
+      />
+      <Route
+        path="/app/security/delete-account"
+        element={<DeleteAccountPage />}
       />
 
       <Route path="/app/*" element={<UserLayout />} />
