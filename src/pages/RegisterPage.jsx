@@ -23,6 +23,7 @@ import {
 
 import DownloadAppButton from "../components/ui/DownloadAppButton";
 import { useAuth } from "../context/AuthContext.jsx";
+import { recordUserPolicyAcceptances } from "../components/legal/RegistrationLegalConsent";
 
 const particles = Array.from({ length: 24 }, (_, index) => ({
   id: index,
@@ -42,6 +43,7 @@ const STEPS = [
 
 export default function RegisterPage() {
   const {
+    user,
     startRegistration,
     verifyEmailOtp,
     resendVerificationEmail,
@@ -64,7 +66,9 @@ export default function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [showConfirmPin, setShowConfirmPin] = useState(false);
-  const [accepted, setAccepted] = useState(false);
+
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
 
   const [form, setForm] = useState({
     name: "",
@@ -101,7 +105,21 @@ export default function RegisterPage() {
     if (error) setError("");
   }
 
-  // STEP 1: Name + Email + Agree Terms -> Send Verification Code
+  async function savePolicyAcceptancesSafely(targetUserId) {
+    const uid = targetUserId || user?.id;
+    if (!uid) return;
+    try {
+      await recordUserPolicyAcceptances({
+        userId: uid,
+        acceptedTerms: termsAccepted,
+        acceptedPrivacy: privacyAccepted,
+      });
+    } catch {
+      // Do not interrupt registration flow if logging fails
+    }
+  }
+
+  // STEP 1: Name + Email + Separate Terms & Privacy Consent -> Send Verification Code
   async function handleStepOneSubmit(event) {
     event.preventDefault();
     setError("");
@@ -120,8 +138,13 @@ export default function RegisterPage() {
       return;
     }
 
-    if (!accepted) {
+    if (!termsAccepted) {
       showFormError("Please agree to the Terms & Conditions to continue.");
+      return;
+    }
+
+    if (!privacyAccepted) {
+      showFormError("Please acknowledge the Privacy Policy to continue.");
       return;
     }
 
@@ -134,11 +157,12 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      const { error: regError } = await startRegistration({
+      const { data: regData, error: regError } = await startRegistration({
         name: cleanName,
         email: cleanEmail,
         referralCode: form.referralCode.trim().toUpperCase(),
         agreedTerms: true,
+        agreedPrivacy: true,
       });
 
       if (regError) {
@@ -157,6 +181,10 @@ export default function RegisterPage() {
           );
         }
         return;
+      }
+
+      if (regData?.user?.id) {
+        await savePolicyAcceptancesSafely(regData.user.id);
       }
 
       setInfoMessage(`Verification code sent to ${cleanEmail}.`);
@@ -189,7 +217,10 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      const { error: otpError } = await verifyEmailOtp(cleanEmail, cleanOtp);
+      const { data: otpData, error: otpError } = await verifyEmailOtp(
+        cleanEmail,
+        cleanOtp
+      );
 
       if (otpError) {
         showFormError(
@@ -198,6 +229,7 @@ export default function RegisterPage() {
         return;
       }
 
+      await savePolicyAcceptancesSafely(otpData?.user?.id);
       setInfoMessage("Email verified! Now create your account password.");
       setStep(3);
     } catch (err) {
@@ -304,6 +336,7 @@ export default function RegisterPage() {
         return;
       }
 
+      await savePolicyAcceptancesSafely();
       navigate("/dashboard", { replace: true });
     } catch (err) {
       showFormError(err?.message || "Failed to complete registration.");
@@ -616,7 +649,7 @@ export default function RegisterPage() {
           </div>
 
           <AnimatePresence mode="wait">
-            {/* STEP 1: Name + Email + Agree Terms */}
+            {/* STEP 1: Name + Email + Separate Terms & Privacy Consent */}
             {step === 1 && (
               <motion.form
                 key="step-1"
@@ -632,7 +665,7 @@ export default function RegisterPage() {
                     Create Your <span className="gold-text">Account</span>
                   </h1>
                   <p className="mt-1.5 text-xs leading-6 text-slate-400 sm:text-sm">
-                    Enter your name, email, and agree to terms to receive a verification code.
+                    Enter your name, email, and review policies to receive a verification code.
                   </p>
                 </div>
 
@@ -718,34 +751,51 @@ export default function RegisterPage() {
                   </div>
                 </div>
 
-                <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-sky-400/20 bg-white/[0.035] p-4 transition hover:border-amber-300/35">
-                  <input
-                    type="checkbox"
-                    checked={accepted}
-                    onChange={(e) => {
-                      setAccepted(e.target.checked);
-                      if (error) setError("");
-                    }}
-                    className="mt-1 h-4 w-4 shrink-0 accent-yellow-400"
-                  />
-                  <span className="text-xs leading-6 text-slate-400">
-                    I agree to the{" "}
-                    <Link
-                      to="/terms"
-                      className="font-semibold text-amber-300 hover:underline"
-                    >
-                      SPL Leadx Terms & Conditions
-                    </Link>{" "}
-                    and{" "}
-                    <Link
-                      to="/privacy"
-                      className="font-semibold text-amber-300 hover:underline"
-                    >
-                      Privacy Policy
-                    </Link>
-                    .
-                  </span>
-                </label>
+                <div className="space-y-2.5 rounded-2xl border border-sky-400/20 bg-white/[0.035] p-4">
+                  <label className="flex cursor-pointer items-start gap-3 transition">
+                    <input
+                      type="checkbox"
+                      checked={termsAccepted}
+                      onChange={(e) => {
+                        setTermsAccepted(e.target.checked);
+                        if (error) setError("");
+                      }}
+                      className="mt-1 h-4 w-4 shrink-0 accent-yellow-400"
+                    />
+                    <span className="text-xs leading-6 text-slate-400">
+                      I agree to the{" "}
+                      <Link
+                        to="/app/legal/terms"
+                        className="font-semibold text-amber-300 hover:underline"
+                      >
+                        SPL Leadx Terms &amp; Conditions
+                      </Link>
+                      .
+                    </span>
+                  </label>
+
+                  <label className="flex cursor-pointer items-start gap-3 transition">
+                    <input
+                      type="checkbox"
+                      checked={privacyAccepted}
+                      onChange={(e) => {
+                        setPrivacyAccepted(e.target.checked);
+                        if (error) setError("");
+                      }}
+                      className="mt-1 h-4 w-4 shrink-0 accent-yellow-400"
+                    />
+                    <span className="text-xs leading-6 text-slate-400">
+                      I acknowledge the{" "}
+                      <Link
+                        to="/app/legal/privacy"
+                        className="font-semibold text-sky-300 hover:underline"
+                      >
+                        Privacy Policy
+                      </Link>{" "}
+                      for account &amp; service processing.
+                    </span>
+                  </label>
+                </div>
 
                 {error && (
                   <div
@@ -769,7 +819,7 @@ export default function RegisterPage() {
                     </>
                   ) : (
                     <>
-                      Continue & Send Code
+                      Continue &amp; Send Code
                       <ArrowRight size={18} />
                     </>
                   )}
@@ -998,7 +1048,7 @@ export default function RegisterPage() {
                     </>
                   ) : (
                     <>
-                      Save Password & Continue
+                      Save Password &amp; Continue
                       <ArrowRight size={18} />
                     </>
                   )}
@@ -1161,7 +1211,7 @@ export default function RegisterPage() {
               <span className="text-[10px] leading-4 text-slate-300">
                 100% Secure
                 <br />
-                & Trusted
+                &amp; Trusted
               </span>
             </div>
             <div className="flex flex-col items-center gap-2 px-2 text-center">
