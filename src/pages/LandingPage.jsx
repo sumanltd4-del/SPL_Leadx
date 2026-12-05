@@ -1,293 +1,316 @@
+import React, { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
+import { ArrowRight, Sparkles, CheckCircle2, LogIn } from "lucide-react";
 
-import { motion } from "framer-motion";
-import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  ShieldCheck,
-  Wallet,
-  Target,
-  TrendingUp,
-  Users,
-  CheckCircle2,
-  Sparkles,
-  ChevronRight
-} from "lucide-react";
-
-const features = [
+const guideSteps = [
   {
-    icon: Target,
-    title: "Explore Campaigns",
-    description: "Discover exciting campaigns and earning opportunities."
+    badge: "STEP 01 · WELCOME",
+    title: "Hi! Main Hoon Aapki SPL LEADX Guide",
+    message:
+      "Yahan hum aapko simple campaigns, genuine tasks aur clear progress tracking ke saath aage badhne mein help karte hain.",
+    highlight: "Aasan & Transparent Shuruat",
+    buttonLabel: "Next",
   },
   {
-    icon: Wallet,
-    title: "Secure Wallet",
-    description: "Track your rewards and withdrawal requests in one place."
+    badge: "STEP 02 · SMART WORKFLOW",
+    title: "Ek Hi Jagah Tasks, Leads Aur Wallet",
+    message:
+      "Har campaign ki details, status aur rewards ko clean aur organized tareeke se track karo—bina kisi confusion ke.",
+    highlight: "Clean & Fast Experience",
+    buttonLabel: "Next",
   },
   {
-    icon: ShieldCheck,
-    title: "Transparent System",
-    description: "Clear eligibility, verification and reward tracking."
+    badge: "STEP 03 · READY TO BEGIN",
+    title: "Apna Account Aur 6-Digit PIN Set Karo",
+    message:
+      "Ab bas kuch aasan steps mein account banao, email verify karo, password aur 6-digit PIN set karo aur shuru ho jao!",
+    highlight: "Quick & Secure Setup",
+    buttonLabel: "Start Now",
   },
-  {
-    icon: TrendingUp,
-    title: "Track Progress",
-    description: "Monitor your leads, campaign status and performance."
-  }
 ];
 
-const steps = [
-  "Create your SPL LEADX account",
-  "Explore available campaigns",
-  "Complete eligible campaign tasks",
-  "Get verified rewards according to campaign terms"
-];
+function CuteGirlAvatar({ stepIndex }) {
+  return (
+    <motion.div
+      key={stepIndex}
+      initial={{ scale: 0.92, opacity: 0, y: 8 }}
+      animate={{ scale: 1, opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      className="relative mx-auto flex h-36 w-36 items-center justify-center sm:h-40 sm:w-40"
+    >
+      {/* Soft ambient glow */}
+      <div className="pointer-events-none absolute inset-2 rounded-full bg-gradient-to-tr from-emerald-400/20 via-sky-400/15 to-amber-300/20 blur-xl" />
+
+      <motion.svg
+        viewBox="0 0 180 180"
+        className="relative z-10 h-full w-full drop-shadow-[0_14px_28px_rgba(0,0,0,0.55)]"
+        animate={{ y: [0, -5, 0] }}
+        transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
+      >
+        {/* Outer subtle ring */}
+        <circle
+          cx="90"
+          cy="90"
+          r="80"
+          fill="rgba(10, 25, 47, 0.75)"
+          stroke="rgba(125, 211, 252, 0.28)"
+          strokeWidth="2"
+        />
+
+        {/* Back hair */}
+        <path
+          d="M46 92 C44 48, 70 28, 90 28 C110 28, 136 48, 134 92 C136 116, 128 130, 118 134 L62 134 C52 130, 44 116, 46 92 Z"
+          fill="#1e1b4b"
+        />
+
+        {/* Cute hair buns / clips */}
+        <circle cx="48" cy="64" r="11" fill="#312e81" />
+        <circle cx="132" cy="64" r="11" fill="#312e81" />
+        <circle cx="55" cy="54" r="4.5" fill="#fbbf24" />
+        <circle cx="125" cy="54" r="4.5" fill="#fbbf24" />
+
+        {/* Shoulders & outfit */}
+        <path
+          d="M52 152 C56 128, 72 120, 90 120 C108 120, 124 128, 128 152 Z"
+          fill="url(#outfitGrad)"
+        />
+        {/* Collar accent */}
+        <path
+          d="M76 121 L90 135 L104 121"
+          fill="none"
+          stroke="#4ade80"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+
+        {/* Neck */}
+        <rect x="81" y="104" width="18" height="20" rx="8" fill="#fdba74" />
+
+        {/* Face */}
+        <rect
+          x="56"
+          y="48"
+          width="68"
+          height="64"
+          rx="32"
+          fill="#fed7aa"
+        />
+
+        {/* Rosy cheeks */}
+        <ellipse cx="69" cy="86" rx="7" ry="4" fill="#fb7185" opacity="0.45" />
+        <ellipse cx="111" cy="86" rx="7" ry="4" fill="#fb7185" opacity="0.45" />
+
+        {/* Cute eyes with gentle blink */}
+        <motion.g
+          animate={{ scaleY: [1, 1, 0.1, 1, 1] }}
+          transition={{ duration: 4.2, repeat: Infinity, times: [0, 0.45, 0.48, 0.51, 1] }}
+          style={{ transformOrigin: "90px 76px" }}
+        >
+          <circle cx="75" cy="76" r="6.5" fill="#0f172a" />
+          <circle cx="73" cy="73.5" r="2.3" fill="#ffffff" />
+          <circle cx="77.5" cy="78" r="1.2" fill="#7dd3fc" />
+
+          <circle cx="105" cy="76" r="6.5" fill="#0f172a" />
+          <circle cx="103" cy="73.5" r="2.3" fill="#ffffff" />
+          <circle cx="107.5" cy="78" r="1.2" fill="#7dd3fc" />
+        </motion.g>
+
+        {/* Eyebrows */}
+        <path
+          d="M68 65 Q75 61 81 65"
+          fill="none"
+          stroke="#1e1b4b"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M99 65 Q105 61 112 65"
+          fill="none"
+          stroke="#1e1b4b"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+
+        {/* Sweet smile */}
+        <path
+          d="M82 91 Q90 98 98 91"
+          fill="none"
+          stroke="#be123c"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+        />
+
+        {/* Front bangs */}
+        <path
+          d="M56 72 C58 44, 80 36, 92 38 C108 36, 122 46, 124 72 C116 58, 105 53, 95 62 C89 54, 74 54, 56 72 Z"
+          fill="#1e1b4b"
+        />
+
+        {/* Waving hand on step 0 & 2 */}
+        <motion.g
+          animate={
+            stepIndex !== 1
+              ? { rotate: [0, 14, -8, 14, 0] }
+              : { rotate: [0, 4, 0] }
+          }
+          transition={{ duration: 1.8, repeat: Infinity, repeatDelay: 1.2 }}
+          style={{ transformOrigin: "126px 132px" }}
+        >
+          <path
+            d="M124 134 C136 126, 145 114, 148 103"
+            fill="none"
+            stroke="#fed7aa"
+            strokeWidth="9"
+            strokeLinecap="round"
+          />
+          <circle cx="149" cy="101" r="6" fill="#fed7aa" />
+        </motion.g>
+
+        <defs>
+          <linearGradient id="outfitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#059669" />
+            <stop offset="100%" stopColor="#0284c7" />
+          </linearGradient>
+        </defs>
+      </motion.svg>
+    </motion.div>
+  );
+}
 
 export default function LandingPage() {
+  const navigate = useNavigate();
+  const [stepIndex, setStepIndex] = useState(0);
+
+  const current = guideSteps[stepIndex];
+  const isLastStep = stepIndex === guideSteps.length - 1;
+
+  const handleNext = () => {
+    if (isLastStep) {
+      navigate("/register");
+      return;
+    }
+    setStepIndex((prev) => prev + 1);
+  };
+
   return (
-    <main className="min-h-screen overflow-hidden">
-      {/* Navigation */}
-      <nav className="sticky top-0 z-50 border-b border-white/10 bg-[#080b14]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-          <Link to="/" className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-yellow-200 to-yellow-600 text-xl font-extrabold text-black shadow-lg">
-              S
-            </div>
-            <div>
-              <h1 className="font-extrabold tracking-wider text-white">
-                SPL <span className="text-yellow-400">LEADX</span>
-              </h1>
-              <p className="text-[10px] tracking-[3px] text-slate-400">
-                EARN. CONNECT. GROW.
-              </p>
-            </div>
-          </Link>
+    <main className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#040914] px-4 py-6 text-white sm:px-6">
+      {/* Background glows */}
+      <div className="pointer-events-none absolute -left-24 top-12 h-72 w-72 rounded-full bg-emerald-500/10 blur-[110px]" />
+      <div className="pointer-events-none absolute -right-24 bottom-12 h-72 w-72 rounded-full bg-sky-500/10 blur-[110px]" />
 
-          <div className="flex items-center gap-3">
-            <Link
-              to="/login"
-              className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold text-white transition hover:border-yellow-400"
-            >
-              Login
-            </Link>
-
-            <Link
-              to="/register"
-              className="rounded-xl bg-gradient-to-r from-yellow-200 to-yellow-500 px-4 py-2.5 text-sm font-bold text-black transition hover:brightness-110"
-            >
-              Join Now
-            </Link>
+      {/* Minimal Top Bar */}
+      <header className="relative z-10 mx-auto flex w-full max-w-xl items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-300/30 bg-gradient-to-br from-emerald-400/20 via-sky-500/20 to-amber-300/20 text-lg font-black italic text-emerald-300">
+            S
           </div>
-        </div>
-      </nav>
-
-      {/* Hero */}
-      <section className="relative px-5 pb-20 pt-20 md:pb-28 md:pt-28">
-        <div className="pointer-events-none absolute left-1/2 top-10 h-80 w-80 -translate-x-1/2 rounded-full bg-blue-600/10 blur-[100px]" />
-        <div className="pointer-events-none absolute right-0 top-20 h-72 w-72 rounded-full bg-yellow-500/10 blur-[100px]" />
-
-        <div className="relative mx-auto max-w-5xl text-center">
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            className="mb-7 inline-flex items-center gap-2 rounded-full border border-yellow-400/20 bg-yellow-400/10 px-4 py-2 text-xs font-semibold text-yellow-300"
-          >
-            <Sparkles size={15} />
-            A Smarter Way to Discover Opportunities
-          </motion.div>
-
-          <motion.h2
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7 }}
-            className="mx-auto max-w-4xl font-['Outfit'] text-5xl font-extrabold leading-tight tracking-tight text-white md:text-7xl"
-          >
-            Discover.
-            <span className="gold-text"> Complete.</span>
-            <br />
-            Grow With
-            <span className="gold-text"> SPL LEADX.</span>
-          </motion.h2>
-
-          <motion.p
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2, duration: 0.7 }}
-            className="mx-auto mt-7 max-w-2xl text-base leading-8 text-slate-400 md:text-lg"
-          >
-            Explore campaigns, complete eligible tasks, track your leads
-            and manage your rewards through one professional platform.
-          </motion.p>
-
-          <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.35 }}
-            className="mt-9 flex flex-col justify-center gap-4 sm:flex-row"
-          >
-            <Link
-              to="/register"
-              className="gold-button inline-flex items-center justify-center gap-2 px-8 py-4"
-            >
-              Get Started <ArrowRight size={19} />
-            </Link>
-
-            <Link
-              to="/login"
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-8 py-4 font-semibold text-white transition hover:bg-white/10"
-            >
-              Sign In <ChevronRight size={19} />
-            </Link>
-          </motion.div>
-
-          {/* Trust indicators */}
-          <div className="mt-12 flex flex-wrap items-center justify-center gap-x-7 gap-y-4 text-sm text-slate-400">
-            <span className="flex items-center gap-2">
-              <ShieldCheck size={17} className="text-green-400" />
-              Secure Platform
-            </span>
-            <span className="flex items-center gap-2">
-              <CheckCircle2 size={17} className="text-green-400" />
-              Transparent Tracking
-            </span>
-            <span className="flex items-center gap-2">
-              <Users size={17} className="text-blue-400" />
-              Partner Opportunities
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* Feature section */}
-      <section className="border-y border-white/5 bg-white/[0.02] px-5 py-20">
-        <div className="mx-auto max-w-6xl">
-          <div className="mb-12 text-center">
-            <p className="text-xs font-bold uppercase tracking-[3px] text-yellow-400">
-              Platform Features
-            </p>
-            <h2 className="mt-4 text-3xl font-bold text-white md:text-4xl">
-              Everything In One Place
-            </h2>
-            <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-slate-400">
-              Manage your campaign journey with a simple and professional
-              experience.
-            </p>
-          </div>
-
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {features.map((feature, index) => {
-              const Icon = feature.icon;
-
-              return (
-                <motion.div
-                  key={feature.title}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: index * 0.1 }}
-                  className="glass-card p-6 transition duration-300 hover:-translate-y-1 hover:border-yellow-400/30"
-                >
-                  <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl border border-yellow-400/20 bg-yellow-400/10 text-yellow-400">
-                    <Icon size={23} />
-                  </div>
-
-                  <h3 className="text-lg font-bold text-white">
-                    {feature.title}
-                  </h3>
-
-                  <p className="mt-3 text-sm leading-7 text-slate-400">
-                    {feature.description}
-                  </p>
-                </motion.div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* How it works */}
-      <section className="px-5 py-20">
-        <div className="mx-auto max-w-4xl">
-          <div className="text-center">
-            <p className="text-xs font-bold uppercase tracking-[3px] text-yellow-400">
-              Simple Process
-            </p>
-            <h2 className="mt-4 text-3xl font-bold text-white md:text-4xl">
-              How SPL LEADX Works
-            </h2>
-          </div>
-
-          <div className="mt-12 space-y-4">
-            {steps.map((step, index) => (
-              <div
-                key={step}
-                className="glass-card flex items-center gap-4 p-5"
-              >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-yellow-400/15 font-bold text-yellow-400">
-                  {index + 1}
-                </div>
-                <p className="text-sm font-medium text-slate-200 md:text-base">
-                  {step}
-                </p>
-                <CheckCircle2
-                  className="ml-auto shrink-0 text-green-400"
-                  size={19}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="px-5 pb-20">
-        <div className="relative mx-auto max-w-5xl overflow-hidden rounded-3xl border border-yellow-400/20 bg-gradient-to-br from-[#17243b] to-[#111522] p-8 text-center md:p-14">
-          <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-yellow-400/10 blur-3xl" />
-
-          <h2 className="relative text-3xl font-extrabold text-white md:text-5xl">
-            Your Journey Starts Here.
-          </h2>
-
-          <p className="relative mx-auto mt-5 max-w-xl text-sm leading-7 text-slate-400">
-            Create your account and explore available opportunities
-            on SPL LEADX.
-          </p>
-
-          <Link
-            to="/register"
-            className="gold-button relative mt-8 inline-flex items-center gap-2 px-8 py-4"
-          >
-            Create Free Account <ArrowRight size={18} />
-          </Link>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-white/10 px-5 py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
           <div>
-            <p className="font-extrabold tracking-wider text-white">
-              SPL <span className="text-yellow-400">LEADX</span>
+            <p className="text-sm font-black tracking-wide text-white">
+              SPL <span className="text-green-400">LEADX</span>
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Earn. Connect. Grow.
+            <p className="text-[9px] font-bold tracking-[0.2em] text-slate-400">
+              ONBOARDING GUIDE
             </p>
-          </div>
-
-          <p className="text-xs text-slate-500">
-            © {new Date().getFullYear()} SPL LEADX. All rights reserved.
-          </p>
-
-          <div className="flex gap-5 text-xs text-slate-400">
-            <Link to="/login" className="hover:text-yellow-400">
-              Login
-            </Link>
-            <Link to="/register" className="hover:text-yellow-400">
-              Register
-            </Link>
           </div>
         </div>
+
+        <Link
+          to="/login"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-emerald-300/35 hover:text-white"
+        >
+          <LogIn size={14} className="text-emerald-300" />
+          Login
+        </Link>
+      </header>
+
+      {/* Center Guide Card */}
+      <section className="relative z-10 mx-auto my-auto w-full max-w-xl py-6">
+        <div className="rounded-3xl border border-sky-300/15 bg-gradient-to-b from-[#09182e]/95 via-[#071222]/95 to-[#040a14]/95 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.65)] backdrop-blur-xl sm:p-8">
+          {/* Step Dots */}
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-amber-200">
+              <Sparkles size={12} className="text-amber-300" />
+              {current.badge}
+            </span>
+
+            <div className="flex items-center gap-1.5">
+              {guideSteps.map((s, idx) => (
+                <span
+                  key={s.badge}
+                  className={`h-2 rounded-full transition-all duration-300 ${
+                    idx === stepIndex
+                      ? "w-6 bg-emerald-400 shadow-[0_0_10px_rgba(74,222,128,0.7)]"
+                      : idx < stepIndex
+                      ? "w-2 bg-emerald-400/50"
+                      : "w-2 bg-slate-700"
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Cute Girl Avatar */}
+          <CuteGirlAvatar stepIndex={stepIndex} />
+
+          {/* Instruction Content */}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={stepIndex}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="mt-4 text-center"
+            >
+              <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-[11px] font-bold text-emerald-300">
+                <CheckCircle2 size={13} />
+                {current.highlight}
+              </div>
+
+              <h1 className="mt-1 text-xl font-black leading-snug text-white sm:text-2xl">
+                {current.title}
+              </h1>
+
+              <p className="mx-auto mt-3 max-w-md text-xs leading-6 text-slate-300/90 sm:text-sm">
+                {current.message}
+              </p>
+            </motion.div>
+          </AnimatePresence>
+
+          {/* Action Button */}
+          <div className="mt-7 flex flex-col gap-2.5 sm:flex-row">
+            {stepIndex > 0 && (
+              <button
+                type="button"
+                onClick={() => setStepIndex((prev) => prev - 1)}
+                className="rounded-2xl border border-white/15 bg-white/[0.04] px-5 py-3.5 text-xs font-bold text-slate-300 transition hover:bg-white/[0.08] hover:text-white sm:text-sm"
+              >
+                Back
+              </button>
+            )}
+
+            <motion.button
+              whileTap={{ scale: 0.985 }}
+              type="button"
+              onClick={handleNext}
+              className={`flex flex-1 items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-black transition ${
+                isLastStep
+                  ? "border border-amber-200/40 bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-slate-950 shadow-[0_10px_28px_rgba(245,196,81,0.22)] hover:brightness-105"
+                  : "border border-emerald-300/35 bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 shadow-[0_10px_28px_rgba(52,211,153,0.22)] hover:brightness-105"
+              }`}
+            >
+              {current.buttonLabel}
+              <ArrowRight size={18} />
+            </motion.button>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer Note */}
+      <footer className="relative z-10 text-center text-[11px] text-slate-500">
+        SPL LEADX · Simple, Guided & Secure Onboarding
       </footer>
     </main>
   );
