@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, Outlet } from "react-router-dom";
 
 import { useAuth } from "./context/AuthContext";
 
@@ -20,17 +20,15 @@ import AdminPersonalInfoRequests from "./components/AdminPersonalInfoRequests";
 import UserLayout from "./layouts/UserLayout";
 import AdminLayout from "./layouts/AdminLayout";
 
-function ProtectedAdminRoute() {
+function ProtectedAdminRoute({ children }) {
   const { user, loading, roleLoading, isAdmin } = useAuth();
 
   if (loading || roleLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-black text-white">
+      <div className="min-h-screen flex items-center justify-center bg-[#040914] text-white">
         <div className="text-center">
-          <div className="h-9 w-9 mx-auto mb-4 rounded-full border-2 border-yellow-400 border-t-transparent animate-spin" />
-          <p className="text-sm text-white/60">
-            Verifying admin access...
-          </p>
+          <div className="h-9 w-9 mx-auto mb-4 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
+          <p className="text-sm text-white/60">Verifying admin access...</p>
         </div>
       </div>
     );
@@ -44,10 +42,14 @@ function ProtectedAdminRoute() {
     return <Navigate to="/app" replace />;
   }
 
-  return <AdminLayout />;
+  if (children) {
+    return children;
+  }
+
+  return <Outlet />;
 }
 
-function App() {
+export function App() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
@@ -55,11 +57,7 @@ function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
-
-      <Route
-        path="/partner-login"
-        element={<PartnerLoginPage />}
-      />
+      <Route path="/partner-login" element={<PartnerLoginPage />} />
 
       {/* Legal & Policies Center + Individual Policy Routes */}
       <Route path="/legal" element={<LegalCenterPage />} />
@@ -67,11 +65,8 @@ function App() {
       <Route path="/app/legal" element={<LegalCenterPage />} />
       <Route path="/app/legal/:slug" element={<PolicyDetailPage />} />
 
-      {/* Direct & /app Security Routes */}
-      <Route
-        path="/security"
-        element={<Navigate to="/app/security" replace />}
-      />
+      {/* Security & Personal Information Routes */}
+      <Route path="/security" element={<Navigate to="/app/security" replace />} />
       <Route path="/app/security" element={<SecurityAccountPage />} />
       <Route
         path="/app/security/personal-info"
@@ -94,30 +89,31 @@ function App() {
         element={<DeleteAccountPage />}
       />
 
+      {/* User App Shell */}
       <Route path="/app/*" element={<UserLayout />} />
 
-      {/* Protected Admin Routes */}
+      {/* Dedicated Admin Personal Info Requests Route */}
       <Route
         path="/admin/personal-info-requests"
-        element={<ProtectedAdminRoute />}
-      >
-        <Route index element={<AdminPersonalInfoRequests />} />
+        element={
+          <ProtectedAdminRoute>
+            <div className="min-h-screen bg-[#040914] p-4 sm:p-6">
+              <div className="mx-auto max-w-6xl">
+                <AdminPersonalInfoRequests />
+              </div>
+            </div>
+          </ProtectedAdminRoute>
+        }
+      />
+
+      {/* Main Admin Shell */}
+      <Route element={<ProtectedAdminRoute />}>
+        <Route path="/admin/*" element={<AdminLayout />} />
       </Route>
 
-      <Route
-        path="/admin/*"
-        element={<ProtectedAdminRoute />}
-      />
-
-      <Route
-        path="/dashboard/*"
-        element={<Navigate to="/app" replace />}
-      />
-
-      <Route
-        path="/home"
-        element={<Navigate to="/app" replace />}
-      />
+      {/* Legacy Redirects */}
+      <Route path="/dashboard/*" element={<Navigate to="/app" replace />} />
+      <Route path="/home" element={<Navigate to="/app" replace />} />
 
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
