@@ -1,5 +1,5 @@
-
-import React from "react";
+import React, { useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   ShieldCheck,
   Upload,
@@ -8,7 +8,25 @@ import {
   Clock,
   AlertCircle,
   X,
+  Sparkles,
 } from "lucide-react";
+
+const containerStagger = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: { staggerChildren: 0.06 },
+  },
+};
+
+const itemFadeUp = {
+  hidden: { opacity: 0, y: 12 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+  },
+};
 
 export default function KYCPage() {
   const [documentType, setDocumentType] = React.useState("Aadhaar Card");
@@ -16,6 +34,14 @@ export default function KYCPage() {
   const [documentFile, setDocumentFile] = React.useState(null);
   const [preview, setPreview] = React.useState("");
   const [message, setMessage] = React.useState("");
+
+  useEffect(() => {
+    return () => {
+      if (preview) {
+        URL.revokeObjectURL(preview);
+      }
+    };
+  }, [preview]);
 
   const handleFileChange = (event) => {
     const file = event.target.files?.[0];
@@ -30,6 +56,10 @@ export default function KYCPage() {
     if (file.size > 5 * 1024 * 1024) {
       setMessage("File size must be less than 5 MB.");
       return;
+    }
+
+    if (preview) {
+      URL.revokeObjectURL(preview);
     }
 
     setDocumentFile(file);
@@ -60,54 +90,80 @@ export default function KYCPage() {
     );
   };
 
+  const inputClass =
+    "w-full rounded-xl border border-sky-300/15 bg-black/35 px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-emerald-300/45";
+
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <p className="text-sm font-medium text-amber-400">ACCOUNT VERIFICATION</p>
-        <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">
-          KYC Verification
+    <motion.div
+      variants={containerStagger}
+      initial="hidden"
+      animate="show"
+      className="mx-auto w-full max-w-2xl space-y-5 pb-20 text-white"
+    >
+      {/* Header */}
+      <motion.div variants={itemFadeUp}>
+        <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-2.5 py-0.5">
+          <Sparkles size={11} className="text-amber-300" />
+          <span className="text-[9px] font-extrabold uppercase tracking-[0.22em] text-amber-200">
+            ACCOUNT VERIFICATION
+          </span>
+        </div>
+
+        <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
+          KYC <span className="text-green-400">Verification</span>
         </h1>
-        <p className="mt-2 text-sm text-slate-400">
+        <p className="mt-1 text-xs text-slate-400 sm:text-sm">
           Verify your identity to access eligible account services.
         </p>
-      </div>
+      </motion.div>
 
-      <div className="flex items-center gap-4 rounded-3xl border border-amber-400/20 bg-amber-400/[0.07] p-5">
-        <div className="rounded-2xl bg-amber-400/10 p-3 text-amber-300">
-          <ShieldCheck size={28} />
+      {/* KYC Status Banner */}
+      <motion.div
+        variants={itemFadeUp}
+        className="relative overflow-hidden rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-[#092c27] via-[#081933] to-[#040b17] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)] sm:p-5"
+      >
+        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-emerald-400/15 blur-2xl" />
+        <div className="relative z-10 flex items-center gap-3.5 sm:gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-amber-300/25 bg-amber-400/10 text-amber-300">
+            <ShieldCheck size={24} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-extrabold text-white">KYC Status</p>
+            <p className="mt-0.5 text-xs font-bold text-amber-300">
+              Not submitted
+            </p>
+          </div>
+          <div className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-300/20 bg-black/30 text-amber-300">
+            <Clock size={18} />
+          </div>
         </div>
-        <div>
-          <p className="font-bold text-white">KYC Status</p>
-          <p className="mt-1 text-sm text-amber-300">Not submitted</p>
-        </div>
-        <div className="ml-auto">
-          <Clock size={22} className="text-amber-400" />
-        </div>
-      </div>
+      </motion.div>
 
-      <form
+      {/* KYC Form */}
+      <motion.form
+        variants={itemFadeUp}
         onSubmit={handleSubmit}
-        className="space-y-5 rounded-3xl border border-white/10 bg-white/[0.04] p-5 sm:p-7"
+        className="spl-panel space-y-4 rounded-3xl p-4 sm:space-y-5 sm:p-7"
       >
         <div>
-          <label className="mb-2 block text-sm font-semibold text-slate-200">
+          <label className="mb-1.5 block text-xs font-bold text-slate-200 sm:text-sm">
             Select document type
           </label>
           <select
             value={documentType}
             onChange={(event) => setDocumentType(event.target.value)}
-            className="w-full rounded-xl border border-white/10 bg-[#111b2c] px-4 py-3 text-white outline-none focus:border-amber-400"
+            className={inputClass}
           >
-            <option>Aadhaar Card</option>
-            <option>PAN Card</option>
-            <option>Voter ID</option>
-            <option>Driving Licence</option>
-            <option>Passport</option>
+            <option className="bg-[#071324] text-white">Aadhaar Card</option>
+            <option className="bg-[#071324] text-white">PAN Card</option>
+            <option className="bg-[#071324] text-white">Voter ID</option>
+            <option className="bg-[#071324] text-white">Driving Licence</option>
+            <option className="bg-[#071324] text-white">Passport</option>
           </select>
         </div>
 
         <div>
-          <label className="mb-2 block text-sm font-semibold text-slate-200">
+          <label className="mb-1.5 block text-xs font-bold text-slate-200 sm:text-sm">
             Document number
           </label>
           <input
@@ -116,24 +172,26 @@ export default function KYCPage() {
             onChange={(event) => setDocumentNumber(event.target.value)}
             placeholder="Enter document number"
             autoComplete="off"
-            className="w-full rounded-xl border border-white/10 bg-[#111b2c] px-4 py-3 text-white outline-none placeholder:text-slate-500 focus:border-amber-400"
+            className={inputClass}
           />
-          <p className="mt-2 text-xs text-slate-500">
+          <p className="mt-1.5 text-[11px] text-slate-400">
             Enter details carefully. Do not share your document number with anyone.
           </p>
         </div>
 
         <div>
-          <label className="mb-2 block text-sm font-semibold text-slate-200">
+          <label className="mb-1.5 block text-xs font-bold text-slate-200 sm:text-sm">
             Upload document
           </label>
 
-          <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-amber-400/30 bg-amber-400/[0.04] p-7 text-center transition hover:bg-amber-400/[0.08]">
-            <Upload size={28} className="text-amber-400" />
-            <span className="mt-3 font-semibold text-white">
+          <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-emerald-300/30 bg-emerald-400/[0.04] p-6 text-center transition hover:border-emerald-300/50 hover:bg-emerald-400/[0.08]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-amber-300/25 bg-amber-400/10 text-amber-300">
+              <Upload size={22} />
+            </div>
+            <span className="mt-2.5 text-xs font-extrabold text-white sm:text-sm">
               Choose document file
             </span>
-            <span className="mt-1 text-xs text-slate-400">
+            <span className="mt-1 text-[11px] text-slate-400">
               JPG, PNG or PDF · Maximum 5 MB
             </span>
             <input
@@ -145,78 +203,93 @@ export default function KYCPage() {
           </label>
         </div>
 
-        {documentFile && (
-          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
-            <div className="flex items-center gap-3">
-              {preview ? (
-                <img
-                  src={preview}
-                  alt="Document preview"
-                  className="h-16 w-16 rounded-xl object-cover"
-                />
-              ) : (
-                <div className="rounded-xl bg-white/5 p-3 text-amber-300">
-                  <FileText size={25} />
+        <AnimatePresence>
+          {documentFile && (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              className="rounded-2xl border border-sky-300/15 bg-black/35 p-3"
+            >
+              <div className="flex items-center gap-3">
+                {preview ? (
+                  <img
+                    src={preview}
+                    alt="Document preview"
+                    className="h-14 w-14 rounded-xl object-cover"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-amber-300/20 bg-amber-400/10 text-amber-300">
+                    <FileText size={22} />
+                  </div>
+                )}
+
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-bold text-white sm:text-sm">
+                    {documentFile.name}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {(documentFile.size / 1024 / 1024).toFixed(2)} MB
+                  </p>
                 </div>
-              )}
 
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-white">
-                  {documentFile.name}
-                </p>
-                <p className="text-xs text-slate-400">
-                  {(documentFile.size / 1024 / 1024).toFixed(2)} MB
-                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (preview) URL.revokeObjectURL(preview);
+                    setDocumentFile(null);
+                    setPreview("");
+                  }}
+                  className="rounded-lg p-2 text-slate-400 transition hover:bg-red-500/10 hover:text-red-300"
+                  aria-label="Remove document"
+                >
+                  <X size={17} />
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setDocumentFile(null);
-                  setPreview("");
-                }}
-                className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-red-400"
-                aria-label="Remove document"
-              >
-                <X size={18} />
-              </button>
-            </div>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {message && (
-          <div className="flex gap-2 rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-sm text-amber-200">
-            <AlertCircle size={18} className="shrink-0" />
-            {message}
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/25 bg-amber-400/10 p-3 text-xs font-semibold text-amber-200 sm:text-sm">
+            <AlertCircle size={17} className="mt-0.5 shrink-0 text-amber-300" />
+            <span>{message}</span>
           </div>
         )}
 
-        <button
+        <motion.button
+          whileTap={{ scale: 0.985 }}
           type="submit"
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 px-5 py-3.5 font-bold text-slate-950 transition hover:brightness-110"
+          className="spl-cta-emerald flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-black"
         >
-          <ShieldCheck size={19} />
+          <ShieldCheck size={18} />
           Submit KYC for Verification
-        </button>
+        </motion.button>
 
-        <p className="text-center text-xs leading-5 text-slate-500">
+        <p className="text-center text-[11px] leading-5 text-slate-400">
           Your document must belong to you. Your KYC name should match your
           bank account holder name.
         </p>
-      </form>
+      </motion.form>
 
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+      {/* Admin Verification Info */}
+      <motion.div
+        variants={itemFadeUp}
+        className="spl-panel rounded-2xl p-4"
+      >
         <div className="flex gap-3">
-          <CheckCircle2 size={20} className="shrink-0 text-emerald-400" />
+          <CheckCircle2 size={19} className="mt-0.5 shrink-0 text-emerald-400" />
           <div>
-            <p className="text-sm font-semibold text-white">Admin verification</p>
-            <p className="mt-1 text-xs leading-5 text-slate-400">
+            <p className="text-xs font-extrabold text-white sm:text-sm">
+              Admin verification
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-400 sm:text-xs">
               After secure submission, your KYC will be reviewed by the
               authorized verification team.
             </p>
           </div>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
