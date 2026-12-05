@@ -45,7 +45,34 @@ const labelClass = "mb-2 block text-xs font-semibold text-slate-400";
 
 function toDateInput(value) {
   if (!value) return "";
-  return new Date(value).toISOString().slice(0, 16);
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  const localDate = new Date(
+    date.getTime() - date.getTimezoneOffset() * 60000
+  );
+
+  return localDate.toISOString().slice(0, 16);
+}
+
+function withTimeout(promise, milliseconds = 20000) {
+  let timeoutId;
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(
+        new Error(
+          "Request timed out. Please check your internet connection and try again."
+        )
+      );
+    }, milliseconds);
+  });
+
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    clearTimeout(timeoutId);
+  });
 }
 
 export default function CampaignsPage() {
@@ -68,20 +95,28 @@ export default function CampaignsPage() {
     }
 
     setLoading(true);
-    setError("");
 
-    const { data, error: fetchError } = await supabase
-      .from("campaigns")
-      .select("*")
-      .order("created_at", { ascending: false });
+    try {
+      const { data, error: fetchError } = await withTimeout(
+        supabase
+          .from("campaigns")
+          .select("*")
+          .order("created_at", { ascending: false })
+      );
 
-    if (fetchError) {
-      setError(fetchError.message);
-    } else {
+      if (fetchError) {
+        throw fetchError;
+      }
+
       setCampaigns(data || []);
+    } catch (err) {
+      console.error("Campaign loading error:", err);
+      setError(
+        err?.message || "Unable to load campaigns. Please try again."
+      );
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -89,12 +124,15 @@ export default function CampaignsPage() {
   }, []);
 
   const updateField = (name, value) => {
-    setForm((previous) => ({ ...previous, [name]: value }));
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
   };
 
   const openCreate = () => {
     setEditingId(null);
-    setForm(emptyForm);
+    setForm({ ...emptyForm });
     setError("");
     setSuccess("");
     setModalOpen(true);
@@ -109,8 +147,13 @@ export default function CampaignsPage() {
       reward_amount: String(campaign.reward_amount ?? 0),
       start_date: toDateInput(campaign.start_date),
       end_date: toDateInput(campaign.end_date),
-      max_total_submissions: campaign.max_total_submissions ?? "",
-      max_partner_submissions: campaign.max_partner_submissions ?? "",
+      max_total_submissions:
+        campaign.max_total_submissions ?? "",
+      max_partner_submissions:
+        campaign.max_partner_submissions ?? "",
+      external_link: campaign.external_link || "",
+      logo_url: campaign.logo_url || "",
+      banner_url: campaign.banner_url || "",
     });
 
     setError("");
@@ -118,12 +161,11 @@ export default function CampaignsPage() {
     setModalOpen(true);
   };
 
-  
   const saveCampaign = async (event) => {
     event.preventDefault();
 
     if (!isSupabaseConfigured || !supabase) {
-      setError("Supabase is not configured. Please check your settings.");
+      setError("Supabase configuration is missing.");
       return;
     }
 
@@ -132,16 +174,11 @@ export default function CampaignsPage() {
       return;
     }
 
-    if (editingId && !String(editingId).trim()) {
-      setError("Campaign ID is missing. Please close and reopen Edit.");
-      return;
-    }
+    if (saving) return;
 
     setSaving(true);
     setError("");
     setSuccess("");
-
-    let timeoutId;
 
     try {
       const payload = {
@@ -151,14 +188,18 @@ export default function CampaignsPage() {
         category: form.category.trim() || null,
         logo_url: form.logo_url.trim() || null,
         banner_url: form.banner_url.trim() || null,
-        short_description: form.short_description.trim() || null,
-        full_description: form.full_description.trim() || null,
+        short_description:
+          form.short_description.trim() || null,
+        full_description:
+          form.full_description.trim() || null,
         reward_amount: Number(form.reward_amount) || 0,
         reward_type: form.reward_type,
         external_link: form.external_link.trim() || null,
-        terms_conditions: form.terms_conditions.trim() || null,
+        terms_conditions:
+          form.terms_conditions.trim() || null,
         eligibility: form.eligibility.trim() || null,
-        rejection_rules: form.rejection_rules.trim() || null,
+        rejection_rules:
+          form.rejection_rules.trim() || null,
         start_date: form.start_date
           ? new Date(form.start_date).toISOString()
           : null,
@@ -181,33 +222,24 @@ export default function CampaignsPage() {
         updated_at: new Date().toISOString(),
       };
 
-      const request = editingId
-        ? supabase
-            .from("campaigns")
-            .update(payload)
-            .eq("id", editingId)
-            .select("*")
-            .single()
-        : supabase
-            .from("campaigns")
-            .insert(payload)
-            .select("*")
-            .single();
+      let request;
 
-      const timeout = new Promise((_, reject) => {
-        timeoutId = setTimeout(() => {
-          reject(
-            new Error(
-              "Request timed out. Please check your internet connection and try again."
-            )
-          );
-        }, 20000);
-      });
+      if (editingId) {
+        request = supabase
+          .from("campaigns")
+          .update(payload)
+          .eq("id", editingId)
+          .select("*")
+          .single();
+      } else {
+        request = supabase
+          .from("campaigns")
+          .insert(payload)
+          .select("*")
+          .single();
+      }
 
-      const { data, error: saveError } = await Promise.race([
-        request,
-        timeout,
-      ]);
+      const { data, error: saveError } = await withTimeout(request);
 
       if (saveError) {
         throw saveError;
@@ -219,103 +251,112 @@ export default function CampaignsPage() {
         );
       }
 
-      setSuccess(editingId ? "Campaign updated successfully!" : "Campaign created successfully!");
+      setSuccess(
+        editingId
+          ? "Campaign updated successfully!"
+          : "Campaign created successfully!"
+      );
 
       setModalOpen(false);
-      await loadCampaigns();
+      setSaving(false);
+
+      // Refresh campaign list separately.
+      loadCampaigns();
+
     } catch (err) {
       console.error("Campaign save error:", err);
+
       setError(
-        err?.message || "Something went wrong while saving the campaign."
+        err?.message ||
+          "Something went wrong while saving the campaign."
       );
     } finally {
-      clearTimeout(timeoutId);
       setSaving(false);
     }
-  }; 
-
-    if (!form.title.trim()) {
-      setError("Campaign title is required.");
-      return;
-    }
-
-    setSaving(true);
-    setError("");
-    setSuccess("");
-
-    const payload = {
-      title: form.title.trim(),
-      campaign_code: form.campaign_code.trim() || null,
-      provider: form.provider.trim() || null,
-      category: form.category.trim() || null,
-      logo_url: form.logo_url.trim() || null,
-      banner_url: form.banner_url.trim() || null,
-      short_description: form.short_description.trim() || null,
-      full_description: form.full_description.trim() || null,
-      reward_amount: Number(form.reward_amount) || 0,
-      reward_type: form.reward_type,
-      external_link: form.external_link.trim() || null,
-      terms_conditions: form.terms_conditions.trim() || null,
-      eligibility: form.eligibility.trim() || null,
-      rejection_rules: form.rejection_rules.trim() || null,
-      start_date: form.start_date ? new Date(form.start_date).toISOString() : null,
-      end_date: form.end_date ? new Date(form.end_date).toISOString() : null,
-      status: form.status,
-      visibility: form.visibility,
-      featured: form.featured,
-      top_offer: form.top_offer,
-      is_new: form.is_new,
-      max_total_submissions: form.max_total_submissions === "" ? null : Number(form.max_total_submissions),
-      max_partner_submissions: form.max_partner_submissions === "" ? null : Number(form.max_partner_submissions),
-      updated_at: new Date().toISOString(),
-    };
-
-    const result = editingId
-      ? await supabase.from("campaigns").update(payload).eq("id", editingId)
-      : await supabase.from("campaigns").insert(payload);
-
-    if (result.error) {
-      setError(result.error.message);
-      setSaving(false);
-      return;
-    }
-
-    setSuccess(editingId ? "Campaign updated!" : "Campaign created!");
-    setSaving(false);
-    setModalOpen(false);
-    await loadCampaigns();
   };
 
   const deleteCampaign = async (campaign) => {
-    if (!window.confirm(`Delete "${campaign.title}" permanently?`)) return;
-
-    const { error: deleteError } = await supabase
-      .from("campaigns")
-      .delete()
-      .eq("id", campaign.id);
-
-    if (deleteError) {
-      setError(deleteError.message);
+    if (!supabase) {
+      setError("Supabase configuration is missing.");
       return;
     }
 
-    setSuccess("Campaign deleted successfully.");
-    await loadCampaigns();
+    if (
+      !window.confirm(
+        `Delete "${campaign.title}" permanently?`
+      )
+    ) {
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+
+    try {
+      const { data, error: deleteError } = await withTimeout(
+        supabase
+          .from("campaigns")
+          .delete()
+          .eq("id", campaign.id)
+          .select("id")
+      );
+
+      if (deleteError) {
+        throw deleteError;
+      }
+
+      if (!data || data.length === 0) {
+        throw new Error(
+          "Campaign was not deleted. Check your admin permissions."
+        );
+      }
+
+      setSuccess("Campaign deleted successfully.");
+      loadCampaigns();
+    } catch (err) {
+      console.error("Campaign delete error:", err);
+      setError(err?.message || "Unable to delete campaign.");
+    }
   };
 
   const changeStatus = async (campaign, status) => {
-    const { error: updateError } = await supabase
-      .from("campaigns")
-      .update({ status, updated_at: new Date().toISOString() })
-      .eq("id", campaign.id);
-
-    if (updateError) {
-      setError(updateError.message);
+    if (!supabase) {
+      setError("Supabase configuration is missing.");
       return;
     }
 
-    setSuccess("Campaign status updated.");
-    await loadCampaigns();
+    setError("");
+    setSuccess("");
+
+    try {
+      const { data, error: updateError } = await withTimeout(
+        supabase
+          .from("campaigns")
+          .update({
+            status,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", campaign.id)
+          .select("id, status")
+          .single()
+      );
+
+      if (updateError) {
+        throw updateError;
+      }
+
+      if (!data) {
+        throw new Error("Campaign status was not updated.");
+      }
+
+      setSuccess("Campaign status updated.");
+      loadCampaigns();
+    } catch (err) {
+      console.error("Campaign status error:", err);
+      setError(
+        err?.message || "Unable to update campaign status."
+      );
+    }
   };
 
   const filteredCampaigns = campaigns.filter((campaign) => {
@@ -326,7 +367,10 @@ export default function CampaignsPage() {
       campaign.provider?.toLowerCase().includes(term) ||
       campaign.campaign_code?.toLowerCase().includes(term);
 
-    return matchesSearch && (filter === "all" || campaign.status === filter);
+    return (
+      matchesSearch &&
+      (filter === "all" || campaign.status === filter)
+    );
   });
 
   const statusStyle = {
@@ -340,30 +384,58 @@ export default function CampaignsPage() {
     <div className="space-y-6 text-white">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-black">Campaign Management</h1>
+          <h1 className="text-2xl font-black">
+            Campaign Management
+          </h1>
           <p className="mt-1 text-sm text-slate-400">
             Create, edit and manage SPL LEADX offers.
           </p>
         </div>
 
-        <button onClick={openCreate} className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-yellow-300 to-amber-500 px-5 py-3 text-sm font-extrabold text-black">
+        <button
+          onClick={openCreate}
+          className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-yellow-300 to-amber-500 px-5 py-3 text-sm font-extrabold text-black"
+        >
           <Plus size={18} />
           New Campaign
         </button>
       </div>
 
-      {error && <div className="rounded-xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-300">{error}</div>}
-      {success && <div className="rounded-xl border border-green-400/20 bg-green-400/10 p-4 text-sm text-green-300">{success}</div>}
+      {error && (
+        <div className="rounded-xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-300">
+          {error}
+        </div>
+      )}
+
+      {success && (
+        <div className="rounded-xl border border-green-400/20 bg-green-400/10 p-4 text-sm text-green-300">
+          {success}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           ["Total", campaigns.length],
-          ["Live", campaigns.filter((c) => c.status === "live").length],
-          ["Draft", campaigns.filter((c) => c.status === "draft").length],
-          ["Paused", campaigns.filter((c) => c.status === "paused").length],
+          [
+            "Live",
+            campaigns.filter((c) => c.status === "live").length,
+          ],
+          [
+            "Draft",
+            campaigns.filter((c) => c.status === "draft").length,
+          ],
+          [
+            "Paused",
+            campaigns.filter((c) => c.status === "paused").length,
+          ],
         ].map(([label, value]) => (
-          <div key={label} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-            <p className="text-xs text-slate-400">{label} Campaigns</p>
+          <div
+            key={label}
+            className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+          >
+            <p className="text-xs text-slate-400">
+              {label} Campaigns
+            </p>
             <p className="mt-2 text-2xl font-black">{value}</p>
           </div>
         ))}
@@ -371,11 +443,23 @@ export default function CampaignsPage() {
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
-          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search campaigns..." className={`${inputClass} pl-10`} />
+          <Search
+            size={18}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+          />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search campaigns..."
+            className={`${inputClass} pl-10`}
+          />
         </div>
 
-        <select value={filter} onChange={(e) => setFilter(e.target.value)} className={inputClass + " sm:w-48"}>
+        <select
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className={inputClass + " sm:w-48"}
+        >
           <option value="all">All Statuses</option>
           <option value="live">Live</option>
           <option value="draft">Draft</option>
@@ -383,79 +467,136 @@ export default function CampaignsPage() {
           <option value="completed">Completed</option>
         </select>
 
-        <button onClick={loadCampaigns} className="flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300">
-          <RefreshCw size={16} /> Refresh
+        <button
+          onClick={loadCampaigns}
+          className="flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300"
+        >
+          <RefreshCw size={16} />
+          Refresh
         </button>
       </div>
 
       {loading ? (
         <div className="flex min-h-52 items-center justify-center text-slate-400">
-          <LoaderCircle className="mr-2 animate-spin" /> Loading campaigns...
+          <LoaderCircle className="mr-2 animate-spin" />
+          Loading campaigns...
         </div>
       ) : filteredCampaigns.length === 0 ? (
         <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 p-6 text-center">
           <Megaphone size={34} className="text-slate-500" />
           <h3 className="mt-4 font-bold">No campaigns found</h3>
-          <p className="mt-2 text-sm text-slate-500">Create your first campaign to get started.</p>
-          <button onClick={openCreate} className="mt-5 rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black">
+          <p className="mt-2 text-sm text-slate-500">
+            Create your first campaign to get started.
+          </p>
+          <button
+            onClick={openCreate}
+            className="mt-5 rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black"
+          >
             Create Campaign
           </button>
         </div>
       ) : (
         <div className="space-y-3">
           {filteredCampaigns.map((campaign) => (
-            <div key={campaign.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
+            <div
+              key={campaign.id}
+              className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-5"
+            >
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/5">
                     {campaign.logo_url ? (
-                      <img src={campaign.logo_url} alt="" className="h-full w-full object-cover" />
+                      <img
+                        src={campaign.logo_url}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
                     ) : (
                       <Megaphone className="text-yellow-300" />
                     )}
                   </div>
 
                   <div className="min-w-0">
-                    <h3 className="truncate font-bold">{campaign.title}</h3>
+                    <h3 className="truncate font-bold">
+                      {campaign.title}
+                    </h3>
                     <p className="mt-1 truncate text-xs text-slate-500">
-                      {campaign.provider || "No provider"} • {campaign.campaign_code || "No campaign ID"}
+                      {campaign.provider || "No provider"} •{" "}
+                      {campaign.campaign_code || "No campaign ID"}
                     </p>
                     <p className="mt-1 text-sm font-bold text-yellow-300">
-                      ₹{Number(campaign.reward_amount || 0).toFixed(2)} reward
+                      ₹
+                      {Number(
+                        campaign.reward_amount || 0
+                      ).toFixed(2)}{" "}
+                      reward
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full border px-3 py-1 text-[10px] font-bold uppercase ${statusStyle[campaign.status] || statusStyle.draft}`}>
+                  <span
+                    className={`rounded-full border px-3 py-1 text-[10px] font-bold uppercase ${
+                      statusStyle[campaign.status] ||
+                      statusStyle.draft
+                    }`}
+                  >
                     {campaign.status}
                   </span>
 
-                  <select value={campaign.status} onChange={(e) => changeStatus(campaign, e.target.value)} className="rounded-lg border border-white/10 bg-[#101827] px-2 py-2 text-xs text-white">
+                  <select
+                    value={campaign.status}
+                    onChange={(e) =>
+                      changeStatus(campaign, e.target.value)
+                    }
+                    className="rounded-lg border border-white/10 bg-[#101827] px-2 py-2 text-xs text-white"
+                  >
                     <option value="draft">Draft</option>
                     <option value="live">Live</option>
                     <option value="paused">Paused</option>
                     <option value="completed">Completed</option>
                   </select>
 
-                  <button onClick={() => openEdit(campaign)} className="rounded-lg border border-white/10 p-2 text-slate-300 hover:text-yellow-300" aria-label="Edit campaign">
+                  <button
+                    onClick={() => openEdit(campaign)}
+                    className="rounded-lg border border-white/10 p-2 text-slate-300 hover:text-yellow-300"
+                    aria-label="Edit campaign"
+                  >
                     <Pencil size={16} />
                   </button>
 
-                  <button onClick={() => deleteCampaign(campaign)} className="rounded-lg border border-white/10 p-2 text-slate-300 hover:text-red-400" aria-label="Delete campaign">
+                  <button
+                    onClick={() => deleteCampaign(campaign)}
+                    className="rounded-lg border border-white/10 p-2 text-slate-300 hover:text-red-400"
+                    aria-label="Delete campaign"
+                  >
                     <Trash2 size={16} />
                   </button>
                 </div>
               </div>
 
               {campaign.short_description && (
-                <p className="mt-4 text-sm leading-6 text-slate-400">{campaign.short_description}</p>
+                <p className="mt-4 text-sm leading-6 text-slate-400">
+                  {campaign.short_description}
+                </p>
               )}
 
               <div className="mt-3 flex flex-wrap gap-2 text-[10px] font-semibold">
-                {campaign.featured && <span className="rounded-full bg-yellow-400/10 px-3 py-1 text-yellow-300">Featured</span>}
-                {campaign.top_offer && <span className="rounded-full bg-blue-400/10 px-3 py-1 text-blue-300">Top Offer</span>}
-                {campaign.is_new && <span className="rounded-full bg-green-400/10 px-3 py-1 text-green-300">New</span>}
+                {campaign.featured && (
+                  <span className="rounded-full bg-yellow-400/10 px-3 py-1 text-yellow-300">
+                    Featured
+                  </span>
+                )}
+                {campaign.top_offer && (
+                  <span className="rounded-full bg-blue-400/10 px-3 py-1 text-blue-300">
+                    Top Offer
+                  </span>
+                )}
+                {campaign.is_new && (
+                  <span className="rounded-full bg-green-400/10 px-3 py-1 text-green-300">
+                    New
+                  </span>
+                )}
               </div>
             </div>
           ))}
@@ -467,80 +608,199 @@ export default function CampaignsPage() {
           <div className="mx-auto my-4 max-w-3xl rounded-3xl border border-white/10 bg-[#0b1220] p-5 shadow-2xl sm:p-7">
             <div className="mb-6 flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-black">{editingId ? "Edit Campaign" : "Create Campaign"}</h2>
-                <p className="mt-1 text-xs text-slate-500">Campaign details and publishing settings</p>
+                <h2 className="text-xl font-black">
+                  {editingId ? "Edit Campaign" : "Create Campaign"}
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Campaign details and publishing settings
+                </p>
               </div>
-              <button onClick={() => setModalOpen(false)} className="rounded-xl border border-white/10 p-2 text-slate-400" aria-label="Close campaign form">
+
+              <button
+                onClick={() => setModalOpen(false)}
+                className="rounded-xl border border-white/10 p-2 text-slate-400"
+                aria-label="Close campaign form"
+              >
                 <X size={20} />
               </button>
             </div>
 
             <form onSubmit={saveCampaign} className="space-y-5">
               <section className="space-y-4">
-                <h3 className="text-sm font-bold text-yellow-300">1. Basic Details</h3>
+                <h3 className="text-sm font-bold text-yellow-300">
+                  1. Basic Details
+                </h3>
 
                 <div>
-                  <label className={labelClass}>Campaign Title *</label>
-                  <input required value={form.title} onChange={(e) => updateField("title", e.target.value)} className={inputClass} placeholder="Savings Account Opening" />
+                  <label className={labelClass}>
+                    Campaign Title *
+                  </label>
+                  <input
+                    required
+                    value={form.title}
+                    onChange={(e) =>
+                      updateField("title", e.target.value)
+                    }
+                    className={inputClass}
+                    placeholder="Savings Account Opening"
+                  />
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className={labelClass}>Campaign ID</label>
-                    <input value={form.campaign_code} onChange={(e) => updateField("campaign_code", e.target.value)} className={inputClass} placeholder="SLX001" />
+                    <label className={labelClass}>
+                      Campaign ID
+                    </label>
+                    <input
+                      value={form.campaign_code}
+                      onChange={(e) =>
+                        updateField("campaign_code", e.target.value)
+                      }
+                      className={inputClass}
+                      placeholder="SLX001"
+                    />
                   </div>
+
                   <div>
-                    <label className={labelClass}>Provider / Brand</label>
-                    <input value={form.provider} onChange={(e) => updateField("provider", e.target.value)} className={inputClass} placeholder="Partner name" />
+                    <label className={labelClass}>
+                      Provider / Brand
+                    </label>
+                    <input
+                      value={form.provider}
+                      onChange={(e) =>
+                        updateField("provider", e.target.value)
+                      }
+                      className={inputClass}
+                      placeholder="Partner name"
+                    />
                   </div>
                 </div>
 
                 <div>
                   <label className={labelClass}>Category</label>
-                  <input value={form.category} onChange={(e) => updateField("category", e.target.value)} className={inputClass} placeholder="Banking, Credit Card, Finance..." />
+                  <input
+                    value={form.category}
+                    onChange={(e) =>
+                      updateField("category", e.target.value)
+                    }
+                    className={inputClass}
+                    placeholder="Banking, Credit Card, Finance..."
+                  />
                 </div>
 
                 <div>
-                  <label className={labelClass}>Logo Image URL</label>
-                  <input type="url" value={form.logo_url} onChange={(e) => updateField("logo_url", e.target.value)} className={inputClass} placeholder="https://..." />
+                  <label className={labelClass}>
+                    Logo Image URL
+                  </label>
+                  <input
+                    type="url"
+                    value={form.logo_url}
+                    onChange={(e) =>
+                      updateField("logo_url", e.target.value)
+                    }
+                    className={inputClass}
+                    placeholder="https://..."
+                  />
                 </div>
 
                 <div>
-                  <label className={labelClass}>Banner Image URL</label>
-                  <input type="url" value={form.banner_url} onChange={(e) => updateField("banner_url", e.target.value)} className={inputClass} placeholder="https://..." />
+                  <label className={labelClass}>
+                    Banner Image URL
+                  </label>
+                  <input
+                    type="url"
+                    value={form.banner_url}
+                    onChange={(e) =>
+                      updateField("banner_url", e.target.value)
+                    }
+                    className={inputClass}
+                    placeholder="https://..."
+                  />
                 </div>
               </section>
 
               <section className="space-y-4 border-t border-white/10 pt-5">
-                <h3 className="text-sm font-bold text-yellow-300">2. Campaign Details</h3>
+                <h3 className="text-sm font-bold text-yellow-300">
+                  2. Campaign Details
+                </h3>
 
                 <div>
-                  <label className={labelClass}>Short Description</label>
-                  <textarea rows={2} value={form.short_description} onChange={(e) => updateField("short_description", e.target.value)} className={inputClass} />
+                  <label className={labelClass}>
+                    Short Description
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={form.short_description}
+                    onChange={(e) =>
+                      updateField("short_description", e.target.value)
+                    }
+                    className={inputClass}
+                  />
                 </div>
 
                 <div>
-                  <label className={labelClass}>Full Description</label>
-                  <textarea rows={4} value={form.full_description} onChange={(e) => updateField("full_description", e.target.value)} className={inputClass} />
+                  <label className={labelClass}>
+                    Full Description
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={form.full_description}
+                    onChange={(e) =>
+                      updateField("full_description", e.target.value)
+                    }
+                    className={inputClass}
+                  />
                 </div>
 
                 <div>
-                  <label className={labelClass}>External / Affiliate Link</label>
-                  <input type="url" value={form.external_link} onChange={(e) => updateField("external_link", e.target.value)} className={inputClass} placeholder="https://..." />
+                  <label className={labelClass}>
+                    External / Affiliate Link
+                  </label>
+                  <input
+                    type="url"
+                    value={form.external_link}
+                    onChange={(e) =>
+                      updateField("external_link", e.target.value)
+                    }
+                    className={inputClass}
+                    placeholder="https://..."
+                  />
                 </div>
               </section>
 
               <section className="space-y-4 border-t border-white/10 pt-5">
-                <h3 className="text-sm font-bold text-yellow-300">3. Reward Settings</h3>
+                <h3 className="text-sm font-bold text-yellow-300">
+                  3. Reward Settings
+                </h3>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className={labelClass}>Reward Amount (₹)</label>
-                    <input type="number" min="0" step="0.01" value={form.reward_amount} onChange={(e) => updateField("reward_amount", e.target.value)} className={inputClass} />
+                    <label className={labelClass}>
+                      Reward Amount (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.reward_amount}
+                      onChange={(e) =>
+                        updateField("reward_amount", e.target.value)
+                      }
+                      className={inputClass}
+                    />
                   </div>
+
                   <div>
-                    <label className={labelClass}>Reward Type</label>
-                    <select value={form.reward_type} onChange={(e) => updateField("reward_type", e.target.value)} className={inputClass}>
+                    <label className={labelClass}>
+                      Reward Type
+                    </label>
+                    <select
+                      value={form.reward_type}
+                      onChange={(e) =>
+                        updateField("reward_type", e.target.value)
+                      }
+                      className={inputClass}
+                    >
                       <option value="fixed">Fixed</option>
                       <option value="variable">Variable</option>
                     </select>
@@ -549,51 +809,108 @@ export default function CampaignsPage() {
               </section>
 
               <section className="space-y-4 border-t border-white/10 pt-5">
-                <h3 className="text-sm font-bold text-yellow-300">4. Eligibility & Terms</h3>
+                <h3 className="text-sm font-bold text-yellow-300">
+                  4. Eligibility & Terms
+                </h3>
 
                 <div>
                   <label className={labelClass}>Eligibility</label>
-                  <textarea rows={3} value={form.eligibility} onChange={(e) => updateField("eligibility", e.target.value)} className={inputClass} />
+                  <textarea
+                    rows={3}
+                    value={form.eligibility}
+                    onChange={(e) =>
+                      updateField("eligibility", e.target.value)
+                    }
+                    className={inputClass}
+                  />
                 </div>
 
                 <div>
-                  <label className={labelClass}>Terms & Conditions</label>
-                  <textarea rows={3} value={form.terms_conditions} onChange={(e) => updateField("terms_conditions", e.target.value)} className={inputClass} />
+                  <label className={labelClass}>
+                    Terms & Conditions
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={form.terms_conditions}
+                    onChange={(e) =>
+                      updateField("terms_conditions", e.target.value)
+                    }
+                    className={inputClass}
+                  />
                 </div>
 
                 <div>
-                  <label className={labelClass}>Rejection Rules</label>
-                  <textarea rows={3} value={form.rejection_rules} onChange={(e) => updateField("rejection_rules", e.target.value)} className={inputClass} />
+                  <label className={labelClass}>
+                    Rejection Rules
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={form.rejection_rules}
+                    onChange={(e) =>
+                      updateField("rejection_rules", e.target.value)
+                    }
+                    className={inputClass}
+                  />
                 </div>
               </section>
 
               <section className="space-y-4 border-t border-white/10 pt-5">
-                <h3 className="text-sm font-bold text-yellow-300">5. Availability & Publishing</h3>
+                <h3 className="text-sm font-bold text-yellow-300">
+                  5. Availability & Publishing
+                </h3>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className={labelClass}>Start Date</label>
-                    <input type="datetime-local" value={form.start_date} onChange={(e) => updateField("start_date", e.target.value)} className={inputClass} />
+                    <input
+                      type="datetime-local"
+                      value={form.start_date}
+                      onChange={(e) =>
+                        updateField("start_date", e.target.value)
+                      }
+                      className={inputClass}
+                    />
                   </div>
+
                   <div>
                     <label className={labelClass}>End Date</label>
-                    <input type="datetime-local" value={form.end_date} onChange={(e) => updateField("end_date", e.target.value)} className={inputClass} />
+                    <input
+                      type="datetime-local"
+                      value={form.end_date}
+                      onChange={(e) =>
+                        updateField("end_date", e.target.value)
+                      }
+                      className={inputClass}
+                    />
                   </div>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className={labelClass}>Status</label>
-                    <select value={form.status} onChange={(e) => updateField("status", e.target.value)} className={inputClass}>
+                    <select
+                      value={form.status}
+                      onChange={(e) =>
+                        updateField("status", e.target.value)
+                      }
+                      className={inputClass}
+                    >
                       <option value="draft">Draft</option>
                       <option value="live">Live</option>
                       <option value="paused">Paused</option>
                       <option value="completed">Completed</option>
                     </select>
                   </div>
+
                   <div>
                     <label className={labelClass}>Visibility</label>
-                    <select value={form.visibility} onChange={(e) => updateField("visibility", e.target.value)} className={inputClass}>
+                    <select
+                      value={form.visibility}
+                      onChange={(e) =>
+                        updateField("visibility", e.target.value)
+                      }
+                      className={inputClass}
+                    >
                       <option value="all">All Partners</option>
                       <option value="selected">Selected Partners</option>
                     </select>
@@ -602,12 +919,41 @@ export default function CampaignsPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className={labelClass}>Maximum Total Submissions</label>
-                    <input type="number" min="0" value={form.max_total_submissions} onChange={(e) => updateField("max_total_submissions", e.target.value)} className={inputClass} placeholder="Unlimited" />
+                    <label className={labelClass}>
+                      Maximum Total Submissions
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.max_total_submissions}
+                      onChange={(e) =>
+                        updateField(
+                          "max_total_submissions",
+                          e.target.value
+                        )
+                      }
+                      className={inputClass}
+                      placeholder="Unlimited"
+                    />
                   </div>
+
                   <div>
-                    <label className={labelClass}>Maximum Per Partner</label>
-                    <input type="number" min="0" value={form.max_partner_submissions} onChange={(e) => updateField("max_partner_submissions", e.target.value)} className={inputClass} placeholder="Unlimited" />
+                    <label className={labelClass}>
+                      Maximum Per Partner
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.max_partner_submissions}
+                      onChange={(e) =>
+                        updateField(
+                          "max_partner_submissions",
+                          e.target.value
+                        )
+                      }
+                      className={inputClass}
+                      placeholder="Unlimited"
+                    />
                   </div>
                 </div>
 
@@ -617,24 +963,56 @@ export default function CampaignsPage() {
                     ["top_offer", "Top Offer"],
                     ["is_new", "New Badge"],
                   ].map(([key, label]) => (
-                    <label key={key} className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-300">
-                      <input type="checkbox" checked={Boolean(form[key])} onChange={(e) => updateField(key, e.target.checked)} className="accent-yellow-400" />
+                    <label
+                      key={key}
+                      className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-300"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(form[key])}
+                        onChange={(e) =>
+                          updateField(key, e.target.checked)
+                        }
+                        className="accent-yellow-400"
+                      />
                       {label}
                     </label>
                   ))}
                 </div>
               </section>
 
-              {error && <div className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-300">{error}</div>}
+              {error && (
+                <div className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-300">
+                  {error}
+                </div>
+              )}
 
               <div className="flex flex-col-reverse gap-3 border-t border-white/10 pt-5 sm:flex-row sm:justify-end">
-                <button type="button" onClick={() => setModalOpen(false)} className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-slate-300">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-slate-300"
+                >
                   Cancel
                 </button>
 
-                <button type="submit" disabled={saving} className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-yellow-300 to-amber-500 px-6 py-3 text-sm font-extrabold text-black disabled:opacity-50">
-                  {saving && <LoaderCircle size={17} className="animate-spin" />}
-                  {saving ? "Saving..." : editingId ? "Update Campaign" : "Create Campaign"}
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-yellow-300 to-amber-500 px-6 py-3 text-sm font-extrabold text-black disabled:opacity-50"
+                >
+                  {saving && (
+                    <LoaderCircle
+                      size={17}
+                      className="animate-spin"
+                    />
+                  )}
+
+                  {saving
+                    ? "Saving..."
+                    : editingId
+                      ? "Update Campaign"
+                      : "Create Campaign"}
                 </button>
               </div>
             </form>
