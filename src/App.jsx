@@ -1,4 +1,3 @@
-
 import { Routes, Route, Navigate } from "react-router-dom";
 
 import { useAuth } from "./context/AuthContext";
@@ -52,6 +51,16 @@ function App() {
       <Route
         path="/partner-login"
         element={<PartnerLoginPage />}
+      />
+
+      {/* Direct convenience redirects if /legal or /security is visited outside /app */}
+      <Route
+        path="/legal"
+        element={<Navigate to="/app/legal" replace />}
+      />
+      <Route
+        path="/security"
+        element={<Navigate to="/app/security" replace />}
       />
 
       <Route path="/app/*" element={<UserLayout />} />
