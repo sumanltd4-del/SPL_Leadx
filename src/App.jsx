@@ -7,6 +7,8 @@ import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
 import PartnerLoginPage from "./pages/PartnerLoginPage";
+import TermsPage from "./pages/TermsPage";
+import PrivacyPage from "./pages/PrivacyPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
 import UserLayout from "./layouts/UserLayout";
@@ -47,6 +49,12 @@ function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
+
+      {/* Dedicated A-to-Z Legal Screens */}
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/app/terms" element={<TermsPage />} />
+      <Route path="/app/privacy" element={<PrivacyPage />} />
 
       <Route
         path="/partner-login"
