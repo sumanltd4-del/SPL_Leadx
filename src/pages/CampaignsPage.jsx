@@ -118,8 +118,121 @@ export default function CampaignsPage() {
     setModalOpen(true);
   };
 
+  
   const saveCampaign = async (event) => {
     event.preventDefault();
+
+    if (!isSupabaseConfigured || !supabase) {
+      setError("Supabase is not configured. Please check your settings.");
+      return;
+    }
+
+    if (!form.title.trim()) {
+      setError("Campaign title is required.");
+      return;
+    }
+
+    if (editingId && !String(editingId).trim()) {
+      setError("Campaign ID is missing. Please close and reopen Edit.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    setSuccess("");
+
+    let timeoutId;
+
+    try {
+      const payload = {
+        title: form.title.trim(),
+        campaign_code: form.campaign_code.trim() || null,
+        provider: form.provider.trim() || null,
+        category: form.category.trim() || null,
+        logo_url: form.logo_url.trim() || null,
+        banner_url: form.banner_url.trim() || null,
+        short_description: form.short_description.trim() || null,
+        full_description: form.full_description.trim() || null,
+        reward_amount: Number(form.reward_amount) || 0,
+        reward_type: form.reward_type,
+        external_link: form.external_link.trim() || null,
+        terms_conditions: form.terms_conditions.trim() || null,
+        eligibility: form.eligibility.trim() || null,
+        rejection_rules: form.rejection_rules.trim() || null,
+        start_date: form.start_date
+          ? new Date(form.start_date).toISOString()
+          : null,
+        end_date: form.end_date
+          ? new Date(form.end_date).toISOString()
+          : null,
+        status: form.status,
+        visibility: form.visibility,
+        featured: Boolean(form.featured),
+        top_offer: Boolean(form.top_offer),
+        is_new: Boolean(form.is_new),
+        max_total_submissions:
+          form.max_total_submissions === ""
+            ? null
+            : Number(form.max_total_submissions),
+        max_partner_submissions:
+          form.max_partner_submissions === ""
+            ? null
+            : Number(form.max_partner_submissions),
+        updated_at: new Date().toISOString(),
+      };
+
+      const request = editingId
+        ? supabase
+            .from("campaigns")
+            .update(payload)
+            .eq("id", editingId)
+            .select("*")
+            .single()
+        : supabase
+            .from("campaigns")
+            .insert(payload)
+            .select("*")
+            .single();
+
+      const timeout = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => {
+          reject(
+            new Error(
+              "Request timed out. Please check your internet connection and try again."
+            )
+          );
+        }, 20000);
+      });
+
+      const { data, error: saveError } = await Promise.race([
+        request,
+        timeout,
+      ]);
+
+      if (saveError) {
+        throw saveError;
+      }
+
+      if (!data) {
+        throw new Error(
+          "No campaign was returned. Check your admin permissions."
+        );
+      }
+
+      setSuccess(editingId ? "Campaign updated successfully!" : "Campaign created successfully!");
+
+      setModalOpen(false);
+      await loadCampaigns();
+    } catch (err) {
+      console.error("Campaign save error:", err);
+      setError(
+        err?.message || "Something went wrong while saving the campaign."
+      );
+    } finally {
+      clearTimeout(timeoutId);
+      setSaving(false);
+    }
+  }; 
 
     if (!form.title.trim()) {
       setError("Campaign title is required.");
