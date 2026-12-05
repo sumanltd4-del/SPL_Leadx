@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useCallback,
@@ -13,6 +12,7 @@ import {
 } from "../lib/supabase";
 
 const AuthContext = createContext(null);
+const PIN_CACHE_PREFIX = "spl_leadx_pin_hash_v1:";
 
 const getRedirectUrl = (path = "") => {
   if (typeof window === "undefined") return undefined;
@@ -24,6 +24,49 @@ const configurationError = () =>
     "SPL LEADX authentication is not configured yet. Supabase setup is required."
   );
 
+export async function hashSixDigitPin(pin, salt = "spl_leadx_v1") {
+  const cleanPin = String(pin || "").trim();
+  const payload = `${salt}:${cleanPin}`;
+
+  if (typeof window !== "undefined" && window.crypto?.subtle) {
+    const encoder = new TextEncoder();
+    const data = encoder.encode(payload);
+    const hashBuffer = await window.crypto.subtle.digest("SHA-256", data);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  let hash = 0;
+  for (let i = 0; i < payload.length; i += 1) {
+    hash = (hash << 5) - hash + payload.charCodeAt(i);
+    hash |= 0;
+  }
+  return `fallback_${Math.abs(hash)}`;
+}
+
+function savePinHashLocally(email, hash) {
+  if (typeof window === "undefined" || !email || !hash) return;
+  try {
+    window.localStorage.setItem(
+      `${PIN_CACHE_PREFIX}${email.trim().toLowerCase()}`,
+      hash
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getLocalPinHash(email) {
+  if (typeof window === "undefined" || !email) return null;
+  try {
+    return window.localStorage.getItem(
+      `${PIN_CACHE_PREFIX}${email.trim().toLowerCase()}`
+    );
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [user, setUser] = useState(null);
@@ -31,7 +74,6 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [roleLoading, setRoleLoading] = useState(true);
 
-  // Fetch the authenticated user's role from Supabase.
   const fetchUserRole = useCallback(async (userId) => {
     if (!isSupabaseConfigured || !supabase || !userId) {
       setRole(null);
@@ -75,15 +117,17 @@ export function AuthProvider({ children }) {
 
     const initializeAuth = async () => {
       try {
-        const { data, error } =
-          await supabase.auth.getSession();
+        const { data, error } = await supabase.auth.getSession();
 
         if (error) throw error;
-
         if (!mounted) return;
 
         const currentSession = data.session ?? null;
         const currentUser = currentSession?.user ?? null;
+
+        if (currentUser?.email && currentUser?.user_metadata?.pin_hash) {
+          savePinHashLocally(currentUser.email, currentUser.user_metadata.pin_hash);
+        }
 
         setSession(currentSession);
         setUser(currentUser);
@@ -112,26 +156,28 @@ export function AuthProvider({ children }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(
-      (_event, newSession) => {
-        if (!mounted) return;
+    } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      if (!mounted) return;
 
-        const currentSession = newSession ?? null;
-        const currentUser = currentSession?.user ?? null;
+      const currentSession = newSession ?? null;
+      const currentUser = currentSession?.user ?? null;
 
-        setSession(currentSession);
-        setUser(currentUser);
-
-        if (currentUser) {
-          void fetchUserRole(currentUser.id);
-        } else {
-          setRole(null);
-          setRoleLoading(false);
-        }
-
-        setLoading(false);
+      if (currentUser?.email && currentUser?.user_metadata?.pin_hash) {
+        savePinHashLocally(currentUser.email, currentUser.user_metadata.pin_hash);
       }
-    );
+
+      setSession(currentSession);
+      setUser(currentUser);
+
+      if (currentUser) {
+        void fetchUserRole(currentUser.id);
+      } else {
+        setRole(null);
+        setRoleLoading(false);
+      }
+
+      setLoading(false);
+    });
 
     return () => {
       mounted = false;
@@ -153,47 +199,50 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const register = useCallback(
-    async ({
-      name,
-      email,
-      password,
-      phone,
-      referralCode = "",
-    }) => {
+  // Initiate registration with Name, Email & Referral Code (temp password until Step 3)
+  const startRegistration = useCallback(
+    async ({ name, email, referralCode = "", agreedTerms = false }) => {
       const config = checkConfiguration();
 
       if (!config.configured) {
         return { data: null, error: config.error };
       }
 
-      if (
-        !name?.trim() ||
-        !email?.trim() ||
-        !password ||
-        !phone?.trim()
-      ) {
+      if (!name?.trim() || !email?.trim()) {
         return {
           data: null,
-          error: new Error("Please complete all required fields."),
+          error: new Error("Please enter your full name and email address."),
         };
       }
 
+      if (!agreedTerms) {
+        return {
+          data: null,
+          error: new Error("Please agree to the Terms & Conditions to continue."),
+        };
+      }
+
+      const cleanEmail = email.trim().toLowerCase();
+      const randomTempPassword = `SplTemp#${
+        typeof window !== "undefined" && window.crypto?.randomUUID
+          ? window.crypto.randomUUID().replace(/-/g, "")
+          : `${Date.now()}_Aa1!`
+      }`;
+
       try {
-        const { data, error } =
-          await supabase.auth.signUp({
-            email: email.trim().toLowerCase(),
-            password,
-            options: {
-              emailRedirectTo: getRedirectUrl("/login"),
-              data: {
-                full_name: name.trim(),
-                phone: phone.trim(),
-                referral_code:
-                  referralCode.trim().toUpperCase() || null,
-              },
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password: randomTempPassword,
+          options: {
+            emailRedirectTo: getRedirectUrl("/login"),
+            data: {
+              full_name: name.trim(),
+              referral_code: referralCode.trim().toUpperCase() || null,
+              agreed_terms: true,
+              agreed_terms_at: new Date().toISOString(),
             },
-          });
+          },
+        });
 
         return { data, error };
       } catch (error) {
@@ -203,7 +252,45 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Verify email using 8-digit signup OTP.
+  // Full registration fallback
+  const register = useCallback(
+    async ({ name, email, password, phone = "", referralCode = "" }) => {
+      const config = checkConfiguration();
+
+      if (!config.configured) {
+        return { data: null, error: config.error };
+      }
+
+      if (!name?.trim() || !email?.trim() || !password) {
+        return {
+          data: null,
+          error: new Error("Please complete all required fields."),
+        };
+      }
+
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim().toLowerCase(),
+          password,
+          options: {
+            emailRedirectTo: getRedirectUrl("/login"),
+            data: {
+              full_name: name.trim(),
+              phone: phone.trim() || null,
+              referral_code: referralCode.trim().toUpperCase() || null,
+              agreed_terms: true,
+            },
+          },
+        });
+
+        return { data, error };
+      } catch (error) {
+        return { data: null, error };
+      }
+    },
+    [checkConfiguration]
+  );
+
   const verifyEmailOtp = useCallback(
     async (email, token) => {
       const config = checkConfiguration();
@@ -214,30 +301,27 @@ export function AuthProvider({ children }) {
 
       const cleanToken = token?.trim() || "";
 
-      if (
-        !email?.trim() ||
-        !/^\d{8}$/.test(cleanToken)
-      ) {
+      if (!email?.trim() || !/^\d{8}$/.test(cleanToken)) {
         return {
           data: null,
-          error: new Error("Please enter a valid 8-digit OTP."),
+          error: new Error("Please enter a valid 8-digit verification code."),
         };
       }
 
       try {
-        const { data, error } =
-          await supabase.auth.verifyOtp({
-            email: email.trim().toLowerCase(),
-            token: cleanToken,
-            type: "signup",
-          });
+        const { data, error } = await supabase.auth.verifyOtp({
+          email: email.trim().toLowerCase(),
+          token: cleanToken,
+          type: "signup",
+        });
 
         if (!error && data?.session) {
           setSession(data.session);
-          setUser(data.user ?? data.session.user);
-          await fetchUserRole(
-            (data.user ?? data.session.user).id
-          );
+          const verifiedUser = data.user ?? data.session.user;
+          setUser(verifiedUser);
+          if (verifiedUser?.id) {
+            await fetchUserRole(verifiedUser.id);
+          }
         }
 
         return { data, error };
@@ -248,7 +332,6 @@ export function AuthProvider({ children }) {
     [checkConfiguration, fetchUserRole]
   );
 
-  // Resend email verification OTP.
   const resendVerificationEmail = useCallback(
     async (email) => {
       const config = checkConfiguration();
@@ -265,14 +348,13 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const { data, error } =
-          await supabase.auth.resend({
-            type: "signup",
-            email: email.trim().toLowerCase(),
-            options: {
-              emailRedirectTo: getRedirectUrl("/login"),
-            },
-          });
+        const { data, error } = await supabase.auth.resend({
+          type: "signup",
+          email: email.trim().toLowerCase(),
+          options: {
+            emailRedirectTo: getRedirectUrl("/login"),
+          },
+        });
 
         return { data, error };
       } catch (error) {
@@ -298,13 +380,18 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const { data, error } =
-          await supabase.auth.signInWithPassword({
-            email: email.trim().toLowerCase(),
-            password,
-          });
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: email.trim().toLowerCase(),
+          password,
+        });
 
         if (!error && data?.user) {
+          if (data.user.user_metadata?.pin_hash) {
+            savePinHashLocally(
+              data.user.email,
+              data.user.user_metadata.pin_hash
+            );
+          }
           await fetchUserRole(data.user.id);
         }
 
@@ -316,6 +403,139 @@ export function AuthProvider({ children }) {
     [checkConfiguration, fetchUserRole]
   );
 
+  const setSixDigitPin = useCallback(
+    async (pin, targetEmail = "") => {
+      const config = checkConfiguration();
+
+      if (!config.configured) {
+        return { data: null, error: config.error };
+      }
+
+      const cleanPin = String(pin || "").trim();
+      if (!/^\d{6}$/.test(cleanPin)) {
+        return {
+          data: null,
+          error: new Error("PIN must be exactly 6 digits."),
+        };
+      }
+
+      const effectiveEmail = (targetEmail || user?.email || "")
+        .trim()
+        .toLowerCase();
+
+      try {
+        const pinHash = await hashSixDigitPin(cleanPin, "spl_leadx_pin_v1");
+
+        if (effectiveEmail) {
+          savePinHashLocally(effectiveEmail, pinHash);
+        }
+
+        const { data, error } = await supabase.auth.updateUser({
+          data: {
+            pin_hash: pinHash,
+            pin_set: true,
+          },
+        });
+
+        if (!error && data?.user) {
+          setUser(data.user);
+          if (data.user.email) {
+            savePinHashLocally(data.user.email, pinHash);
+          }
+        }
+
+        return { data, error };
+      } catch (error) {
+        return { data: null, error };
+      }
+    },
+    [checkConfiguration, user?.email]
+  );
+
+  const loginWithPin = useCallback(
+    async (email, pin) => {
+      const config = checkConfiguration();
+
+      if (!config.configured) {
+        return { data: null, error: config.error };
+      }
+
+      const cleanEmail = String(email || "").trim().toLowerCase();
+      const cleanPin = String(pin || "").trim();
+
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return {
+          data: null,
+          error: new Error("Please enter a valid registered email address."),
+        };
+      }
+
+      if (!/^\d{6}$/.test(cleanPin)) {
+        return {
+          data: null,
+          error: new Error("Please enter your 6-digit PIN."),
+        };
+      }
+
+      try {
+        const enteredHash = await hashSixDigitPin(cleanPin, "spl_leadx_pin_v1");
+        const localHash = getLocalPinHash(cleanEmail);
+
+        // If user already has an active session matching this email, verify metadata hash
+        if (user?.email?.toLowerCase() === cleanEmail) {
+          const metaHash = user?.user_metadata?.pin_hash || localHash;
+          if (!metaHash) {
+            return {
+              data: null,
+              error: new Error(
+                "6-Digit PIN is not set for this account yet. Please sign in with your password."
+              ),
+            };
+          }
+          if (metaHash !== enteredHash) {
+            return {
+              data: null,
+              error: new Error("Incorrect 6-Digit PIN. Please try again."),
+            };
+          }
+          await fetchUserRole(user.id);
+          return {
+            data: { user, session },
+            error: null,
+          };
+        }
+
+        if (!localHash) {
+          return {
+            data: null,
+            error: new Error(
+              "6-Digit PIN login requires PIN setup on this device or password sign-in."
+            ),
+          };
+        }
+
+        if (localHash !== enteredHash) {
+          return {
+            data: null,
+            error: new Error("Incorrect 6-Digit PIN. Please try again."),
+          };
+        }
+
+        return {
+          data: {
+            pinVerified: true,
+            email: cleanEmail,
+            session: session ?? null,
+          },
+          error: null,
+        };
+      } catch (error) {
+        return { data: null, error };
+      }
+    },
+    [checkConfiguration, user, session, fetchUserRole]
+  );
+
   const resetPassword = useCallback(
     async (email) => {
       const config = checkConfiguration();
@@ -325,13 +545,12 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const { data, error } =
-          await supabase.auth.resetPasswordForEmail(
-            email.trim().toLowerCase(),
-            {
-              redirectTo: getRedirectUrl("/reset-password"),
-            }
-          );
+        const { data, error } = await supabase.auth.resetPasswordForEmail(
+          email.trim().toLowerCase(),
+          {
+            redirectTo: getRedirectUrl("/reset-password"),
+          }
+        );
 
         return { data, error };
       } catch (error) {
@@ -352,17 +571,18 @@ export function AuthProvider({ children }) {
       if (!newPassword || newPassword.length < 8) {
         return {
           data: null,
-          error: new Error(
-            "Password must contain at least 8 characters."
-          ),
+          error: new Error("Password must contain at least 8 characters."),
         };
       }
 
       try {
-        const { data, error } =
-          await supabase.auth.updateUser({
-            password: newPassword,
-          });
+        const { data, error } = await supabase.auth.updateUser({
+          password: newPassword,
+        });
+
+        if (!error && data?.user) {
+          setUser(data.user);
+        }
 
         return { data, error };
       } catch (error) {
@@ -403,8 +623,7 @@ export function AuthProvider({ children }) {
     }
 
     try {
-      const { data, error } =
-        await supabase.auth.refreshSession();
+      const { data, error } = await supabase.auth.refreshSession();
 
       if (!error) {
         setSession(data.session ?? null);
@@ -442,10 +661,13 @@ export function AuthProvider({ children }) {
     isAuthenticated: Boolean(session?.user),
     isEmailVerified: Boolean(user?.email_confirmed_at),
     isSupabaseConfigured,
+    startRegistration,
     register,
     verifyEmailOtp,
     resendVerificationEmail,
     login,
+    loginWithPin,
+    setSixDigitPin,
     logout,
     resetPassword,
     updatePassword,
@@ -464,9 +686,7 @@ export function useAuth() {
   const context = useContext(AuthContext);
 
   if (!context) {
-    throw new Error(
-      "useAuth must be used inside an AuthProvider."
-    );
+    throw new Error("useAuth must be used inside an AuthProvider.");
   }
 
   return context;
