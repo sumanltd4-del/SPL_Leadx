@@ -65,6 +65,12 @@ export function App() {
       <Route path="/app/legal" element={<LegalCenterPage />} />
       <Route path="/app/legal/:slug" element={<PolicyDetailPage />} />
 
+      {/* Profile Personal Info Route (Overrides legacy direct edit form) */}
+      <Route
+        path="/app/profile/personal"
+        element={<PersonalInfoChangesPage />}
+      />
+
       {/* Security & Personal Information Routes */}
       <Route path="/security" element={<Navigate to="/app/security" replace />} />
       <Route path="/app/security" element={<SecurityAccountPage />} />
