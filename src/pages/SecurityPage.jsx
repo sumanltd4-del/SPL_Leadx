@@ -1,5 +1,5 @@
-
 import React from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "../context/AuthContext";
 import {
   ShieldCheck,
@@ -9,7 +9,25 @@ import {
   LogOut,
   AlertCircle,
   CheckCircle2,
+  Sparkles,
 } from "lucide-react";
+
+const containerStagger = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: { staggerChildren: 0.06 },
+  },
+};
+
+const itemFadeUp = {
+  hidden: { opacity: 0, y: 12 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+  },
+};
 
 export default function SecurityPage() {
   const { user, resetPassword, logout } = useAuth();
@@ -53,123 +71,172 @@ export default function SecurityPage() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <p className="text-sm font-semibold text-amber-400">
-          ACCOUNT PROTECTION
-        </p>
-        <h1 className="mt-2 text-3xl font-black text-white">
-          Security & Account
+    <motion.div
+      variants={containerStagger}
+      initial="hidden"
+      animate="show"
+      className="mx-auto w-full max-w-2xl space-y-5 pb-20 text-white"
+    >
+      {/* Header */}
+      <motion.div variants={itemFadeUp}>
+        <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-2.5 py-0.5">
+          <Sparkles size={11} className="text-amber-300" />
+          <span className="text-[9px] font-extrabold uppercase tracking-[0.22em] text-amber-200">
+            ACCOUNT PROTECTION
+          </span>
+        </div>
+
+        <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
+          Security & <span className="text-green-400">Account</span>
         </h1>
-        <p className="mt-2 text-sm text-slate-400">
+        <p className="mt-1 text-xs text-slate-400 sm:text-sm">
           Manage your sign-in security and protect your SPL LEADX account.
         </p>
-      </div>
+      </motion.div>
 
-      <div className="rounded-3xl border border-emerald-400/20 bg-emerald-400/[0.06] p-5">
-        <div className="flex items-center gap-3">
-          <div className="rounded-2xl bg-emerald-400/10 p-3 text-emerald-400">
-            <ShieldCheck size={28} />
+      {/* Security Banner */}
+      <motion.div
+        variants={itemFadeUp}
+        className="relative overflow-hidden rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-[#092c27] via-[#081933] to-[#040b17] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)] sm:p-5"
+      >
+        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-emerald-400/15 blur-2xl" />
+        <div className="relative z-10 flex items-center gap-3.5 sm:gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-emerald-300/25 bg-emerald-400/10 text-emerald-400">
+            <ShieldCheck size={24} />
           </div>
-          <div>
-            <h2 className="font-bold text-white">Account Security</h2>
-            <p className="mt-1 text-xs text-slate-400">
+          <div className="min-w-0">
+            <h2 className="text-sm font-extrabold text-white sm:text-base">
+              Account Security
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-300/85">
               Keep your login details private and secure.
             </p>
           </div>
         </div>
-      </div>
+      </motion.div>
 
-      <div className="space-y-3">
-        <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-          <div className="rounded-xl bg-blue-400/10 p-3 text-blue-300">
-            <Mail size={22} />
+      {/* Security Cards */}
+      <motion.div variants={itemFadeUp} className="space-y-3">
+        {/* Registered Email */}
+        <div className="spl-panel flex items-center gap-3.5 rounded-2xl p-4">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-300/25 bg-sky-400/10 text-sky-300">
+            <Mail size={19} />
           </div>
 
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-white">Registered Email</p>
-            <p className="mt-1 truncate text-sm text-slate-400">
+            <p className="text-xs font-extrabold text-white sm:text-sm">
+              Registered Email
+            </p>
+            <p className="mt-0.5 truncate text-xs text-slate-400">
               {email || "Email unavailable"}
             </p>
           </div>
 
-          <span className={`text-xs font-semibold ${
-            emailVerified ? "text-emerald-400" : "text-amber-400"
-          }`}>
+          <span
+            className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+              emailVerified
+                ? "border border-emerald-300/25 bg-emerald-400/15 text-emerald-300"
+                : "border border-amber-300/25 bg-amber-400/15 text-amber-300"
+            }`}
+          >
             {emailVerified ? "Verified" : "Unverified"}
           </span>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-amber-400/10 p-3 text-amber-300">
-              <KeyRound size={22} />
+        {/* Change Password */}
+        <div className="spl-panel rounded-2xl p-4 sm:p-5">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-300/25 bg-amber-400/10 text-amber-300">
+              <KeyRound size={19} />
             </div>
-            <div>
-              <h3 className="font-bold text-white">Change Password</h3>
-              <p className="mt-1 text-xs text-slate-400">
+            <div className="min-w-0">
+              <h3 className="text-xs font-extrabold text-white sm:text-sm">
+                Change Password
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-400">
                 Request a secure password reset link by email.
               </p>
             </div>
           </div>
 
-          <button
+          <motion.button
+            whileTap={{ scale: 0.985 }}
             type="button"
             onClick={handlePasswordReset}
             disabled={loading || !email}
-            className="mt-5 w-full rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 px-4 py-3 font-bold text-slate-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            className="spl-cta-emerald mt-4 w-full rounded-xl px-4 py-3 text-xs font-black disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
           >
             {loading ? "Please wait..." : "Send Password Reset Link"}
-          </button>
+          </motion.button>
         </div>
 
-        <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-          <div className="rounded-xl bg-purple-400/10 p-3 text-purple-300">
-            <LockKeyhole size={22} />
+        {/* Secure Login Tip */}
+        <div className="spl-panel flex items-center gap-3.5 rounded-2xl p-4">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-300/25 bg-emerald-400/10 text-emerald-300">
+            <LockKeyhole size={19} />
           </div>
-          <div>
-            <h3 className="font-semibold text-white">Secure Login</h3>
-            <p className="mt-1 text-xs text-slate-400">
+          <div className="min-w-0">
+            <h3 className="text-xs font-extrabold text-white sm:text-sm">
+              Secure Login
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-400">
               Never share your password or verification links with anyone.
             </p>
           </div>
         </div>
-      </div>
+      </motion.div>
 
-      {message && (
-        <div className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${
-          messageType === "success"
-            ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300"
-            : "border-red-400/20 bg-red-400/10 text-red-300"
-        }`}>
-          {messageType === "success" ? (
-            <CheckCircle2 size={18} className="shrink-0" />
-          ) : (
-            <AlertCircle size={18} className="shrink-0" />
-          )}
-          {message}
-        </div>
-      )}
+      {/* Feedback Banner */}
+      <AnimatePresence>
+        {message && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            className={`flex items-start gap-2.5 rounded-2xl border p-3.5 text-xs font-semibold sm:text-sm ${
+              messageType === "success"
+                ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
+                : "border-red-500/30 bg-red-500/10 text-red-300"
+            }`}
+          >
+            {messageType === "success" ? (
+              <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
+            ) : (
+              <AlertCircle size={18} className="mt-0.5 shrink-0" />
+            )}
+            <span>{message}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      <div className="rounded-2xl border border-red-400/20 bg-red-400/[0.04] p-5">
+      {/* Logout Card */}
+      <motion.div
+        variants={itemFadeUp}
+        className="spl-panel rounded-2xl border-red-500/25 p-4 sm:p-5"
+      >
         <div className="flex items-center gap-3">
-          <LogOut size={22} className="text-red-400" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-500/25 bg-red-500/10 text-red-400">
+            <LogOut size={19} />
+          </div>
           <div>
-            <h3 className="font-bold text-white">Sign Out</h3>
-            <p className="mt-1 text-xs text-slate-400">
+            <h3 className="text-xs font-extrabold text-white sm:text-sm">
+              Sign Out
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-400">
               Sign out from this device.
             </p>
           </div>
         </div>
 
-        <button
+        <motion.button
+          whileTap={{ scale: 0.985 }}
           type="button"
           onClick={handleLogout}
-          className="mt-4 w-full rounded-xl border border-red-400/30 px-4 py-3 font-semibold text-red-300 transition hover:bg-red-400/10"
+          className="mt-4 w-full rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-bold text-red-300 transition hover:bg-red-500/15 sm:text-sm"
         >
           Logout
-        </button>
-      </div>
-    </div>
+        </motion.button>
+      </motion.div>
+    </motion.div>
   );
 }
