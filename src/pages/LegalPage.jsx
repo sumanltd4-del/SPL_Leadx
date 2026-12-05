@@ -1,5 +1,5 @@
-
 import React from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   FileText,
   ShieldCheck,
@@ -7,6 +7,7 @@ import {
   Users,
   ChevronDown,
   Scale,
+  Sparkles,
 } from "lucide-react";
 
 const legalSections = [
@@ -104,36 +105,73 @@ const legalSections = [
   },
 ];
 
+const containerStagger = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: { staggerChildren: 0.06 },
+  },
+};
+
+const itemFadeUp = {
+  hidden: { opacity: 0, y: 12 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+  },
+};
+
 export default function LegalPage() {
   const [expanded, setExpanded] = React.useState("terms");
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <p className="text-sm font-semibold tracking-wider text-amber-400">
-          TRANSPARENCY & TRUST
-        </p>
-        <h1 className="mt-2 text-3xl font-black text-white">
-          Legal & Policies
+    <motion.div
+      variants={containerStagger}
+      initial="hidden"
+      animate="show"
+      className="mx-auto w-full max-w-3xl space-y-5 pb-20 text-white"
+    >
+      {/* Header */}
+      <motion.div variants={itemFadeUp}>
+        <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-2.5 py-0.5">
+          <Sparkles size={11} className="text-amber-300" />
+          <span className="text-[9px] font-extrabold uppercase tracking-[0.22em] text-amber-200">
+            TRANSPARENCY & TRUST
+          </span>
+        </div>
+
+        <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
+          Legal & <span className="text-green-400">Policies</span>
         </h1>
-        <p className="mt-2 text-sm text-slate-400">
+        <p className="mt-1 text-xs text-slate-400 sm:text-sm">
           Important information about using the SPL LEADX platform.
         </p>
-      </div>
+      </motion.div>
 
-      <div className="flex items-center gap-4 rounded-3xl border border-amber-400/20 bg-amber-400/[0.06] p-5">
-        <div className="rounded-2xl bg-amber-400/10 p-3 text-amber-300">
-          <Scale size={27} />
+      {/* Info Banner */}
+      <motion.div
+        variants={itemFadeUp}
+        className="relative overflow-hidden rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-[#092c27] via-[#081933] to-[#040b17] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)] sm:p-5"
+      >
+        <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-emerald-400/15 blur-2xl" />
+        <div className="relative z-10 flex items-center gap-3.5 sm:gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-amber-300/25 bg-amber-400/10 text-amber-300">
+            <Scale size={24} />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-sm font-extrabold text-white sm:text-base">
+              Your Rights & Responsibilities
+            </h2>
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-300/85">
+              Please read the applicable policies before using platform services.
+            </p>
+          </div>
         </div>
-        <div>
-          <h2 className="font-bold text-white">Your Rights & Responsibilities</h2>
-          <p className="mt-1 text-xs leading-5 text-slate-400">
-            Please read the applicable policies before using platform services.
-          </p>
-        </div>
-      </div>
+      </motion.div>
 
-      <div className="space-y-3">
+      {/* Accordion Sections */}
+      <motion.div variants={itemFadeUp} className="space-y-3">
         {legalSections.map((section) => {
           const Icon = section.icon;
           const isOpen = expanded === section.id;
@@ -141,56 +179,70 @@ export default function LegalPage() {
           return (
             <section
               key={section.id}
-              className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04]"
+              className="spl-panel overflow-hidden rounded-2xl transition"
             >
               <button
                 type="button"
                 onClick={() => setExpanded(isOpen ? "" : section.id)}
-                className="flex w-full items-center gap-3 p-5 text-left"
+                className="flex w-full items-center gap-3 p-4 text-left sm:p-5"
               >
-                <div className="rounded-xl bg-amber-400/10 p-3 text-amber-300">
-                  <Icon size={21} />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-300/25 bg-amber-400/10 text-amber-300">
+                  <Icon size={19} />
                 </div>
 
-                <span className="flex-1 font-bold text-white">
+                <span className="flex-1 text-sm font-extrabold text-white sm:text-base">
                   {section.title}
                 </span>
 
                 <ChevronDown
-                  size={20}
-                  className={`text-slate-400 transition-transform ${
-                    isOpen ? "rotate-180" : ""
+                  size={19}
+                  className={`shrink-0 text-slate-400 transition-transform duration-200 ${
+                    isOpen ? "rotate-180 text-emerald-300" : ""
                   }`}
                 />
               </button>
 
-              {isOpen && (
-                <div className="space-y-5 border-t border-white/10 px-5 py-5">
-                  {section.content.map((item) => (
-                    <div key={item.heading}>
-                      <h3 className="text-sm font-semibold text-amber-300">
-                        {item.heading}
-                      </h3>
-                      <p className="mt-2 text-sm leading-6 text-slate-400">
-                        {item.text}
-                      </p>
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <div className="space-y-4 border-t border-sky-300/15 bg-black/20 px-4 py-4 sm:px-5 sm:py-5">
+                      {section.content.map((item) => (
+                        <div key={item.heading}>
+                          <h3 className="text-xs font-extrabold text-amber-300 sm:text-sm">
+                            {item.heading}
+                          </h3>
+                          <p className="mt-1.5 text-xs leading-relaxed text-slate-300/90 sm:text-sm">
+                            {item.text}
+                          </p>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </section>
           );
         })}
-      </div>
+      </motion.div>
 
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-        <p className="text-xs leading-6 text-slate-400">
+      {/* Draft Notice */}
+      <motion.div
+        variants={itemFadeUp}
+        className="spl-panel rounded-2xl p-4"
+      >
+        <p className="text-[11px] leading-5 text-slate-400 sm:text-xs">
           These are initial policy drafts for the SPL LEADX application, not
           final legal documents. Before public launch, replace them with
           complete, legally reviewed policies that accurately describe the
           actual business, data practices, fees, rewards and withdrawal rules.
         </p>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
