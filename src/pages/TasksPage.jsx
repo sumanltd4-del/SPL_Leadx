@@ -16,6 +16,13 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
+  User,
+  Phone,
+  Mail,
+  Share2,
+  Copy,
+  MessageCircle,
+  ArrowLeft,
 } from "lucide-react";
 
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
@@ -41,6 +48,7 @@ function mapCampaign(row) {
     .filter(Boolean);
 
   return {
+    databaseId: row.id,
     id: row.campaign_code || row.id,
     title: row.title || "Untitled Campaign",
     provider: row.provider || "SPL LEADX Partner",
@@ -186,17 +194,18 @@ function CampaignCard({ campaign, onSelect }) {
   );
 }
 
-function CampaignDetails({ campaign, onClose }) {
+function CampaignDetails({ campaign, onClose, onApply }) {
   if (!campaign) return null;
 
   const canApply =
-    campaign.isLive === true &&
+    campaign.isLive &&
+    campaign.databaseId &&
     typeof campaign.applyUrl === "string" &&
     campaign.applyUrl.trim() !== "";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
@@ -245,7 +254,6 @@ function CampaignDetails({ campaign, onClose }) {
           <h3 className="mb-2 font-bold text-white">
             About this offer
           </h3>
-
           <p className="text-sm leading-6 text-gray-400">
             {campaign.description}
           </p>
@@ -256,7 +264,6 @@ function CampaignDetails({ campaign, onClose }) {
             <ShieldCheck className="h-4 w-4 text-yellow-400" />
             Eligibility
           </h3>
-
           <p className="text-sm leading-6 text-gray-400">
             {campaign.eligibility}
           </p>
@@ -273,7 +280,6 @@ function CampaignDetails({ campaign, onClose }) {
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-yellow-500/15 text-xs font-bold text-yellow-400">
                   {index + 1}
                 </span>
-
                 <p className="pt-1 text-sm text-gray-300">
                   {step}
                 </p>
@@ -286,7 +292,6 @@ function CampaignDetails({ campaign, onClose }) {
           <h3 className="mb-2 font-bold text-white">
             Terms & Conditions
           </h3>
-
           <p className="text-sm leading-6 text-gray-400">
             {campaign.terms}
           </p>
@@ -294,22 +299,20 @@ function CampaignDetails({ campaign, onClose }) {
           <h4 className="mb-2 mt-4 text-sm font-bold text-red-400">
             Rejection rules
           </h4>
-
           <p className="text-sm leading-6 text-gray-400">
             {campaign.rejection}
           </p>
         </section>
 
         {canApply ? (
-          <a
-            href={campaign.applyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => onApply(campaign)}
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-yellow-400 py-4 font-black text-black"
           >
             <Zap className="h-5 w-5" />
             Apply Now
-          </a>
+          </button>
         ) : (
           <button
             type="button"
@@ -328,6 +331,278 @@ function CampaignDetails({ campaign, onClose }) {
   );
 }
 
+function LeadFormModal({
+  campaign,
+  onClose,
+  onSubmit,
+  saving,
+  error,
+}) {
+  const [form, setForm] = useState({
+    name: "",
+    mobile: "",
+    email: "",
+  });
+
+  function updateField(field, value) {
+    setForm((current) => ({
+      ...current,
+      [field]: value,
+    }));
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+
+    if (!form.name.trim()) {
+      return;
+    }
+
+    const digits = form.mobile.replace(/\D/g, "");
+
+    if (digits.length < 10 || digits.length > 15) {
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      return;
+    }
+
+    onSubmit({
+      name: form.name.trim(),
+      mobile: form.mobile.trim(),
+      email: form.email.trim().toLowerCase(),
+    });
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/85 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/10 bg-[#101010] p-5 sm:rounded-3xl">
+        <div className="mb-5 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-yellow-400">
+              Apply for campaign
+            </p>
+            <h2 className="mt-1 text-xl font-black text-white">
+              Customer Details
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="rounded-full bg-white/10 p-2 text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="mb-5 rounded-2xl border border-yellow-500/20 bg-yellow-500/5 p-4">
+          <p className="text-xs text-gray-400">Selected campaign</p>
+          <p className="mt-1 font-bold text-white">
+            {campaign.title}
+          </p>
+          <p className="mt-1 text-sm font-bold text-yellow-400">
+            Potential reward: ₹{campaign.reward}
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="mb-2 block text-sm font-semibold text-gray-300">
+              Customer Full Name
+            </label>
+            <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#181818] px-4">
+              <User className="h-5 w-5 text-yellow-400" />
+              <input
+                required
+                type="text"
+                value={form.name}
+                onChange={(e) => updateField("name", e.target.value)}
+                placeholder="Enter customer name"
+                className="w-full bg-transparent py-4 text-sm text-white outline-none placeholder:text-gray-600"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm font-semibold text-gray-300">
+              Customer Mobile Number
+            </label>
+            <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#181818] px-4">
+              <Phone className="h-5 w-5 text-yellow-400" />
+              <input
+                required
+                type="tel"
+                value={form.mobile}
+                onChange={(e) => updateField("mobile", e.target.value)}
+                placeholder="Enter mobile number"
+                className="w-full bg-transparent py-4 text-sm text-white outline-none placeholder:text-gray-600"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm font-semibold text-gray-300">
+              Customer Email Address
+            </label>
+            <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#181818] px-4">
+              <Mail className="h-5 w-5 text-yellow-400" />
+              <input
+                required
+                type="email"
+                value={form.email}
+                onChange={(e) => updateField("email", e.target.value)}
+                placeholder="Enter email address"
+                className="w-full bg-transparent py-4 text-sm text-white outline-none placeholder:text-gray-600"
+              />
+            </div>
+          </div>
+
+          {error && (
+            <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">
+              {error}
+            </div>
+          )}
+
+          <p className="text-xs leading-5 text-gray-500">
+            Please enter the customer's correct details with their permission.
+            The lead will be submitted for admin review.
+          </p>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-yellow-400 py-4 font-black text-black disabled:opacity-60"
+          >
+            {saving ? (
+              <>
+                <RefreshCw className="h-5 w-5 animate-spin" />
+                Submitting Lead...
+              </>
+            ) : (
+              <>
+                Submit Lead
+                <ChevronRight className="h-5 w-5" />
+              </>
+            )}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function ShareSuccessModal({ campaign, onClose }) {
+  const [copyMessage, setCopyMessage] = useState("");
+
+  const shareMessage =
+    `Hello! You can continue your ${campaign.title} application using this official partner link:\n${campaign.applyUrl}\n\nPlease read the eligibility and terms before applying.`;
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(campaign.applyUrl);
+      setCopyMessage("Link copied successfully!");
+    } catch {
+      setCopyMessage("Unable to copy automatically. Please copy the link manually.");
+    }
+  }
+
+  function shareWhatsApp() {
+    const url = `https://wa.me/?text=${encodeURIComponent(shareMessage)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  async function shareLink() {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: campaign.title,
+          text: `Continue your ${campaign.title} application:`,
+          url: campaign.applyUrl,
+        });
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          setCopyMessage("Sharing was not completed. You can copy the link instead.");
+        }
+      }
+    } else {
+      await copyLink();
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/85 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+      <div className="w-full max-w-lg rounded-t-3xl border border-white/10 bg-[#101010] p-6 sm:rounded-3xl">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-green-500/30 bg-green-500/10">
+          <CheckCircle2 className="h-9 w-9 text-green-400" />
+        </div>
+
+        <h2 className="text-center text-2xl font-black text-white">
+          Lead Submitted!
+        </h2>
+
+        <p className="mt-2 text-center text-sm leading-6 text-gray-400">
+          Your lead has been saved. Now share the campaign link with your customer.
+          Admin verification is still pending.
+        </p>
+
+        <div className="my-5 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <p className="text-xs text-gray-500">Campaign</p>
+          <p className="mt-1 font-bold text-white">{campaign.title}</p>
+          <p className="mt-3 break-all text-xs text-yellow-400">
+            {campaign.applyUrl}
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={shareWhatsApp}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-green-600 py-4 font-bold text-white"
+          >
+            <MessageCircle className="h-5 w-5" />
+            Share on WhatsApp
+          </button>
+
+          <button
+            type="button"
+            onClick={copyLink}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 py-4 font-bold text-white"
+          >
+            <Copy className="h-5 w-5" />
+            Copy Partner Link
+          </button>
+
+          <button
+            type="button"
+            onClick={shareLink}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-yellow-500/30 bg-yellow-500/10 py-4 font-bold text-yellow-400"
+          >
+            <Share2 className="h-5 w-5" />
+            More Share Options
+          </button>
+        </div>
+
+        {copyMessage && (
+          <p className="mt-3 text-center text-xs text-yellow-400">
+            {copyMessage}
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-5 w-full rounded-xl py-3 text-sm font-semibold text-gray-400"
+        >
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function TasksPage() {
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -336,6 +611,11 @@ export default function TasksPage() {
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
   const [selectedCampaign, setSelectedCampaign] = useState(null);
+
+  const [leadCampaign, setLeadCampaign] = useState(null);
+  const [leadSaving, setLeadSaving] = useState(false);
+  const [leadError, setLeadError] = useState("");
+  const [submittedCampaign, setSubmittedCampaign] = useState(null);
 
   async function fetchCampaigns() {
     if (!isSupabaseConfigured || !supabase) {
@@ -403,6 +683,57 @@ export default function TasksPage() {
       active = false;
     };
   }, []);
+
+  async function submitLead(customer) {
+    if (!supabase || !isSupabaseConfigured) {
+      setLeadError("Supabase is not configured.");
+      return;
+    }
+
+    if (!leadCampaign?.databaseId) {
+      setLeadError("Campaign information is missing. Please try again.");
+      return;
+    }
+
+    setLeadSaving(true);
+    setLeadError("");
+
+    try {
+      const { data: userData, error: userError } =
+        await supabase.auth.getUser();
+
+      if (userError || !userData?.user) {
+        setLeadError("Please login to your SPL LEADX account before submitting a lead.");
+        setLeadSaving(false);
+        return;
+      }
+
+      const { error: insertError } = await supabase
+        .from("lead_submissions")
+        .insert({
+          campaign_id: leadCampaign.databaseId,
+          customer_name: customer.name,
+          customer_mobile: customer.mobile,
+          customer_email: customer.email,
+        });
+
+      if (insertError) {
+        console.error("Lead submission error:", insertError);
+        setLeadError(insertError.message || "Unable to submit your lead.");
+        setLeadSaving(false);
+        return;
+      }
+
+      setSubmittedCampaign(leadCampaign);
+      setLeadCampaign(null);
+      setSelectedCampaign(null);
+    } catch (err) {
+      console.error("Lead submission failed:", err);
+      setLeadError(err.message || "Something went wrong. Please try again.");
+    } finally {
+      setLeadSaving(false);
+    }
+  }
 
   const categories = useMemo(() => {
     const available = campaigns
@@ -550,7 +881,7 @@ export default function TasksPage() {
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             {filteredCampaigns.map((campaign) => (
               <CampaignCard
-                key={campaign.id}
+                key={campaign.databaseId}
                 campaign={campaign}
                 onSelect={setSelectedCampaign}
               />
@@ -559,11 +890,9 @@ export default function TasksPage() {
         ) : (
           <div className="rounded-3xl border border-white/10 bg-[#141414] px-5 py-12 text-center">
             <Gift className="mx-auto mb-3 h-10 w-10 text-gray-600" />
-
             <h3 className="font-bold text-white">
               No campaigns found
             </h3>
-
             <p className="mt-2 text-sm text-gray-500">
               {campaigns.length === 0
                 ? "New live campaigns will appear here when available."
@@ -581,6 +910,33 @@ export default function TasksPage() {
         <CampaignDetails
           campaign={selectedCampaign}
           onClose={() => setSelectedCampaign(null)}
+          onApply={(campaign) => {
+            setLeadError("");
+            setSelectedCampaign(null);
+            setLeadCampaign(campaign);
+          }}
+        />
+      )}
+
+      {leadCampaign && (
+        <LeadFormModal
+          campaign={leadCampaign}
+          onClose={() => {
+            if (!leadSaving) {
+              setLeadCampaign(null);
+              setLeadError("");
+            }
+          }}
+          onSubmit={submitLead}
+          saving={leadSaving}
+          error={leadError}
+        />
+      )}
+
+      {submittedCampaign && (
+        <ShareSuccessModal
+          campaign={submittedCampaign}
+          onClose={() => setSubmittedCampaign(null)}
         />
       )}
     </div>
