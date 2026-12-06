@@ -17,9 +17,14 @@ import {
   ShieldCheck,
   Gem,
   Crown,
+  Clock3,
+  XCircle,
+  RefreshCw,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
+
+const REWARD_PER_REFERRAL = 50;
 
 const referralSteps = [
   {
@@ -57,7 +62,7 @@ const itemFadeUp = {
   show: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+    transition: { duration: 0.28, ease: [0.22, 1, 0.36, 0.36] },
   },
 };
 
@@ -78,16 +83,12 @@ function StatCard({ title, value, icon: Icon, subtitle, theme = "gold" }) {
   }[theme];
 
   return (
-    <div
-      className={`group relative overflow-hidden rounded-2xl border p-3.5 transition duration-200 hover:-translate-y-0.5 sm:p-4 ${styles.card}`}
-    >
+    <div className={`group relative overflow-hidden rounded-2xl border p-3.5 transition duration-200 hover:-translate-y-0.5 sm:p-4 ${styles.card}`}>
       <div className="flex items-center justify-between gap-2">
         <p className="truncate text-[11px] font-bold text-slate-300 sm:text-xs">
           {title}
         </p>
-        <div
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${styles.badge}`}
-        >
+        <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${styles.badge}`}>
           <Icon size={15} />
         </div>
       </div>
@@ -103,6 +104,47 @@ function StatCard({ title, value, icon: Icon, subtitle, theme = "gold" }) {
   );
 }
 
+function getStatusDetails(status) {
+  const statuses = {
+    registered: {
+      label: "Registered",
+      icon: Clock3,
+      className: "border-sky-300/20 bg-sky-400/10 text-sky-300",
+    },
+    eligible: {
+      label: "Eligible",
+      icon: CheckCircle2,
+      className: "border-emerald-300/20 bg-emerald-400/10 text-emerald-300",
+    },
+    approved: {
+      label: "Approved",
+      icon: CheckCircle2,
+      className: "border-amber-300/20 bg-amber-400/10 text-amber-300",
+    },
+    rejected: {
+      label: "Rejected",
+      icon: XCircle,
+      className: "border-rose-300/20 bg-rose-400/10 text-rose-300",
+    },
+  };
+
+  return statuses[status] || statuses.registered;
+}
+
+function formatDate(value) {
+  if (!value) return "Date unavailable";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export default function ReferralPage() {
   const { user } = useAuth();
 
@@ -111,8 +153,11 @@ export default function ReferralPage() {
   const [loadingCode, setLoadingCode] = useState(true);
   const [codeError, setCodeError] = useState("");
 
-  // Fetch the user's permanent personal referral code
-  // Only profiles.referral_code is authoritative.
+  const [referrals, setReferrals] = useState([]);
+  const [loadingReferrals, setLoadingReferrals] = useState(true);
+  const [referralError, setReferralError] = useState("");
+
+  // Load permanent personal referral code.
   useEffect(() => {
     let active = true;
 
@@ -150,21 +195,15 @@ export default function ReferralPage() {
           throw new Error("Your personal referral code was not found.");
         }
 
-        if (active) {
-          setReferralCode(data.referral_code);
-        }
+        if (active) setReferralCode(data.referral_code);
       } catch (error) {
         console.error("Referral code loading failed:", error);
 
         if (active) {
-          setCodeError(
-            error.message || "Unable to load your referral code."
-          );
+          setCodeError(error.message || "Unable to load your referral code.");
         }
       } finally {
-        if (active) {
-          setLoadingCode(false);
-        }
+        if (active) setLoadingCode(false);
       }
     };
 
@@ -175,11 +214,82 @@ export default function ReferralPage() {
     };
   }, [user?.id]);
 
-  const referralLink = referralCode
-    ? `${window.location.origin}/register?ref=${encodeURIComponent(referralCode)}`
-    : "";
+  // Load actual referral relationships from Supabase.
+  useEffect(() => {
+    let active = true;
+
+    const loadReferralHistory = async () => {
+      setLoadingReferrals(true);
+      setReferralError("");
+      setReferrals([]);
+
+      if (!user?.id) {
+        if (active) {
+          setLoadingReferrals(false);
+          setReferralError("Please log in to view referral history.");
+        }
+        return;
+      }
+
+      if (!isSupabaseConfigured || !supabase) {
+        if (active) {
+          setLoadingReferrals(false);
+          setReferralError("Database connection is not configured.");
+        }
+        return;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from("referral_relationships")
+          .select(
+            "id, referred_user_id, referral_code_used, status, created_at, eligible_at, reviewed_at, admin_note"
+          )
+          .eq("referrer_user_id", user.id)
+          .order("created_at", { ascending: false });
+
+        if (error) throw error;
+
+        if (active) setReferrals(data || []);
+      } catch (error) {
+        console.error("Referral history loading failed:", error);
+
+        if (active) {
+          setReferralError(
+            error.message || "Unable to load referral history."
+          );
+        }
+      } finally {
+        if (active) setLoadingReferrals(false);
+      }
+    };
+
+    loadReferralHistory();
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const referralLink =
+    referralCode && typeof window !== "undefined"
+      ? `${window.location.origin}/register?ref=${encodeURIComponent(referralCode)}`
+      : "";
 
   const isCodeConfigured = Boolean(referralCode);
+
+  const totalReferrals = referrals.length;
+
+  const eligibleReferrals = referrals.filter(
+    (item) => item.status === "eligible" || item.status === "approved"
+  ).length;
+
+  const approvedReferrals = referrals.filter(
+    (item) => item.status === "approved"
+  ).length;
+
+  // This is an approved reward value, NOT a wallet balance.
+  const approvedRewardValue = approvedReferrals * REWARD_PER_REFERRAL;
 
   const copyText = async (value, type) => {
     if (!value) return;
@@ -226,10 +336,7 @@ export default function ReferralPage() {
       className="mx-auto w-full max-w-6xl space-y-5 pb-20 text-white"
     >
       {/* HEADER */}
-      <motion.div
-        variants={itemFadeUp}
-        className="flex items-center justify-between gap-3"
-      >
+      <motion.div variants={itemFadeUp} className="flex items-center justify-between gap-3">
         <div>
           <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-2.5 py-0.5">
             <Gem size={12} className="text-amber-300" />
@@ -280,7 +387,7 @@ export default function ReferralPage() {
               for a ₹50 reward after admin approval.
             </p>
 
-            {/* REFERRAL CODE BOX */}
+            {/* REFERRAL CODE */}
             <div className="relative mt-5 overflow-hidden rounded-2xl border border-amber-300/25 bg-black/35 p-3.5 sm:p-4">
               <div className="flex items-center justify-between gap-2.5">
                 <div className="min-w-0">
@@ -289,9 +396,7 @@ export default function ReferralPage() {
                   </p>
 
                   <p className="mt-1.5 truncate text-xl font-black tracking-[0.14em] text-amber-300 sm:text-3xl">
-                    {loadingCode
-                      ? "Loading..."
-                      : referralCode || "Unavailable"}
+                    {loadingCode ? "Loading..." : referralCode || "Unavailable"}
                   </p>
                 </div>
 
@@ -302,11 +407,7 @@ export default function ReferralPage() {
                   onClick={() => copyText(referralCode, "code")}
                   className="flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-200/40 bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 px-3.5 py-2.5 text-xs font-black text-slate-950 shadow-[0_6px_20px_rgba(245,196,81,0.2)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {copied === "code" ? (
-                    <CheckCircle2 size={15} />
-                  ) : (
-                    <Copy size={15} />
-                  )}
+                  {copied === "code" ? <CheckCircle2 size={15} /> : <Copy size={15} />}
                   {copied === "code" ? "Copied" : "Copy"}
                 </motion.button>
               </div>
@@ -358,7 +459,7 @@ export default function ReferralPage() {
         </div>
       </motion.div>
 
-      {/* STATS - BACKEND INTEGRATION PENDING */}
+      {/* LIVE REFERRAL STATS */}
       <motion.div variants={itemFadeUp}>
         <div className="mb-3 flex items-center gap-1.5">
           <Sparkles size={14} className="text-amber-300" />
@@ -367,38 +468,46 @@ export default function ReferralPage() {
           </h2>
         </div>
 
+        {referralError && (
+          <div className="mb-3 rounded-xl border border-rose-300/20 bg-rose-400/10 p-3 text-xs text-rose-200">
+            {referralError}
+          </div>
+        )}
+
         <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
           <StatCard
             title="Invited"
-            value="0"
-            subtitle="Registered"
+            value={loadingReferrals ? "..." : totalReferrals}
+            subtitle="Verified registrations"
             icon={Users}
             theme="cyan"
           />
 
           <StatCard
             title="Completed"
-            value="0"
-            subtitle="Eligible"
+            value={loadingReferrals ? "..." : eligibleReferrals}
+            subtitle="Eligible / approved"
             icon={CheckCircle2}
             theme="emerald"
           />
 
           <StatCard
             title="Rewards"
-            value="₹0"
-            subtitle="Approved"
+            value={loadingReferrals ? "..." : `₹${approvedRewardValue}`}
+            subtitle="Approved · wallet pending"
             icon={IndianRupee}
             theme="gold"
           />
         </div>
+
+        <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
+          Approved reward value is shown for reference. Actual wallet credit
+          will appear after wallet integration.
+        </p>
       </motion.div>
 
       {/* REWARD ROADMAP */}
-      <motion.div
-        variants={itemFadeUp}
-        className="spl-panel rounded-3xl p-4 sm:p-6"
-      >
+      <motion.div variants={itemFadeUp} className="spl-panel rounded-3xl p-4 sm:p-6">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-300/25 bg-amber-400/10 text-amber-300">
             <Trophy size={20} />
@@ -446,11 +555,8 @@ export default function ReferralPage() {
         </div>
       </motion.div>
 
-      {/* REFERRAL HISTORY */}
-      <motion.div
-        variants={itemFadeUp}
-        className="spl-panel rounded-3xl p-4 sm:p-6"
-      >
+      {/* LIVE REFERRAL HISTORY */}
+      <motion.div variants={itemFadeUp} className="spl-panel rounded-3xl p-4 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-black text-white sm:text-lg">
@@ -466,35 +572,101 @@ export default function ReferralPage() {
           </div>
         </div>
 
-        <div className="mt-4 rounded-2xl border border-dashed border-sky-300/20 bg-black/25 px-4 py-9 text-center">
-          <div className="animate-float mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-300/20 bg-amber-400/10 text-amber-300">
-            <UserPlus size={22} />
+        {loadingReferrals ? (
+          <div className="mt-5 flex flex-col items-center justify-center rounded-2xl border border-sky-300/15 bg-black/25 px-4 py-9 text-center">
+            <RefreshCw size={23} className="animate-spin text-sky-300" />
+            <p className="mt-3 text-xs font-semibold text-slate-300">
+              Loading referral history...
+            </p>
           </div>
+        ) : referrals.length === 0 ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-sky-300/20 bg-black/25 px-4 py-9 text-center">
+            <div className="animate-float mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-300/20 bg-amber-400/10 text-amber-300">
+              <UserPlus size={22} />
+            </div>
 
-          <h3 className="mt-3 text-sm font-bold text-white">
-            No referral records yet
-          </h3>
+            <h3 className="mt-3 text-sm font-bold text-white">
+              No referral records yet
+            </h3>
 
-          <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-400">
-            Your actual invited friends and reward history will appear here when
-            referral tracking is connected to the database.
-          </p>
-        </div>
+            <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-400">
+              Your verified invited friends will appear here when they register
+              using your referral code.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {referrals.map((referral) => {
+              const status = getStatusDetails(referral.status);
+              const StatusIcon = status.icon;
+
+              return (
+                <div
+                  key={referral.id}
+                  className="rounded-2xl border border-sky-300/15 bg-black/25 p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-300/20 bg-sky-400/10 text-sky-300">
+                        <UserPlus size={18} />
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white">
+                          Referred member
+                        </p>
+                        <p className="mt-1 text-[10px] text-slate-400">
+                          Joined {formatDate(referral.created_at)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[9px] font-bold ${status.className}`}>
+                      <StatusIcon size={11} />
+                      {status.label}
+                    </span>
+                  </div>
+
+                  {referral.status === "approved" && (
+                    <div className="mt-3 flex items-center justify-between rounded-xl border border-amber-300/15 bg-amber-400/[0.06] px-3 py-2">
+                      <span className="text-[10px] text-slate-300">
+                        Approved reward value
+                      </span>
+                      <span className="text-xs font-black text-amber-300">
+                        ₹{REWARD_PER_REFERRAL}
+                      </span>
+                    </div>
+                  )}
+
+                  {referral.status === "eligible" && (
+                    <p className="mt-2 text-[10px] text-emerald-300">
+                      Eligible · Awaiting admin review
+                    </p>
+                  )}
+
+                  {referral.status === "rejected" && referral.admin_note && (
+                    <p className="mt-2 text-[10px] leading-relaxed text-rose-300">
+                      Admin note: {referral.admin_note}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         <div className="mt-3.5 flex items-start gap-2 rounded-xl border border-sky-300/15 bg-sky-400/[0.05] p-3">
           <Info size={14} className="mt-0.5 shrink-0 text-sky-300" />
           <p className="text-[11px] leading-relaxed text-slate-300/80">
-            Only genuine referrals are eligible. Rewards are credited after the
-            required task completion and admin approval.
+            Only genuine referrals are eligible. Rewards are credited after
+            the required task completion and admin approval. Approved value
+            does not mean the money has already reached your wallet.
           </p>
         </div>
       </motion.div>
 
       {/* POLICY */}
-      <motion.div
-        variants={itemFadeUp}
-        className="spl-panel rounded-2xl p-4 sm:p-5"
-      >
+      <motion.div variants={itemFadeUp} className="spl-panel rounded-2xl p-4 sm:p-5">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-300/25 bg-emerald-400/10 text-emerald-300">
             <ShieldCheck size={19} />
