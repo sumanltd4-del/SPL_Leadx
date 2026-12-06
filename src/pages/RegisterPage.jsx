@@ -1,6 +1,8 @@
+
 import { useState } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+
 import {
   User,
   Mail,
@@ -25,13 +27,12 @@ import DownloadAppButton from "../components/ui/DownloadAppButton";
 import { useAuth } from "../context/AuthContext.jsx";
 import { recordUserPolicyAcceptances } from "../components/legal/RegistrationLegalConsent";
 
-const particles = Array.from({ length: 24 }, (_, index) => ({
+const particles = Array.from({ length: 8 }, (_, index) => ({
   id: index,
   left: `${(index * 37 + 11) % 100}%`,
   top: `${(index * 53 + 7) % 100}%`,
-  delay: `${(index % 8) * 0.45}s`,
-  duration: `${5 + (index % 6)}s`,
-  size: index % 4 === 0 ? "4px" : "2px",
+  delay: `${(index % 4) * 0.7}s`,
+  duration: `${7 + (index % 3)}s`,
 }));
 
 const STEPS = [
@@ -40,6 +41,9 @@ const STEPS = [
   { id: 3, title: "Create Password", badge: "STEP 03 / 04" },
   { id: 4, title: "Create 6-Digit PIN", badge: "STEP 04 / 04" },
 ];
+
+const inputClass =
+  "spl-register-input block w-full min-w-0 rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-4 text-[14px] text-white outline-none transition-colors duration-150 placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20";
 
 export default function RegisterPage() {
   const {
@@ -107,7 +111,9 @@ export default function RegisterPage() {
 
   async function savePolicyAcceptancesSafely(targetUserId) {
     const uid = targetUserId || user?.id;
+
     if (!uid) return;
+
     try {
       await recordUserPolicyAcceptances({
         userId: uid,
@@ -119,7 +125,7 @@ export default function RegisterPage() {
     }
   }
 
-  // STEP 1: Name + Email + Separate Terms & Privacy Consent -> Send Verification Code
+  // STEP 1: Name + Email + Consent
   async function handleStepOneSubmit(event) {
     event.preventDefault();
     setError("");
@@ -156,6 +162,7 @@ export default function RegisterPage() {
     }
 
     setLoading(true);
+
     try {
       const { data: regData, error: regError } = await startRegistration({
         name: cleanName,
@@ -167,6 +174,7 @@ export default function RegisterPage() {
 
       if (regError) {
         const msg = (regError.message || "").toLowerCase();
+
         if (
           msg.includes("already registered") ||
           msg.includes("already exists") ||
@@ -180,6 +188,7 @@ export default function RegisterPage() {
             regError.message || "Could not send verification code. Try again."
           );
         }
+
         return;
       }
 
@@ -196,7 +205,7 @@ export default function RegisterPage() {
     }
   }
 
-  // STEP 2: Verify Code
+  // STEP 2: Verify Email Code
   async function handleStepTwoSubmit(event) {
     event.preventDefault();
     setError("");
@@ -216,6 +225,7 @@ export default function RegisterPage() {
     }
 
     setLoading(true);
+
     try {
       const { data: otpData, error: otpError } = await verifyEmailOtp(
         cleanEmail,
@@ -230,6 +240,7 @@ export default function RegisterPage() {
       }
 
       await savePolicyAcceptancesSafely(otpData?.user?.id);
+
       setInfoMessage("Email verified! Now create your account password.");
       setStep(3);
     } catch (err) {
@@ -239,9 +250,11 @@ export default function RegisterPage() {
     }
   }
 
+  // RESEND OTP
   async function handleResendOtp() {
     setError("");
     setInfoMessage("");
+
     const cleanEmail = form.email.trim().toLowerCase();
 
     if (!cleanEmail || typeof resendVerificationEmail !== "function") {
@@ -250,8 +263,10 @@ export default function RegisterPage() {
     }
 
     setResending(true);
+
     try {
       const { error: resendErr } = await resendVerificationEmail(cleanEmail);
+
       if (resendErr) {
         showFormError(resendErr.message || "Could not resend code.");
       } else {
@@ -286,6 +301,7 @@ export default function RegisterPage() {
     }
 
     setLoading(true);
+
     try {
       const { error: pwError } = await updatePassword(form.password);
 
@@ -303,7 +319,7 @@ export default function RegisterPage() {
     }
   }
 
-  // STEP 4: Create 6-Digit PIN -> Complete Registration
+  // STEP 4: Create PIN & Complete Registration
   async function handleStepFourSubmit(event) {
     event.preventDefault();
     setError("");
@@ -325,6 +341,7 @@ export default function RegisterPage() {
     }
 
     setLoading(true);
+
     try {
       const { error: pinError } = await setSixDigitPin(
         form.pin,
@@ -345,9 +362,6 @@ export default function RegisterPage() {
     }
   }
 
-  const inputClass =
-    "spl-register-input block w-full min-w-0 rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-4 text-[14px] text-white outline-none transition-all duration-300 placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20 focus:shadow-[0_0_20px_rgba(0,153,255,0.20),0_0_28px_rgba(255,190,40,0.08)]";
-
   const progressPercent = (step / STEPS.length) * 100;
 
   return (
@@ -356,14 +370,15 @@ export default function RegisterPage() {
         .spl-register-page {
           isolation: isolate;
           background:
-            radial-gradient(ellipse at 50% 0%, rgba(0, 91, 210, 0.22), transparent 43%),
-            radial-gradient(ellipse at 0% 65%, rgba(0, 111, 255, 0.13), transparent 38%),
-            radial-gradient(ellipse at 100% 75%, rgba(255, 174, 0, 0.10), transparent 38%),
+            radial-gradient(ellipse at 50% 0%, rgba(0,91,210,.20), transparent 43%),
+            radial-gradient(ellipse at 0% 65%, rgba(0,111,255,.10), transparent 38%),
+            radial-gradient(ellipse at 100% 75%, rgba(255,174,0,.08), transparent 38%),
             linear-gradient(145deg, #020714 0%, #06152d 48%, #020713 100%);
         }
 
         .spl-register-input {
           color-scheme: dark;
+          color: #f8fafc;
           -webkit-text-fill-color: #f8fafc;
         }
 
@@ -383,41 +398,41 @@ export default function RegisterPage() {
 
         .spl-particle {
           position: absolute;
-          border-radius: 999px;
+          width: 3px;
+          height: 3px;
+          border-radius: 50%;
           background: #5bcaff;
-          box-shadow: 0 0 12px #168dff, 0 0 22px rgba(0,130,255,.5);
-          animation: splFloat 7s ease-in-out infinite;
+          box-shadow: 0 0 8px rgba(22,141,255,.7);
+          animation: splFloat 8s ease-in-out infinite;
           pointer-events: none;
+          will-change: transform;
         }
 
         .spl-particle.gold {
           background: #ffd45c;
-          box-shadow: 0 0 12px #ffbd28, 0 0 22px rgba(255,177,0,.5);
+          box-shadow: 0 0 8px rgba(255,177,0,.65);
         }
 
         @keyframes splFloat {
-          0%, 100% { transform: translate3d(0, 0, 0); opacity: .25; }
-          50% { transform: translate3d(12px, -24px, 0); opacity: 1; }
+          0%, 100% {
+            transform: translate3d(0,0,0);
+            opacity: .3;
+          }
+          50% {
+            transform: translate3d(6px,-12px,0);
+            opacity: .8;
+          }
         }
 
         .spl-energy-ring {
           position: absolute;
           inset: -9px;
-          border: 2px solid transparent;
-          border-top-color: rgba(255, 202, 65, .95);
-          border-bottom-color: rgba(0, 157, 255, .9);
+          border: 1.5px solid transparent;
+          border-top-color: rgba(255,202,65,.85);
+          border-bottom-color: rgba(0,157,255,.8);
           border-radius: 50%;
-          filter: drop-shadow(0 0 8px rgba(0,145,255,.65));
-          animation: splSpin 7s linear infinite;
-        }
-
-        .spl-energy-ring.ring-two {
-          inset: -16px;
-          border-width: 1px;
-          border-left-color: rgba(255, 195, 48, .85);
-          border-right-color: rgba(0, 145, 255, .8);
-          animation-direction: reverse;
-          animation-duration: 10s;
+          animation: splSpin 14s linear infinite;
+          will-change: transform;
         }
 
         @keyframes splSpin {
@@ -425,155 +440,99 @@ export default function RegisterPage() {
         }
 
         .spl-logo-glow {
-          animation: splLogoGlow 3s ease-in-out infinite;
-        }
-
-        @keyframes splLogoGlow {
-          0%, 100% { filter: drop-shadow(0 0 7px rgba(255,190,40,.25)); }
-          50% { filter: drop-shadow(0 0 19px rgba(255,190,40,.75)); }
+          filter: drop-shadow(0 0 10px rgba(255,190,40,.3));
         }
 
         .spl-crown {
-          animation: splCrown 3s ease-in-out infinite;
-          transform-origin: center bottom;
-        }
-
-        @keyframes splCrown {
-          0%, 100% { transform: translateY(0) rotate(-5deg); }
-          50% { transform: translateY(-5px) rotate(5deg); }
+          transform: rotate(-5deg);
         }
 
         .spl-glass-card {
           position: relative;
           isolation: isolate;
-          background: linear-gradient(145deg, rgba(8, 27, 57, .94), rgba(3, 12, 29, .94));
-          border: 1px solid rgba(54, 169, 255, .65);
+          background: linear-gradient(145deg, rgba(8,27,57,.97), rgba(3,12,29,.97));
+          border: 1px solid rgba(54,169,255,.48);
           box-shadow:
-            0 0 0 1px rgba(255, 190, 40, .10),
-            0 0 28px rgba(0, 119, 255, .22),
-            0 20px 70px rgba(0,0,0,.55),
-            inset 0 0 35px rgba(0, 94, 190, .10);
-          backdrop-filter: blur(22px);
-          -webkit-backdrop-filter: blur(22px);
-        }
-
-        .spl-glass-card::before {
-          content: "";
-          position: absolute;
-          inset: 0;
-          border-radius: inherit;
-          padding: 1px;
-          background: linear-gradient(135deg, rgba(0,183,255,.85), transparent 35%, rgba(255,193,48,.7) 72%, rgba(0,140,255,.8));
-          -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-          -webkit-mask-composite: xor;
-          mask-composite: exclude;
-          pointer-events: none;
-          z-index: -1;
+            0 0 20px rgba(0,119,255,.15),
+            0 15px 40px rgba(0,0,0,.35);
         }
 
         .spl-gold-button {
           position: relative;
           overflow: hidden;
           color: #101827;
-          background: linear-gradient(110deg, #ffcf43 0%, #fff0a5 23%, #f8b900 53%, #ffe17a 78%, #e99a00 100%);
-          box-shadow: 0 0 16px rgba(255, 183, 0, .35), 0 0 34px rgba(255, 183, 0, .18);
-          transition: transform .25s ease, box-shadow .25s ease, filter .25s ease;
-        }
-
-        .spl-gold-button::before {
-          content: "";
-          position: absolute;
-          top: -60%;
-          left: -40%;
-          width: 30%;
-          height: 220%;
-          transform: rotate(25deg);
-          background: rgba(255,255,255,.55);
-          filter: blur(9px);
-          animation: splButtonShine 4s ease-in-out infinite;
-        }
-
-        @keyframes splButtonShine {
-          0%, 45% { left: -45%; }
-          75%, 100% { left: 125%; }
-        }
-
-        .spl-gold-button:hover {
-          transform: translateY(-2px);
-          filter: brightness(1.08);
-          box-shadow: 0 0 24px rgba(255, 190, 30, .55), 0 0 48px rgba(255, 183, 0, .22);
+          background: linear-gradient(
+            110deg,
+            #ffcf43 0%,
+            #fff0a5 23%,
+            #f8b900 53%,
+            #ffe17a 78%,
+            #e99a00 100%
+          );
+          box-shadow: 0 0 18px rgba(255,183,0,.22);
+          transition: transform .18s ease, filter .18s ease;
         }
 
         .spl-gold-button:active {
           transform: scale(.985);
         }
 
+        .spl-gold-button:disabled {
+          cursor: not-allowed;
+          opacity: .6;
+        }
+
         .spl-error-shake {
-          animation: splShake .38s ease-in-out;
+          animation: splShake .3s ease-in-out;
         }
 
         @keyframes splShake {
           0%, 100% { transform: translateX(0); }
-          20%, 60% { transform: translateX(-5px); }
-          40%, 80% { transform: translateX(5px); }
+          25% { transform: translateX(-4px); }
+          75% { transform: translateX(4px); }
         }
 
-        .spl-wave {
-          position: absolute;
-          left: -20%;
-          width: 140%;
-          height: 90px;
-          border-top: 2px solid rgba(0, 145, 255, .55);
-          border-radius: 50%;
-          filter: drop-shadow(0 0 9px rgba(0, 139, 255, .65));
-          transform: rotate(-5deg);
-          pointer-events: none;
-          animation: splWave 8s ease-in-out infinite alternate;
-        }
-
-        .spl-wave.gold-wave {
-          border-color: rgba(255, 190, 40, .65);
-          filter: drop-shadow(0 0 9px rgba(255, 180, 0, .55));
-          animation-delay: -3s;
-          transform: rotate(5deg);
-        }
-
-        @keyframes splWave {
-          from { translate: -2% 0; }
-          to { translate: 2% -12px; }
+        @media (prefers-reduced-motion: reduce) {
+          .spl-register-page *,
+          .spl-register-page *::before,
+          .spl-register-page *::after {
+            animation-duration: .01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: .01ms !important;
+          }
         }
       `}</style>
 
-      {/* Background particles & glow */}
+      {/* LIGHTWEIGHT BACKGROUND */}
+
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         {particles.map((particle) => (
           <span
             key={particle.id}
-            className={`spl-particle ${particle.id % 3 === 0 ? "gold" : ""}`}
+            className={`spl-particle ${
+              particle.id % 3 === 0 ? "gold" : ""
+            }`}
             style={{
               left: particle.left,
               top: particle.top,
-              width: particle.size,
-              height: particle.size,
               animationDelay: particle.delay,
               animationDuration: particle.duration,
             }}
           />
         ))}
-        <div className="absolute -left-32 top-32 h-80 w-80 rounded-full bg-blue-600/15 blur-[110px]" />
-        <div className="absolute -right-32 bottom-28 h-80 w-80 rounded-full bg-amber-500/10 blur-[110px]" />
-        <div className="spl-wave top-[24%]" />
-        <div className="spl-wave gold-wave top-[26%]" />
-        <div className="spl-wave bottom-[8%]" />
-        <div className="spl-wave gold-wave bottom-[10%]" />
+
+        <div className="absolute -left-32 top-32 h-64 w-64 rounded-full bg-blue-600/10 blur-[90px]" />
+        <div className="absolute -right-32 bottom-28 h-64 w-64 rounded-full bg-amber-500/10 blur-[90px]" />
       </div>
 
       <motion.div
-        initial={{ opacity: 0, y: 24 }}
+        initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, ease: "easeOut" }}
+        transition={{ duration: 0.35, ease: "easeOut" }}
         className="relative z-10 w-full max-w-lg"
       >
+        {/* TOP NAVIGATION */}
+
         <div className="mb-5 flex items-center justify-between">
           <Link
             to="/"
@@ -598,18 +557,23 @@ export default function RegisterPage() {
           )}
         </div>
 
-        {/* SPL LEADX Branding */}
+        {/* BRANDING */}
+
         <div className="relative mb-8 flex flex-col items-center text-center">
           <div className="relative mb-3 flex h-28 w-28 items-center justify-center">
             <div className="spl-energy-ring" />
-            <div className="spl-energy-ring ring-two" />
-            <div className="spl-logo-glow relative z-10 flex h-20 w-20 items-center justify-center rounded-full border border-amber-300/70 bg-gradient-to-br from-[#10284d] via-[#050c1c] to-[#2b1b08] shadow-[0_0_30px_rgba(255,188,40,.25)]">
+
+            <div className="spl-logo-glow relative z-10 flex h-20 w-20 items-center justify-center rounded-full border border-amber-300/70 bg-gradient-to-br from-[#10284d] via-[#050c1c] to-[#2b1b08]">
               <img
                 src="/icons/spl-leadx-icon-192.png"
                 alt="SPL LEADX"
+                width="64"
+                height="64"
+                fetchPriority="high"
                 className="h-16 w-16 rounded-full object-contain"
               />
             </div>
+
             <div className="spl-crown absolute -top-4 z-20 text-amber-300">
               <Crown size={26} fill="currentColor" strokeWidth={1.4} />
             </div>
@@ -618,6 +582,7 @@ export default function RegisterPage() {
           <h2 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
             SPL <span className="gold-text">LEADX</span>
           </h2>
+
           <p className="mt-1.5 text-[11px] font-bold uppercase tracking-[0.35em] text-sky-300">
             Lead <span className="mx-1.5 text-amber-300">•</span>
             Earn <span className="mx-1.5 text-amber-300">•</span>
@@ -625,14 +590,17 @@ export default function RegisterPage() {
           </p>
         </div>
 
-        {/* Glass Card */}
+        {/* REGISTRATION CARD */}
+
         <section className="spl-glass-card rounded-[28px] p-5 sm:p-8">
-          {/* Step Indicator & Progress */}
+          {/* STEP INDICATOR */}
+
           <div className="mb-6 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="rounded-full border border-amber-300/40 bg-amber-400/10 px-3 py-1 text-[10px] font-extrabold tracking-[0.16em] text-amber-300">
                 {STEPS[step - 1].badge}
               </span>
+
               <span className="text-xs font-bold text-sky-300">
                 {STEPS[step - 1].title}
               </span>
@@ -642,21 +610,22 @@ export default function RegisterPage() {
               <motion.div
                 initial={false}
                 animate={{ width: `${progressPercent}%` }}
-                transition={{ duration: 0.35 }}
+                transition={{ duration: 0.25 }}
                 className="h-full rounded-full bg-gradient-to-r from-amber-300 via-yellow-400 to-sky-400"
               />
             </div>
           </div>
 
-          <AnimatePresence mode="wait">
-            {/* STEP 1: Name + Email + Separate Terms & Privacy Consent */}
+          <AnimatePresence mode="wait" initial={false}>
+            {/* STEP 1: DETAILS & CONSENT */}
+
             {step === 1 && (
               <motion.form
                 key="step-1"
-                initial={{ opacity: 0, x: 20 }}
+                initial={{ opacity: 0, x: 12 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.25 }}
+                exit={{ opacity: 0, x: -12 }}
+                transition={{ duration: 0.18 }}
                 onSubmit={handleStepOneSubmit}
                 className="space-y-4"
               >
@@ -664,10 +633,13 @@ export default function RegisterPage() {
                   <h1 className="text-2xl font-extrabold text-white">
                     Create Your <span className="gold-text">Account</span>
                   </h1>
+
                   <p className="mt-1.5 text-xs leading-6 text-slate-400 sm:text-sm">
                     Enter your name, email, and review policies to receive a verification code.
                   </p>
                 </div>
+
+                {/* FULL NAME */}
 
                 <div>
                   <label
@@ -676,11 +648,13 @@ export default function RegisterPage() {
                   >
                     Full Name
                   </label>
+
                   <div className="group relative">
                     <User
                       size={19}
-                      className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300 transition group-focus-within:text-amber-300"
+                      className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300"
                     />
+
                     <input
                       id="reg-name"
                       name="name"
@@ -696,6 +670,8 @@ export default function RegisterPage() {
                   </div>
                 </div>
 
+                {/* EMAIL */}
+
                 <div>
                   <label
                     htmlFor="reg-email"
@@ -703,11 +679,13 @@ export default function RegisterPage() {
                   >
                     Email Address
                   </label>
+
                   <div className="group relative">
                     <Mail
                       size={19}
-                      className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300 transition group-focus-within:text-amber-300"
+                      className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300"
                     />
+
                     <input
                       id="reg-email"
                       name="email"
@@ -724,18 +702,23 @@ export default function RegisterPage() {
                   </div>
                 </div>
 
+                {/* REFERRAL CODE */}
+
                 <div>
                   <label
                     htmlFor="reg-referral"
                     className="mb-2 block text-sm font-semibold text-slate-200"
                   >
-                    Referral Code <span className="text-slate-500">(Optional)</span>
+                    Referral Code{" "}
+                    <span className="text-slate-500">(Optional)</span>
                   </label>
+
                   <div className="group relative">
                     <Gift
                       size={19}
                       className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-amber-300"
                     />
+
                     <input
                       id="reg-referral"
                       name="referralCode"
@@ -751,6 +734,8 @@ export default function RegisterPage() {
                   </div>
                 </div>
 
+                {/* TERMS & PRIVACY */}
+
                 <div className="space-y-2.5 rounded-2xl border border-sky-400/20 bg-white/[0.035] p-4">
                   <label className="flex cursor-pointer items-start gap-3 transition">
                     <input
@@ -762,6 +747,7 @@ export default function RegisterPage() {
                       }}
                       className="mt-1 h-4 w-4 shrink-0 accent-yellow-400"
                     />
+
                     <span className="text-xs leading-6 text-slate-400">
                       I agree to the{" "}
                       <Link
@@ -784,6 +770,7 @@ export default function RegisterPage() {
                       }}
                       className="mt-1 h-4 w-4 shrink-0 accent-yellow-400"
                     />
+
                     <span className="text-xs leading-6 text-slate-400">
                       I acknowledge the{" "}
                       <Link
@@ -827,14 +814,15 @@ export default function RegisterPage() {
               </motion.form>
             )}
 
-            {/* STEP 2: Verification Code */}
+            {/* STEP 2: EMAIL VERIFICATION */}
+
             {step === 2 && (
               <motion.form
                 key="step-2"
-                initial={{ opacity: 0, x: 20 }}
+                initial={{ opacity: 0, x: 12 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.25 }}
+                exit={{ opacity: 0, x: -12 }}
+                transition={{ duration: 0.18 }}
                 onSubmit={handleStepTwoSubmit}
                 className="space-y-4"
               >
@@ -842,9 +830,11 @@ export default function RegisterPage() {
                   <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-emerald-300/40 bg-emerald-400/10">
                     <MailCheck size={28} className="text-emerald-300" />
                   </div>
+
                   <h1 className="text-2xl font-extrabold text-white">
                     Verify <span className="gold-text">Code</span>
                   </h1>
+
                   <p className="mt-1.5 text-xs leading-6 text-slate-400">
                     Enter the 8-digit verification code sent to{" "}
                     <span className="font-semibold text-amber-300">
@@ -866,11 +856,13 @@ export default function RegisterPage() {
                   >
                     Verification Code (8 Digits)
                   </label>
+
                   <div className="group relative">
                     <ShieldCheck
                       size={19}
                       className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300"
                     />
+
                     <input
                       id="reg-otp"
                       name="otp"
@@ -925,19 +917,21 @@ export default function RegisterPage() {
                     size={14}
                     className={resending ? "animate-spin" : ""}
                   />
+
                   {resending ? "Resending Code..." : "Resend Verification Code"}
                 </button>
               </motion.form>
             )}
 
-            {/* STEP 3: Create Password */}
+            {/* STEP 3: CREATE PASSWORD */}
+
             {step === 3 && (
               <motion.form
                 key="step-3"
-                initial={{ opacity: 0, x: 20 }}
+                initial={{ opacity: 0, x: 12 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.25 }}
+                exit={{ opacity: 0, x: -12 }}
+                transition={{ duration: 0.18 }}
                 onSubmit={handleStepThreeSubmit}
                 className="space-y-4"
               >
@@ -945,6 +939,7 @@ export default function RegisterPage() {
                   <h1 className="text-2xl font-extrabold text-white">
                     Create <span className="gold-text">Password</span>
                   </h1>
+
                   <p className="mt-1.5 text-xs leading-6 text-slate-400 sm:text-sm">
                     Set a strong password (minimum 8 characters) for your account.
                   </p>
@@ -956,6 +951,8 @@ export default function RegisterPage() {
                   </div>
                 )}
 
+                {/* PASSWORD */}
+
                 <div>
                   <label
                     htmlFor="reg-password"
@@ -963,11 +960,13 @@ export default function RegisterPage() {
                   >
                     Create Password
                   </label>
+
                   <div className="group relative">
                     <LockKeyhole
                       size={19}
                       className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300"
                     />
+
                     <input
                       id="reg-password"
                       name="password"
@@ -979,8 +978,10 @@ export default function RegisterPage() {
                       className={`${inputClass} !pr-12`}
                       required
                     />
+
                     <button
                       type="button"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
                       onClick={() => setShowPassword((v) => !v)}
                       className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 hover:text-amber-300"
                     >
@@ -989,6 +990,8 @@ export default function RegisterPage() {
                   </div>
                 </div>
 
+                {/* CONFIRM PASSWORD */}
+
                 <div>
                   <label
                     htmlFor="reg-confirm-password"
@@ -996,11 +999,13 @@ export default function RegisterPage() {
                   >
                     Confirm Password
                   </label>
+
                   <div className="group relative">
                     <LockKeyhole
                       size={19}
                       className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300"
                     />
+
                     <input
                       id="reg-confirm-password"
                       name="confirmPassword"
@@ -1012,8 +1017,10 @@ export default function RegisterPage() {
                       className={`${inputClass} !pr-12`}
                       required
                     />
+
                     <button
                       type="button"
+                      aria-label={showConfirmPassword ? "Hide password" : "Show password"}
                       onClick={() => setShowConfirmPassword((v) => !v)}
                       className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 hover:text-amber-300"
                     >
@@ -1056,14 +1063,15 @@ export default function RegisterPage() {
               </motion.form>
             )}
 
-            {/* STEP 4: Create 6-Digit PIN */}
+            {/* STEP 4: CREATE 6-DIGIT PIN */}
+
             {step === 4 && (
               <motion.form
                 key="step-4"
-                initial={{ opacity: 0, x: 20 }}
+                initial={{ opacity: 0, x: 12 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.25 }}
+                exit={{ opacity: 0, x: -12 }}
+                transition={{ duration: 0.18 }}
                 onSubmit={handleStepFourSubmit}
                 className="space-y-4"
               >
@@ -1071,6 +1079,7 @@ export default function RegisterPage() {
                   <h1 className="text-2xl font-extrabold text-white">
                     Create <span className="gold-text">6-Digit PIN</span>
                   </h1>
+
                   <p className="mt-1.5 text-xs leading-6 text-slate-400 sm:text-sm">
                     Set a 6-digit numeric PIN for fast and secure login access.
                   </p>
@@ -1082,6 +1091,8 @@ export default function RegisterPage() {
                   </div>
                 )}
 
+                {/* CREATE PIN */}
+
                 <div>
                   <label
                     htmlFor="reg-pin"
@@ -1089,11 +1100,13 @@ export default function RegisterPage() {
                   >
                     Create 6-Digit PIN
                   </label>
+
                   <div className="group relative">
                     <KeyRound
                       size={19}
                       className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-amber-300"
                     />
+
                     <input
                       id="reg-pin"
                       name="pin"
@@ -1107,8 +1120,10 @@ export default function RegisterPage() {
                       className={`${inputClass} !pr-12 font-mono tracking-[0.35em]`}
                       required
                     />
+
                     <button
                       type="button"
+                      aria-label={showPin ? "Hide PIN" : "Show PIN"}
                       onClick={() => setShowPin((v) => !v)}
                       className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 hover:text-amber-300"
                     >
@@ -1117,6 +1132,8 @@ export default function RegisterPage() {
                   </div>
                 </div>
 
+                {/* CONFIRM PIN */}
+
                 <div>
                   <label
                     htmlFor="reg-confirm-pin"
@@ -1124,11 +1141,13 @@ export default function RegisterPage() {
                   >
                     Confirm 6-Digit PIN
                   </label>
+
                   <div className="group relative">
                     <KeyRound
                       size={19}
                       className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-amber-300"
                     />
+
                     <input
                       id="reg-confirm-pin"
                       name="confirmPin"
@@ -1142,8 +1161,10 @@ export default function RegisterPage() {
                       className={`${inputClass} !pr-12 font-mono tracking-[0.35em]`}
                       required
                     />
+
                     <button
                       type="button"
+                      aria-label={showConfirmPin ? "Hide PIN" : "Show PIN"}
                       onClick={() => setShowConfirmPin((v) => !v)}
                       className="absolute right-4 top-1/2 z-10 -translate-y-1/2 text-slate-400 hover:text-amber-300"
                     >
@@ -1187,43 +1208,52 @@ export default function RegisterPage() {
             )}
           </AnimatePresence>
 
-          {/* Login Link */}
+          {/* LOGIN LINK */}
+
           <div className="my-6 flex items-center gap-3">
             <div className="h-px flex-1 bg-white/10" />
+
             <span className="text-[10px] font-semibold tracking-[0.2em] text-slate-500">
               OR
             </span>
+
             <div className="h-px flex-1 bg-white/10" />
           </div>
 
           <Link
             to="/login"
-            className="flex w-full items-center justify-center rounded-full border border-amber-300/50 bg-white/[0.025] py-3.5 text-sm font-semibold text-white transition hover:border-sky-300 hover:bg-sky-400/10"
+            className="flex w-full items-center justify-center rounded-full border border-amber-300/50 bg-white/[0.025] py-3.5 text-sm font-semibold text-white transition-colors hover:border-sky-300 hover:bg-sky-400/10"
           >
             Already have an account?
             <span className="ml-2 font-bold text-sky-300">Login ›</span>
           </Link>
 
-          {/* Trust Indicators */}
+          {/* TRUST INDICATORS */}
+
           <div className="mt-7 grid grid-cols-3 divide-x divide-white/10 rounded-2xl border border-white/10 bg-white/[0.025] py-4">
             <div className="flex flex-col items-center gap-2 px-2 text-center">
               <ShieldCheck size={23} className="text-amber-300" />
+
               <span className="text-[10px] leading-4 text-slate-300">
                 100% Secure
                 <br />
                 &amp; Trusted
               </span>
             </div>
+
             <div className="flex flex-col items-center gap-2 px-2 text-center">
               <Zap size={23} className="text-amber-300" />
+
               <span className="text-[10px] leading-4 text-slate-300">
                 Quick
                 <br />
                 Access
               </span>
             </div>
+
             <div className="flex flex-col items-center gap-2 px-2 text-center">
               <Handshake size={23} className="text-amber-300" />
+
               <span className="text-[10px] leading-4 text-slate-300">
                 Grow
                 <br />
@@ -1233,11 +1263,13 @@ export default function RegisterPage() {
           </div>
         </section>
 
-        {/* Android App Download */}
+        {/* ANDROID APP DOWNLOAD */}
+
         <div className="mt-8 flex w-full flex-col items-center justify-center gap-3 pb-3">
           <p className="text-center text-[10px] font-bold tracking-[0.25em] text-slate-500">
             GET THE ANDROID APP
           </p>
+
           <div className="w-full max-w-[260px]">
             <DownloadAppButton />
           </div>
