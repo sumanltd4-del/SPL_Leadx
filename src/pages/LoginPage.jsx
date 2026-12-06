@@ -1,6 +1,8 @@
+
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+
 import {
   ArrowLeft,
   Eye,
@@ -19,20 +21,19 @@ import {
 import { useAuth } from "../context/AuthContext.jsx";
 import DownloadAppButton from "../components/ui/DownloadAppButton";
 
-const particles = Array.from({ length: 24 }, (_, index) => ({
+const particles = Array.from({ length: 8 }, (_, index) => ({
   id: index,
   left: `${(index * 37 + 11) % 100}%`,
   top: `${(index * 53 + 7) % 100}%`,
-  delay: `${(index % 8) * 0.45}s`,
-  duration: `${5 + (index % 6)}s`,
-  size: index % 4 === 0 ? "4px" : "2px",
+  delay: `${(index % 4) * 0.7}s`,
+  duration: `${7 + (index % 3)}s`,
 }));
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const { login, loginWithPin, isSupabaseConfigured } = useAuth();
 
-  const [loginMode, setLoginMode] = useState("password"); // "password" | "pin"
+  const [loginMode, setLoginMode] = useState("password");
   const [showPassword, setShowPassword] = useState(false);
   const [showPin, setShowPin] = useState(false);
 
@@ -157,9 +158,9 @@ export default function LoginPage() {
         .spl-login-page {
           isolation: isolate;
           background:
-            radial-gradient(ellipse at 50% 0%, rgba(0, 91, 210, .22), transparent 43%),
-            radial-gradient(ellipse at 0% 65%, rgba(0, 111, 255, .13), transparent 38%),
-            radial-gradient(ellipse at 100% 75%, rgba(255, 174, 0, .10), transparent 38%),
+            radial-gradient(ellipse at 50% 0%, rgba(0, 91, 210, .20), transparent 43%),
+            radial-gradient(ellipse at 0% 65%, rgba(0, 111, 255, .10), transparent 38%),
+            radial-gradient(ellipse at 100% 75%, rgba(255, 174, 0, .08), transparent 38%),
             linear-gradient(145deg, #020714 0%, #06152d 48%, #020713 100%);
         }
 
@@ -185,47 +186,41 @@ export default function LoginPage() {
 
         .spl-login-particle {
           position: absolute;
-          border-radius: 999px;
+          width: 3px;
+          height: 3px;
+          border-radius: 50%;
           background: #5bcaff;
-          box-shadow: 0 0 12px #168dff, 0 0 22px rgba(0,130,255,.5);
-          animation: splLoginFloat 7s ease-in-out infinite;
+          box-shadow: 0 0 8px rgba(22,141,255,.7);
+          animation: splLoginFloat 8s ease-in-out infinite;
           pointer-events: none;
+          will-change: transform;
         }
 
         .spl-login-particle.gold {
           background: #ffd45c;
-          box-shadow: 0 0 12px #ffbd28, 0 0 22px rgba(255,177,0,.5);
+          box-shadow: 0 0 8px rgba(255,177,0,.65);
         }
 
         @keyframes splLoginFloat {
           0%, 100% {
             transform: translate3d(0, 0, 0);
-            opacity: .25;
+            opacity: .3;
           }
           50% {
-            transform: translate3d(12px, -24px, 0);
-            opacity: 1;
+            transform: translate3d(6px, -12px, 0);
+            opacity: .8;
           }
         }
 
         .spl-login-ring {
           position: absolute;
           inset: -9px;
-          border: 2px solid transparent;
-          border-top-color: rgba(255,202,65,.95);
-          border-bottom-color: rgba(0,157,255,.9);
+          border: 1.5px solid transparent;
+          border-top-color: rgba(255,202,65,.85);
+          border-bottom-color: rgba(0,157,255,.8);
           border-radius: 50%;
-          filter: drop-shadow(0 0 8px rgba(0,145,255,.65));
-          animation: splLoginSpin 7s linear infinite;
-        }
-
-        .spl-login-ring.ring-two {
-          inset: -16px;
-          border-width: 1px;
-          border-left-color: rgba(255,195,48,.85);
-          border-right-color: rgba(0,145,255,.8);
-          animation-direction: reverse;
-          animation-duration: 10s;
+          animation: splLoginSpin 14s linear infinite;
+          will-change: transform;
         }
 
         @keyframes splLoginSpin {
@@ -233,62 +228,21 @@ export default function LoginPage() {
         }
 
         .spl-login-logo-glow {
-          animation: splLoginGlow 3s ease-in-out infinite;
-        }
-
-        @keyframes splLoginGlow {
-          0%, 100% {
-            filter: drop-shadow(0 0 7px rgba(255,190,40,.25));
-          }
-          50% {
-            filter: drop-shadow(0 0 19px rgba(255,190,40,.75));
-          }
+          filter: drop-shadow(0 0 10px rgba(255,190,40,.3));
         }
 
         .spl-login-crown {
-          animation: splLoginCrown 3s ease-in-out infinite;
-          transform-origin: center bottom;
-        }
-
-        @keyframes splLoginCrown {
-          0%, 100% { transform: translateY(0) rotate(-5deg); }
-          50% { transform: translateY(-5px) rotate(5deg); }
+          transform: rotate(-5deg);
         }
 
         .spl-login-card {
           position: relative;
           isolation: isolate;
-          background: linear-gradient(145deg, rgba(8,27,57,.94), rgba(3,12,29,.94));
-          border: 1px solid rgba(54,169,255,.65);
+          background: linear-gradient(145deg, rgba(8,27,57,.97), rgba(3,12,29,.97));
+          border: 1px solid rgba(54,169,255,.48);
           box-shadow:
-            0 0 0 1px rgba(255,190,40,.10),
-            0 0 28px rgba(0,119,255,.22),
-            0 20px 70px rgba(0,0,0,.55),
-            inset 0 0 35px rgba(0,94,190,.10);
-          backdrop-filter: blur(22px);
-          -webkit-backdrop-filter: blur(22px);
-        }
-
-        .spl-login-card::before {
-          content: "";
-          position: absolute;
-          inset: 0;
-          border-radius: inherit;
-          padding: 1px;
-          background: linear-gradient(
-            135deg,
-            rgba(0,183,255,.85),
-            transparent 35%,
-            rgba(255,193,48,.7) 72%,
-            rgba(0,140,255,.8)
-          );
-          -webkit-mask:
-            linear-gradient(#fff 0 0) content-box,
-            linear-gradient(#fff 0 0);
-          -webkit-mask-composite: xor;
-          mask-composite: exclude;
-          pointer-events: none;
-          z-index: -1;
+            0 0 20px rgba(0,119,255,.15),
+            0 15px 40px rgba(0,0,0,.35);
         }
 
         .spl-login-gold-button {
@@ -303,80 +257,41 @@ export default function LoginPage() {
             #ffe17a 78%,
             #e99a00 100%
           );
-          box-shadow:
-            0 0 16px rgba(255,183,0,.35),
-            0 0 34px rgba(255,183,0,.18);
-          transition:
-            transform .25s ease,
-            box-shadow .25s ease,
-            filter .25s ease;
-        }
-
-        .spl-login-gold-button::before {
-          content: "";
-          position: absolute;
-          top: -60%;
-          left: -40%;
-          width: 30%;
-          height: 220%;
-          transform: rotate(25deg);
-          background: rgba(255,255,255,.55);
-          filter: blur(9px);
-          animation: splLoginShine 4s ease-in-out infinite;
-        }
-
-        @keyframes splLoginShine {
-          0%, 45% { left: -45%; }
-          75%, 100% { left: 125%; }
-        }
-
-        .spl-login-gold-button:hover {
-          transform: translateY(-2px);
-          filter: brightness(1.08);
-          box-shadow:
-            0 0 24px rgba(255,190,30,.55),
-            0 0 48px rgba(255,183,0,.22);
+          box-shadow: 0 0 18px rgba(255,183,0,.22);
+          transition: transform .18s ease, filter .18s ease;
         }
 
         .spl-login-gold-button:active {
           transform: scale(.985);
         }
 
+        .spl-login-gold-button:disabled {
+          cursor: not-allowed;
+          opacity: .6;
+        }
+
         .spl-login-error-shake {
-          animation: splLoginShake .38s ease-in-out;
+          animation: splLoginShake .3s ease-in-out;
         }
 
         @keyframes splLoginShake {
           0%, 100% { transform: translateX(0); }
-          20%, 60% { transform: translateX(-5px); }
-          40%, 80% { transform: translateX(5px); }
+          25% { transform: translateX(-4px); }
+          75% { transform: translateX(4px); }
         }
 
-        .spl-login-wave {
-          position: absolute;
-          left: -20%;
-          width: 140%;
-          height: 90px;
-          border-top: 2px solid rgba(0,145,255,.55);
-          border-radius: 50%;
-          filter: drop-shadow(0 0 9px rgba(0,139,255,.65));
-          transform: rotate(-5deg);
-          pointer-events: none;
-          animation: splLoginWave 8s ease-in-out infinite alternate;
-        }
-
-        .spl-login-wave.gold-wave {
-          border-color: rgba(255,190,40,.65);
-          filter: drop-shadow(0 0 9px rgba(255,180,0,.55));
-          animation-delay: -3s;
-          transform: rotate(5deg);
-        }
-
-        @keyframes splLoginWave {
-          from { translate: -2% 0; }
-          to { translate: 2% -12px; }
+        @media (prefers-reduced-motion: reduce) {
+          .spl-login-page *,
+          .spl-login-page *::before,
+          .spl-login-page *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+          }
         }
       `}</style>
+
+      {/* LIGHTWEIGHT BACKGROUND */}
 
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         {particles.map((particle) => (
@@ -388,25 +303,20 @@ export default function LoginPage() {
             style={{
               left: particle.left,
               top: particle.top,
-              width: particle.size,
-              height: particle.size,
               animationDelay: particle.delay,
               animationDuration: particle.duration,
             }}
           />
         ))}
-        <div className="absolute -left-32 top-32 h-80 w-80 rounded-full bg-blue-600/15 blur-[110px]" />
-        <div className="absolute -right-32 bottom-28 h-80 w-80 rounded-full bg-amber-500/10 blur-[110px]" />
-        <div className="spl-login-wave top-[24%]" />
-        <div className="spl-login-wave gold-wave top-[26%]" />
-        <div className="spl-login-wave bottom-[8%]" />
-        <div className="spl-login-wave gold-wave bottom-[10%]" />
+
+        <div className="absolute -left-32 top-32 h-64 w-64 rounded-full bg-blue-600/10 blur-[90px]" />
+        <div className="absolute -right-32 bottom-28 h-64 w-64 rounded-full bg-amber-500/10 blur-[90px]" />
       </div>
 
       <motion.div
-        initial={{ opacity: 0, y: 30 }}
+        initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, ease: "easeOut" }}
+        transition={{ duration: 0.35, ease: "easeOut" }}
         className="relative z-10 w-full max-w-md"
       >
         <Link
@@ -417,17 +327,23 @@ export default function LoginPage() {
           Back to Home
         </Link>
 
+        {/* BRANDING */}
+
         <div className="relative mb-9 flex flex-col items-center text-center">
           <div className="relative mb-3 flex h-32 w-32 items-center justify-center">
             <div className="spl-login-ring" />
-            <div className="spl-login-ring ring-two" />
-            <div className="spl-login-logo-glow relative z-10 flex h-24 w-24 items-center justify-center rounded-full border border-amber-300/70 bg-gradient-to-br from-[#10284d] via-[#050c1c] to-[#2b1b08] shadow-[0_0_30px_rgba(255,188,40,.25)]">
+
+            <div className="spl-login-logo-glow relative z-10 flex h-24 w-24 items-center justify-center rounded-full border border-amber-300/70 bg-gradient-to-br from-[#10284d] via-[#050c1c] to-[#2b1b08]">
               <img
                 src="/icons/spl-leadx-icon-192.png"
                 alt="SPL LEADX Logo"
+                width="78"
+                height="78"
+                fetchPriority="high"
                 className="h-[78px] w-[78px] rounded-full object-contain"
               />
             </div>
+
             <div className="spl-login-crown absolute -top-5 z-20 text-amber-300">
               <Crown size={30} fill="currentColor" strokeWidth={1.4} />
             </div>
@@ -436,6 +352,7 @@ export default function LoginPage() {
           <h1 className="text-4xl font-black tracking-tight text-white sm:text-5xl">
             SPL <span className="gold-text">LEADX</span>
           </h1>
+
           <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.35em] text-sky-300">
             Lead <span className="mx-2 text-amber-300">•</span>
             Earn <span className="mx-2 text-amber-300">•</span>
@@ -443,12 +360,16 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {/* LOGIN CARD */}
+
         <section className="spl-login-card overflow-hidden rounded-[28px] p-6 sm:p-8">
           <div className="mb-6 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-amber-300/60 bg-[#09162c] shadow-[0_0_22px_rgba(255,190,40,.25)]">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border border-amber-300/60 bg-[#09162c]">
               <img
                 src="/icons/spl-leadx-icon-192.png"
                 alt="SPL LEADX"
+                width="48"
+                height="48"
                 className="h-12 w-12 rounded-full object-contain"
               />
             </div>
@@ -456,12 +377,14 @@ export default function LoginPage() {
             <h2 className="text-2xl font-extrabold text-white sm:text-3xl">
               Welcome <span className="gold-text">Back</span>
             </h2>
+
             <p className="mt-2 text-sm leading-6 text-slate-400">
               Sign in using your Password or 6-Digit PIN.
             </p>
           </div>
 
-          {/* Login Mode Switcher: Password vs 6-Digit PIN */}
+          {/* LOGIN MODE SWITCHER */}
+
           <div className="mb-6 grid grid-cols-2 gap-2 rounded-2xl border border-sky-400/25 bg-[#040d1d]/90 p-1.5">
             <button
               type="button"
@@ -495,6 +418,8 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
+            {/* EMAIL */}
+
             <div>
               <label
                 htmlFor="login-email"
@@ -502,11 +427,13 @@ export default function LoginPage() {
               >
                 Email Address
               </label>
+
               <div className="group relative">
                 <Mail
                   size={19}
                   className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300 transition group-focus-within:text-amber-300"
                 />
+
                 <input
                   id="login-email"
                   name="email"
@@ -520,11 +447,13 @@ export default function LoginPage() {
                     setEmail(event.target.value);
                     if (error) setError("");
                   }}
-                  className="spl-login-input block w-full rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-4 text-sm outline-none transition-all duration-300 placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20"
+                  className="spl-login-input block w-full rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-4 text-sm outline-none transition-colors duration-150 placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20"
                   required
                 />
               </div>
             </div>
+
+            {/* PASSWORD OR PIN */}
 
             {loginMode === "password" ? (
               <div>
@@ -535,6 +464,7 @@ export default function LoginPage() {
                   >
                     Password
                   </label>
+
                   <button
                     type="button"
                     onClick={() => navigate("/forgot-password")}
@@ -549,6 +479,7 @@ export default function LoginPage() {
                     size={19}
                     className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-sky-300 transition group-focus-within:text-amber-300"
                   />
+
                   <input
                     id="login-password"
                     name="password"
@@ -560,9 +491,10 @@ export default function LoginPage() {
                       setPassword(event.target.value);
                       if (error) setError("");
                     }}
-                    className="spl-login-input block w-full rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-12 text-sm outline-none transition-all duration-300 placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20"
+                    className="spl-login-input block w-full rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-12 text-sm outline-none transition-colors duration-150 placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20"
                     required
                   />
+
                   <button
                     type="button"
                     aria-label={showPassword ? "Hide password" : "Show password"}
@@ -587,6 +519,7 @@ export default function LoginPage() {
                     size={19}
                     className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-amber-300"
                   />
+
                   <input
                     id="login-pin"
                     name="pin"
@@ -596,13 +529,16 @@ export default function LoginPage() {
                     placeholder="Enter 6-digit PIN"
                     value={pin}
                     onChange={(event) => {
-                      setPin(event.target.value.replace(/\D/g, "").slice(0, 6));
+                      setPin(
+                        event.target.value.replace(/\D/g, "").slice(0, 6)
+                      );
                       if (error) setError("");
                     }}
                     maxLength={6}
-                    className="spl-login-input block w-full rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-12 font-mono text-sm tracking-[0.35em] outline-none transition-all duration-300 placeholder:tracking-normal placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20"
+                    className="spl-login-input block w-full rounded-2xl border border-blue-400/35 bg-[#061326]/90 py-[15px] pl-12 pr-12 font-mono text-sm tracking-[0.35em] outline-none transition-colors duration-150 placeholder:tracking-normal placeholder:text-slate-500 focus:border-sky-300 focus:ring-2 focus:ring-sky-400/20"
                     required
                   />
+
                   <button
                     type="button"
                     aria-label={showPin ? "Hide PIN" : "Show PIN"}
@@ -615,13 +551,15 @@ export default function LoginPage() {
               </div>
             )}
 
-            <AnimatePresence>
+            {/* ERROR MESSAGE */}
+
+            <AnimatePresence initial={false}>
               {error && (
                 <motion.div
                   key={errorKey}
-                  initial={{ opacity: 0, height: 0, y: -8 }}
-                  animate={{ opacity: 1, height: "auto", y: 0 }}
-                  exit={{ opacity: 0, height: 0, y: -8 }}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
                   role="alert"
                   aria-live="polite"
                   className="spl-login-error-shake overflow-hidden rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-xs leading-5 text-red-300"
@@ -631,10 +569,12 @@ export default function LoginPage() {
               )}
             </AnimatePresence>
 
+            {/* SUBMIT */}
+
             <button
               type="submit"
               disabled={loading}
-              className="spl-login-gold-button flex w-full items-center justify-center gap-3 rounded-2xl py-4 text-base font-extrabold disabled:cursor-not-allowed disabled:opacity-60"
+              className="spl-login-gold-button flex w-full items-center justify-center gap-3 rounded-2xl py-4 text-base font-extrabold"
             >
               {loading ? (
                 <>
@@ -644,6 +584,7 @@ export default function LoginPage() {
               ) : (
                 <>
                   {loginMode === "pin" ? "Sign In with PIN" : "Sign In"}
+
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-950 text-amber-300">
                     <CheckCircle2 size={17} />
                   </span>
@@ -652,21 +593,27 @@ export default function LoginPage() {
             </button>
           </form>
 
+          {/* REGISTER LINK */}
+
           <div className="my-7 flex items-center gap-3">
             <div className="h-px flex-1 bg-white/10" />
+
             <span className="text-[10px] font-semibold tracking-[0.2em] text-slate-500">
               NEW TO SPL LEADX?
             </span>
+
             <div className="h-px flex-1 bg-white/10" />
           </div>
 
           <Link
             to="/register"
-            className="flex w-full items-center justify-center rounded-full border border-amber-300/50 bg-white/[0.025] py-3.5 text-sm font-semibold text-white transition hover:border-sky-300 hover:bg-sky-400/10"
+            className="flex w-full items-center justify-center rounded-full border border-amber-300/50 bg-white/[0.025] py-3.5 text-sm font-semibold text-white transition-colors hover:border-sky-300 hover:bg-sky-400/10"
           >
             Create New Account
             <span className="ml-2 font-bold text-sky-300">›</span>
           </Link>
+
+          {/* SECURITY FEATURES */}
 
           <div className="mt-7 grid grid-cols-3 divide-x divide-white/10 rounded-2xl border border-white/10 bg-white/[0.025] py-4">
             <div className="flex flex-col items-center gap-2 px-2 text-center">
@@ -677,6 +624,7 @@ export default function LoginPage() {
                 Access
               </span>
             </div>
+
             <div className="flex flex-col items-center gap-2 px-2 text-center">
               <Zap size={22} className="text-amber-300" />
               <span className="text-[10px] leading-4 text-slate-300">
@@ -685,6 +633,7 @@ export default function LoginPage() {
                 Login
               </span>
             </div>
+
             <div className="flex flex-col items-center gap-2 px-2 text-center">
               <Sparkles size={22} className="text-amber-300" />
               <span className="text-[10px] leading-4 text-slate-300">
@@ -696,10 +645,13 @@ export default function LoginPage() {
           </div>
         </section>
 
+        {/* DOWNLOAD APP */}
+
         <div className="mt-8 flex w-full flex-col items-center justify-center gap-3 pb-3">
           <p className="text-center text-[10px] font-bold tracking-[0.25em] text-slate-500">
             GET THE ANDROID APP
           </p>
+
           <div className="w-full max-w-[260px]">
             <DownloadAppButton />
           </div>
