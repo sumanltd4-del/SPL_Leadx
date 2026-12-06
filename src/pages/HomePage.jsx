@@ -1,4 +1,5 @@
-import React from "react";
+
+import React, { useCallback, useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -19,6 +20,7 @@ import {
   Gift,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
+import { supabase } from "../lib/supabase";
 
 const containerStagger = {
   hidden: { opacity: 0 },
@@ -105,10 +107,8 @@ function CompactCoinVault3D() {
         }
       `}</style>
 
-      {/* Ambient Back Glow */}
       <div className="pointer-events-none absolute inset-1 rounded-full bg-gradient-to-tr from-emerald-400/25 via-amber-300/20 to-sky-400/25 blur-lg" />
 
-      {/* Animated Gold Coins Dropping Into Box */}
       <span className="spl-home-coin-a pointer-events-none absolute z-20 flex h-5 w-5 items-center justify-center rounded-full border border-amber-100/80 bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-600 text-[9px] font-black text-amber-950 shadow-md">
         ₹
       </span>
@@ -117,9 +117,9 @@ function CompactCoinVault3D() {
         <Coins size={10} />
       </span>
 
-      {/* 3D Coin Box */}
       <div className="spl-home-vault-float relative z-10 mt-3 w-20 sm:w-24">
         <div className="mx-auto h-2.5 w-[90%] rounded-t-lg border border-b-0 border-amber-300/45 bg-gradient-to-r from-amber-500/40 via-yellow-300/35 to-emerald-400/35" />
+
         <div className="relative overflow-hidden rounded-xl border border-sky-200/35 bg-gradient-to-br from-[#163861] via-[#0b1e38] to-[#072622] p-2 shadow-[0_10px_22px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.22)]">
           <div className="flex items-center justify-between">
             <span className="h-1.5 w-6 rounded-full bg-amber-300/40" />
@@ -152,19 +152,63 @@ export default function HomePage() {
     user?.user_metadata?.name?.split(" ")[0] ||
     "Partner";
 
-  // Connect live Supabase state values here without changing layout/UI
-  const availableBalance = 0;
-  const totalEarnings = 0;
+  // LIVE WALLET DATA
+  const [availableBalance, setAvailableBalance] = useState(null);
+  const [totalEarnings, setTotalEarnings] = useState(null);
+
+  // Other dashboard counters will be connected separately.
   const completedTasks = 0;
   const referralsCount = 0;
+
+  const fetchWalletSummary = useCallback(async () => {
+    if (!user?.id) {
+      setAvailableBalance(0);
+      setTotalEarnings(0);
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from("wallet_accounts")
+        .select("balance, total_earned")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (error) {
+        throw error;
+      }
+
+      setAvailableBalance(Number(data?.balance) || 0);
+      setTotalEarnings(Number(data?.total_earned) || 0);
+    } catch (error) {
+      console.error("Home wallet fetch error:", error);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    fetchWalletSummary();
+
+    const handleFocus = () => {
+      fetchWalletSummary();
+    };
+
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [fetchWalletSummary]);
 
   const overviewCards = [
     {
       label: "Total Earnings",
-      value: `₹${Number(totalEarnings).toLocaleString("en-IN", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })}`,
+      value:
+        totalEarnings === null
+          ? "Loading..."
+          : `₹${Number(totalEarnings).toLocaleString("en-IN", {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}`,
       subtitle: "Earned rewards",
       icon: TrendingUp,
       cardBg:
@@ -198,12 +242,11 @@ export default function HomePage() {
       animate="show"
       className="mx-auto w-full max-w-6xl space-y-5 pb-20 text-white"
     >
-      {/* 1. COMPACT WALLET CARD (BALANCE LEFT + 3D COIN BOX RIGHT) */}
+      {/* 1. COMPACT WALLET CARD */}
       <motion.div variants={itemFadeUp}>
         <div className="group relative overflow-hidden rounded-3xl border border-emerald-400/30 bg-gradient-to-br from-[#092c27] via-[#081933] to-[#040b17] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)] sm:p-6">
           <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-400/15 blur-2xl" />
 
-          {/* Header Strip */}
           <div className="relative z-10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-300/30 bg-emerald-400/15 text-emerald-300">
@@ -225,7 +268,6 @@ export default function HomePage() {
             </span>
           </div>
 
-          {/* Middle Row: Balance Left + 3D Coin Box Right */}
           <div className="relative z-10 mt-4 flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-sky-200/70">
@@ -235,11 +277,14 @@ export default function HomePage() {
               <div className="mt-1 flex items-center gap-1.5">
                 <span className="text-3xl font-black tracking-tight text-white sm:text-4xl">
                   ₹
-                  {Number(availableBalance).toLocaleString("en-IN", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
+                  {availableBalance === null
+                    ? "..."
+                    : Number(availableBalance).toLocaleString("en-IN", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
                 </span>
+
                 <Sparkles
                   size={17}
                   className="animate-coin-bob shrink-0 text-amber-300"
@@ -254,7 +299,6 @@ export default function HomePage() {
             <CompactCoinVault3D />
           </div>
 
-          {/* Bottom Actions */}
           <div className="relative z-10 mt-4 flex items-center gap-2 border-t border-white/10 pt-3.5">
             <NavLink
               to="/app/wallet"
@@ -321,7 +365,7 @@ export default function HomePage() {
         </div>
       </motion.div>
 
-      {/* 3. YOUR OVERVIEW (3 COMPACT CARDS IN ONE ROW) */}
+      {/* 3. YOUR OVERVIEW */}
       <motion.section variants={itemFadeUp}>
         <div className="mb-3 flex items-center justify-between">
           <div>
@@ -331,7 +375,9 @@ export default function HomePage() {
                 Your Overview
               </h2>
             </div>
-            <p className="text-[11px] text-slate-400">Your activity summary</p>
+            <p className="text-[11px] text-slate-400">
+              Your activity summary
+            </p>
           </div>
 
           <NavLink
@@ -345,6 +391,7 @@ export default function HomePage() {
         <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
           {overviewCards.map((card) => {
             const Icon = card.icon;
+
             return (
               <div
                 key={card.label}
@@ -382,7 +429,9 @@ export default function HomePage() {
               Quick Access
             </h2>
           </div>
-          <p className="text-[11px] text-slate-400">Continue where you left off</p>
+          <p className="text-[11px] text-slate-400">
+            Continue where you left off
+          </p>
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3.5">
