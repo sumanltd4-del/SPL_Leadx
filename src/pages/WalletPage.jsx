@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+
+import React, { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Wallet,
@@ -16,7 +17,31 @@ import {
   Sparkles,
   LockKeyhole,
   Coins,
+  RefreshCw,
+  AlertCircle,
 } from "lucide-react";
+
+import { supabase } from "../lib/supabase";
+import { useAuth } from "../context/AuthContext";
+
+function formatAmount(amount) {
+  return Number(amount || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+
+  return new Date(value).toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 function StatCard({ title, amount, icon: Icon, theme = "green" }) {
   const badgeStyles = {
@@ -31,13 +56,14 @@ function StatCard({ title, amount, icon: Icon, theme = "green" }) {
         <p className="truncate text-[10px] font-bold uppercase tracking-wider text-slate-400 sm:text-xs">
           {title}
         </p>
+
         <div className={`shrink-0 rounded-lg border p-1.5 sm:p-2 ${badgeStyles}`}>
           <Icon size={15} />
         </div>
       </div>
 
       <p className="mt-3 truncate text-lg font-black tracking-tight text-white sm:text-2xl">
-        ₹{Number(amount || 0).toLocaleString("en-IN")}
+        ₹{formatAmount(amount)}
       </p>
     </div>
   );
@@ -109,10 +135,8 @@ function AnimatedCoinVault3D() {
         }
       `}</style>
 
-      {/* Soft Glow */}
       <div className="pointer-events-none absolute inset-1 rounded-full bg-gradient-to-tr from-emerald-400/25 via-amber-300/20 to-sky-400/25 blur-lg" />
 
-      {/* Dropping Coins */}
       <div className="spl-wallet-coin-a pointer-events-none absolute z-20 flex h-5 w-5 items-center justify-center rounded-full border border-amber-100/80 bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-600 text-[9px] font-black text-amber-950 shadow-md">
         ₹
       </div>
@@ -121,9 +145,9 @@ function AnimatedCoinVault3D() {
         <Coins size={10} />
       </div>
 
-      {/* 3D Vault Box */}
       <div className="spl-wallet-vault-float relative z-10 mt-3 w-20 sm:w-24">
         <div className="mx-auto h-2.5 w-[90%] rounded-t-lg border border-b-0 border-amber-300/45 bg-gradient-to-r from-amber-500/40 via-yellow-300/35 to-emerald-400/35" />
+
         <div className="relative overflow-hidden rounded-xl border border-sky-200/35 bg-gradient-to-br from-[#163861] via-[#0b1e38] to-[#072622] p-2 shadow-[0_10px_22px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.22)]">
           <div className="flex items-center justify-between">
             <span className="h-1.5 w-6 rounded-full bg-amber-300/40" />
@@ -149,16 +173,126 @@ function AnimatedCoinVault3D() {
 ========================================= */
 
 export default function WalletPage() {
+  const { user } = useAuth();
+
   const [activeFilter, setActiveFilter] = useState("All");
 
-  // Live backend hooks can populate these values later
-  const walletBalance = 0;
-  const totalEarnings = 0;
-  const pendingRewards = 0;
-  const totalWithdrawn = 0;
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [totalEarnings, setTotalEarnings] = useState(0);
+  const [pendingRewards, setPendingRewards] = useState(0);
+  const [totalWithdrawn, setTotalWithdrawn] = useState(0);
 
-  // No sample transactions displayed
-  const transactions = [];
+  const [transactions, setTransactions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
+  const fetchWalletData = useCallback(
+    async (isRefresh = false) => {
+      if (!user?.id) {
+        setLoading(false);
+        return;
+      }
+
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+
+      setError("");
+
+      try {
+        const [
+          walletResult,
+          transactionResult,
+          referralResult,
+        ] = await Promise.all([
+          supabase
+            .from("wallet_accounts")
+            .select("balance, total_earned, total_withdrawn")
+            .eq("user_id", user.id)
+            .maybeSingle(),
+
+          supabase
+            .from("wallet_transactions")
+            .select(
+              "id, transaction_type, category, amount, status, description, reference_id, created_at"
+            )
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false })
+            .limit(50),
+
+          supabase
+            .from("referral_relationships")
+            .select("id")
+            .eq("referrer_user_id", user.id)
+            .eq("status", "eligible"),
+        ]);
+
+        if (walletResult.error) throw walletResult.error;
+        if (transactionResult.error) throw transactionResult.error;
+        if (referralResult.error) throw referralResult.error;
+
+        const wallet = walletResult.data;
+
+        setWalletBalance(Number(wallet?.balance || 0));
+        setTotalEarnings(Number(wallet?.total_earned || 0));
+        setTotalWithdrawn(Number(wallet?.total_withdrawn || 0));
+
+        const pendingTransactionAmount = (
+          transactionResult.data || []
+        )
+          .filter(
+            (item) =>
+              item.status === "pending" &&
+              item.transaction_type === "credit"
+          )
+          .reduce(
+            (total, item) => total + Number(item.amount || 0),
+            0
+          );
+
+        const eligibleReferralAmount =
+          (referralResult.data || []).length * 50;
+
+        setPendingRewards(
+          pendingTransactionAmount + eligibleReferralAmount
+        );
+
+        const formattedTransactions = (
+          transactionResult.data || []
+        ).map((item) => ({
+          id: item.id,
+          type: item.transaction_type,
+          title:
+            item.description ||
+            item.category?.replace(/_/g, " ") ||
+            "Wallet transaction",
+          subtitle: `${item.category?.replace(/_/g, " ") || "Transaction"} • ${formatDate(item.created_at)}`,
+          amount: Number(item.amount || 0),
+          status: item.status,
+          category: item.category,
+          createdAt: item.created_at,
+        }));
+
+        setTransactions(formattedTransactions);
+      } catch (err) {
+        console.error("Wallet loading error:", err);
+        setError(
+          err.message || "Unable to load wallet information."
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [user?.id]
+  );
+
+  useEffect(() => {
+    fetchWalletData();
+  }, [fetchWalletData]);
 
   const filteredTransactions = transactions.filter((item) => {
     if (activeFilter === "All") return true;
@@ -198,32 +332,59 @@ export default function WalletPage() {
         </div>
       </div>
 
-      {/* Compact Wallet Card (Balance Left + 3D Coin Box Right) */}
+      {/* Error message */}
+      {error && (
+        <div className="flex items-start gap-2 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-xs text-rose-200">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span className="flex-1">{error}</span>
+
+          <button
+            type="button"
+            onClick={() => fetchWalletData(true)}
+            className="font-bold text-rose-200 underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Wallet Card */}
       <div className="group relative overflow-hidden rounded-3xl border border-sky-300/25 bg-gradient-to-br from-[#0e2a4a] via-[#08172b] to-[#06211e] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)] sm:p-6">
         <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-400/15 blur-2xl transition duration-500 group-hover:bg-emerald-400/25" />
 
-        {/* Top Bar */}
         <div className="relative z-10 flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-bold text-sky-200 sm:text-sm">
             <Wallet size={17} className="text-green-300" />
             Available Balance
           </div>
 
-          <div className="rounded-lg border border-amber-300/25 bg-amber-400/10 p-1.5 text-amber-300">
-            <LockKeyhole size={15} />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => fetchWalletData(true)}
+              disabled={refreshing}
+              aria-label="Refresh wallet"
+              className="rounded-lg border border-white/10 p-1.5 text-slate-300 transition hover:bg-white/10 disabled:opacity-50"
+            >
+              <RefreshCw
+                size={14}
+                className={refreshing ? "animate-spin" : ""}
+              />
+            </button>
+
+            <div className="rounded-lg border border-amber-300/25 bg-amber-400/10 p-1.5 text-amber-300">
+              <LockKeyhole size={15} />
+            </div>
           </div>
         </div>
 
-        {/* Middle Row: Balance Left + 3D Coin Box Right */}
         <div className="relative z-10 mt-3 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1">
               <IndianRupee size={24} className="text-green-300" />
-              <span className="text-4xl font-black tracking-tight text-white sm:text-5xl">
-                {walletBalance.toLocaleString("en-IN", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
+
+              <span className="text-3xl font-black tracking-tight text-white sm:text-5xl">
+                {loading ? "—" : formatAmount(walletBalance)}
               </span>
             </div>
 
@@ -235,12 +396,11 @@ export default function WalletPage() {
           <AnimatedCoinVault3D />
         </div>
 
-        {/* Action Buttons */}
         <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             disabled
-            className="spl-cta-emerald flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs sm:text-sm"
+            className="spl-cta-emerald flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs opacity-60 sm:text-sm"
           >
             <ArrowDownToLine size={16} />
             Withdraw
@@ -249,7 +409,7 @@ export default function WalletPage() {
           <button
             type="button"
             disabled
-            className="spl-cta-ghost flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs sm:text-sm"
+            className="spl-cta-ghost flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs opacity-60 sm:text-sm"
           >
             <History size={16} />
             Withdrawal History
@@ -262,7 +422,7 @@ export default function WalletPage() {
         </div>
       </div>
 
-      {/* Wallet Statistics (3 Compact Columns in One Row) */}
+      {/* Wallet Statistics */}
       <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
         <StatCard
           title="Earnings"
@@ -270,12 +430,14 @@ export default function WalletPage() {
           icon={ArrowDownLeft}
           theme="green"
         />
+
         <StatCard
           title="Pending"
           amount={pendingRewards}
           icon={Clock}
           theme="gold"
         />
+
         <StatCard
           title="Withdrawn"
           amount={totalWithdrawn}
@@ -302,7 +464,6 @@ export default function WalletPage() {
           </div>
         </div>
 
-        {/* Filter Pills */}
         <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
           {["All", "Received", "Withdrawals"].map((filter) => (
             <button
@@ -320,9 +481,15 @@ export default function WalletPage() {
           ))}
         </div>
 
-        {/* Transactions List / Empty State */}
         <div className="mt-3 space-y-2.5">
-          {filteredTransactions.length > 0 ? (
+          {loading ? (
+            <div className="flex items-center justify-center rounded-2xl border border-dashed border-sky-300/20 bg-black/25 px-4 py-8 text-center">
+              <RefreshCw size={18} className="animate-spin text-green-300" />
+              <span className="ml-2 text-xs text-slate-400">
+                Loading transactions...
+              </span>
+            </div>
+          ) : filteredTransactions.length > 0 ? (
             filteredTransactions.map((item) => (
               <div
                 key={item.id}
@@ -344,16 +511,17 @@ export default function WalletPage() {
                   </div>
 
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-white sm:text-sm">
+                    <p className="truncate text-xs font-bold capitalize text-white sm:text-sm">
                       {item.title}
                     </p>
+
                     <p className="truncate text-[11px] text-slate-400">
                       {item.subtitle}
                     </p>
                   </div>
                 </div>
 
-                <div className="text-right">
+                <div className="shrink-0 text-right">
                   <p
                     className={`text-sm font-black ${
                       item.type === "credit"
@@ -362,9 +530,12 @@ export default function WalletPage() {
                     }`}
                   >
                     {item.type === "credit" ? "+" : "-"}₹
-                    {Number(item.amount).toFixed(2)}
+                    {formatAmount(item.amount)}
                   </p>
-                  <p className="text-[10px] text-slate-400">{item.status}</p>
+
+                  <p className="text-[10px] capitalize text-slate-400">
+                    {item.status}
+                  </p>
                 </div>
               </div>
             ))
@@ -379,7 +550,7 @@ export default function WalletPage() {
               </h3>
 
               <p className="mx-auto mt-1 max-w-xs text-xs text-slate-400">
-                Your campaign rewards and withdrawal records will appear here once wallet services are connected.
+                Your campaign rewards and withdrawal records will appear here once wallet transactions are recorded.
               </p>
             </div>
           )}
@@ -417,6 +588,7 @@ export default function WalletPage() {
               <p className="truncate text-xs font-bold text-white">
                 {method.name}
               </p>
+
               <p className="mt-0.5 truncate text-[10px] text-slate-400">
                 {method.detail}
               </p>
