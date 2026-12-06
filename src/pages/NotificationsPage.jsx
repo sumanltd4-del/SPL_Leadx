@@ -1,5 +1,7 @@
+
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useNavigate } from "react-router-dom";
 import {
   Bell,
   Wallet,
@@ -7,37 +9,12 @@ import {
   ShieldCheck,
   Gift,
   CheckCheck,
-  Trash2,
   Inbox,
   Sparkles,
+  RefreshCw,
+  AlertCircle,
 } from "lucide-react";
-
-const initialNotifications = [
-  {
-    id: 1,
-    title: "Welcome to SPL LEADX",
-    message: "Your account notification centre is ready.",
-    category: "account",
-    time: "Welcome",
-    read: false,
-  },
-  {
-    id: 2,
-    title: "Campaign updates",
-    message: "Updates about your submitted leads will appear here.",
-    category: "campaign",
-    time: "Updates",
-    read: false,
-  },
-  {
-    id: 3,
-    title: "Wallet updates",
-    message: "Approved rewards and withdrawal updates will appear here.",
-    category: "wallet",
-    time: "Updates",
-    read: false,
-  },
-];
+import { useNotifications } from "../context/NotificationContext";
 
 const filters = ["All", "Unread", "Account", "Campaign", "Wallet"];
 
@@ -65,21 +42,25 @@ function getCategoryMeta(category) {
         icon: Wallet,
         box: "border-emerald-300/25 bg-emerald-400/15 text-emerald-300",
       };
+
     case "campaign":
       return {
         icon: BriefcaseBusiness,
         box: "border-sky-300/25 bg-sky-400/15 text-sky-300",
       };
+
     case "reward":
       return {
         icon: Gift,
         box: "border-amber-300/25 bg-amber-400/15 text-amber-300",
       };
+
     case "account":
       return {
         icon: ShieldCheck,
         box: "border-amber-300/25 bg-amber-400/15 text-amber-300",
       };
+
     default:
       return {
         icon: Bell,
@@ -88,34 +69,87 @@ function getCategoryMeta(category) {
   }
 }
 
-export default function NotificationsPage() {
-  const [notifications, setNotifications] = React.useState(initialNotifications);
-  const [activeFilter, setActiveFilter] = React.useState("All");
+function formatNotificationTime(date) {
+  if (!date) return "";
 
-  const unreadCount = notifications.filter((item) => !item.read).length;
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) return "";
+
+  return parsedDate.toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+export default function NotificationsPage() {
+  const navigate = useNavigate();
+
+  const {
+    notifications,
+    loading,
+    error,
+    unreadCount,
+    fetchNotifications,
+    markAsRead,
+    markAllAsRead,
+  } = useNotifications();
+
+  const [activeFilter, setActiveFilter] = React.useState("All");
+  const [actionLoading, setActionLoading] = React.useState(false);
 
   const filteredNotifications = notifications.filter((item) => {
-    if (activeFilter === "Unread") return !item.read;
-    if (activeFilter === "Account") return item.category === "account";
-    if (activeFilter === "Campaign") return item.category === "campaign";
-    if (activeFilter === "Wallet") return item.category === "wallet";
+    const category = (item.type || "general").toLowerCase();
+
+    if (activeFilter === "Unread") return !item.is_read;
+    if (activeFilter === "Account") return category === "account";
+    if (activeFilter === "Campaign") return category === "campaign";
+
+    if (activeFilter === "Wallet") {
+      return category === "wallet" || category === "reward";
+    }
+
     return true;
   });
 
-  const markAllRead = () => {
-    setNotifications((previous) =>
-      previous.map((item) => ({ ...item, read: true }))
-    );
+  const handleMarkAllRead = async () => {
+    if (unreadCount === 0 || actionLoading) return;
+
+    setActionLoading(true);
+
+    try {
+      const result = await markAllAsRead();
+
+      if (result?.error) {
+        console.error(result.error);
+      }
+    } finally {
+      setActionLoading(false);
+    }
   };
 
-  const markRead = (id) => {
-    setNotifications((previous) =>
-      previous.map((item) => (item.id === id ? { ...item, read: true } : item))
-    );
-  };
+  const handleNotificationClick = async (item) => {
+    if (actionLoading) return;
 
-  const clearNotifications = () => {
-    setNotifications([]);
+    if (!item.is_read) {
+      const result = await markAsRead(item.id);
+
+      if (result?.error) {
+        console.error("Unable to mark notification as read:", result.error);
+        return;
+      }
+    }
+
+    if (
+      item.action_url &&
+      item.action_url.startsWith("/") &&
+      !item.action_url.startsWith("//")
+    ) {
+      navigate(item.action_url);
+    }
   };
 
   return (
@@ -149,15 +183,16 @@ export default function NotificationsPage() {
 
         <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-amber-300/25 bg-amber-400/10 text-amber-300 shadow-[0_0_20px_rgba(245,196,81,0.12)]">
           <Bell size={22} />
+
           {unreadCount > 0 && (
             <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border border-emerald-200/50 bg-gradient-to-r from-green-400 to-emerald-500 px-1 text-[10px] font-black text-slate-950">
-              {unreadCount}
+              {unreadCount > 99 ? "99+" : unreadCount}
             </span>
           )}
         </div>
       </motion.div>
 
-      {/* Unread Summary Strip */}
+      {/* Unread Summary */}
       <motion.div
         variants={itemFadeUp}
         className="spl-panel flex items-center justify-between gap-3 rounded-2xl p-3.5 sm:p-4"
@@ -166,6 +201,7 @@ export default function NotificationsPage() {
           <p className="text-xs font-extrabold text-white sm:text-sm">
             {unreadCount} unread notifications
           </p>
+
           <p className="mt-0.5 truncate text-[11px] text-slate-400">
             Keep track of your latest updates.
           </p>
@@ -174,8 +210,8 @@ export default function NotificationsPage() {
         <motion.button
           whileTap={{ scale: 0.96 }}
           type="button"
-          onClick={markAllRead}
-          disabled={unreadCount === 0}
+          onClick={handleMarkAllRead}
+          disabled={unreadCount === 0 || actionLoading}
           className="spl-cta-ghost flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <CheckCheck size={15} />
@@ -183,7 +219,7 @@ export default function NotificationsPage() {
         </motion.button>
       </motion.div>
 
-      {/* Filter Pills */}
+      {/* Filters */}
       <motion.div
         variants={itemFadeUp}
         className="flex gap-2 overflow-x-auto pb-1"
@@ -204,94 +240,118 @@ export default function NotificationsPage() {
         ))}
       </motion.div>
 
-      {/* Notifications List */}
-      <motion.div variants={itemFadeUp} className="space-y-3">
-        <AnimatePresence mode="popLayout">
-          {filteredNotifications.length > 0 ? (
-            filteredNotifications.map((item) => {
-              const meta = getCategoryMeta(item.category);
-              const Icon = meta.icon;
-
-              return (
-                <motion.button
-                  layout
-                  key={item.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  whileTap={{ scale: 0.99 }}
-                  type="button"
-                  onClick={() => markRead(item.id)}
-                  className={`flex w-full items-start gap-3.5 rounded-2xl border p-3.5 text-left transition sm:p-4 ${
-                    item.read
-                      ? "border-sky-300/15 bg-[#071324]/85 hover:border-sky-300/30"
-                      : "border-emerald-300/30 bg-gradient-to-br from-[#0b2729] via-[#08182e] to-[#050c18] shadow-[0_10px_28px_rgba(0,0,0,0.3)] hover:border-emerald-300/45"
-                  }`}
-                >
-                  <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${meta.box}`}
-                  >
-                    <Icon size={18} />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="truncate text-xs font-extrabold text-white sm:text-sm">
-                        {item.title}
-                      </h3>
-                      {!item.read && (
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_#4ade80]" />
-                      )}
-                    </div>
-
-                    <p className="mt-1 text-xs leading-relaxed text-slate-300/85">
-                      {item.message}
-                    </p>
-
-                    <p className="mt-1.5 text-[11px] font-semibold text-slate-400">
-                      {item.time}
-                    </p>
-                  </div>
-                </motion.button>
-              );
-            })
-          ) : (
-            <motion.div
-              key="empty-notifications"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="spl-panel rounded-3xl px-5 py-11 text-center"
-            >
-              <Inbox size={32} className="mx-auto text-slate-500" />
-              <h3 className="mt-3 text-sm font-bold text-white">
-                No notifications found
-              </h3>
-              <p className="mt-1 text-xs text-slate-400">
-                There are no notifications in this section.
-              </p>
-            </motion.div>
-          )}
-        </AnimatePresence>
+      {/* Refresh */}
+      <motion.div variants={itemFadeUp} className="flex justify-end">
+        <button
+          type="button"
+          onClick={fetchNotifications}
+          disabled={loading}
+          className="flex items-center gap-2 text-xs font-semibold text-sky-300 transition hover:text-white disabled:opacity-50"
+        >
+          <RefreshCw
+            size={14}
+            className={loading ? "animate-spin" : ""}
+          />
+          Refresh notifications
+        </button>
       </motion.div>
 
-      {/* Clear All Button */}
-      {notifications.length > 0 && (
-        <motion.div variants={itemFadeUp}>
-          <motion.button
-            whileTap={{ scale: 0.985 }}
-            type="button"
-            onClick={clearNotifications}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-red-500/25 bg-red-500/10 py-3 text-xs font-bold text-red-300 transition hover:bg-red-500/15 sm:text-sm"
-          >
-            <Trash2 size={16} />
-            Clear all notifications
-          </motion.button>
-        </motion.div>
+      {/* Error */}
+      {error && (
+        <div className="flex items-center gap-2 rounded-xl border border-red-400/20 bg-red-500/10 p-3 text-xs text-red-300">
+          <AlertCircle size={16} />
+          {error}
+        </div>
       )}
 
+      {/* Notifications */}
+      <motion.div variants={itemFadeUp} className="space-y-3">
+        {loading && notifications.length === 0 ? (
+          <div className="spl-panel rounded-2xl p-8 text-center text-sm text-slate-400">
+            <RefreshCw size={22} className="mx-auto mb-3 animate-spin" />
+            Loading notifications...
+          </div>
+        ) : (
+          <AnimatePresence mode="popLayout">
+            {filteredNotifications.length > 0 ? (
+              filteredNotifications.map((item) => {
+                const meta = getCategoryMeta(item.type);
+                const Icon = meta.icon;
+
+                return (
+                  <motion.button
+                    layout
+                    key={item.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    whileTap={{ scale: 0.99 }}
+                    type="button"
+                    onClick={() => handleNotificationClick(item)}
+                    className={`flex w-full items-start gap-3.5 rounded-2xl border p-3.5 text-left transition sm:p-4 ${
+                      item.is_read
+                        ? "border-sky-300/15 bg-[#071324]/85 hover:border-sky-300/30"
+                        : "border-emerald-300/30 bg-gradient-to-br from-[#0b2729] via-[#08182e] to-[#050c18] shadow-[0_10px_28px_rgba(0,0,0,0.3)] hover:border-emerald-300/45"
+                    }`}
+                  >
+                    <div
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${meta.box}`}
+                    >
+                      <Icon size={18} />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="truncate text-xs font-extrabold text-white sm:text-sm">
+                          {item.title}
+                        </h3>
+
+                        {!item.is_read && (
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_#4ade80]" />
+                        )}
+                      </div>
+
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300/85">
+                        {item.message}
+                      </p>
+
+                      <p className="mt-1.5 text-[11px] font-semibold text-slate-400">
+                        {formatNotificationTime(item.created_at)}
+                      </p>
+
+                      {item.action_url && (
+                        <p className="mt-2 text-[10px] font-bold text-emerald-300">
+                          Tap to view details →
+                        </p>
+                      )}
+                    </div>
+                  </motion.button>
+                );
+              })
+            ) : (
+              <motion.div
+                key="empty-notifications"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="spl-panel rounded-3xl px-5 py-11 text-center"
+              >
+                <Inbox size={32} className="mx-auto text-slate-500" />
+
+                <h3 className="mt-3 text-sm font-bold text-white">
+                  No notifications found
+                </h3>
+
+                <p className="mt-1 text-xs text-slate-400">
+                  Your latest account updates will appear here.
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
+      </motion.div>
+
       <p className="text-center text-[11px] leading-5 text-slate-500">
-        These are temporary sample notifications. Live notifications will be
-        connected to the SPL LEADX backend later.
+        SPL LEADX · Secure account notifications
       </p>
     </motion.div>
   );
