@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+
+import React, { useState, memo } from "react";
 import {
   Routes,
   Route,
@@ -62,22 +63,11 @@ const mobileNavigation = [
   { label: "Profile", path: "/app/profile", icon: UserRound },
 ];
 
-const pageVariants = {
-  initial: { opacity: 0, y: 14, scale: 0.992 },
-  animate: { opacity: 1, y: 0, scale: 1 },
-  exit: { opacity: 0, y: -10, scale: 0.995 },
-};
-
-const pageTransition = {
-  duration: 0.24,
-  ease: [0.22, 1, 0.36, 1],
-};
-
 /* =========================================
    SHARED BRAND MARK
 ========================================= */
 
-function BrandMark({ size = "large" }) {
+const BrandMark = memo(function BrandMark({ size = "large" }) {
   const small = size === "small";
 
   return (
@@ -91,37 +81,17 @@ function BrandMark({ size = "large" }) {
       <span className="spl-brand-dot" />
     </div>
   );
-}
+});
 
 /* =========================================
-   USER APPLICATION LAYOUT
+   REUSABLE NAVIGATION
 ========================================= */
 
-function UserLayout() {
-  const { user, logout } = useAuth();
-  const location = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  const currentPage =
-    location.pathname.endsWith("/legal")
-      ? "Legal & Policies"
-      : location.pathname.endsWith("/security")
-      ? "Security & Account"
-      : navigation.find(
-          (item) =>
-            item.path === location.pathname ||
-            (item.path !== "/app" && location.pathname.startsWith(item.path))
-        )?.label || "Dashboard";
-
-  const displayName =
-    user?.user_metadata?.full_name ||
-    user?.user_metadata?.name ||
-    user?.email ||
-    "User Account";
-
-  const avatarLetter = displayName.charAt(0).toUpperCase();
-
-  const NavItems = ({ mobile = false }) => (
+const NavItems = memo(function NavItems({
+  mobile = false,
+  onNavigate,
+}) {
+  return (
     <nav className="space-y-1.5">
       {navigation.map((item) => {
         const Icon = item.icon;
@@ -131,26 +101,108 @@ function UserLayout() {
             key={item.path}
             to={item.path}
             end={item.path === "/app"}
-            onClick={() => setMenuOpen(false)}
+            onClick={onNavigate}
             className={({ isActive }) =>
-              `group flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold transition-all duration-200 ${
+              `group flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold transition-colors duration-150 ${
                 isActive
-                  ? "border-green-300/25 bg-gradient-to-r from-green-400/15 to-sky-400/[0.08] text-green-300 shadow-[0_0_22px_rgba(34,197,94,0.08)]"
+                  ? "border-green-300/25 bg-gradient-to-r from-green-400/15 to-sky-400/[0.08] text-green-300"
                   : "border-transparent text-slate-400 hover:border-sky-300/10 hover:bg-white/[0.04] hover:text-white"
               } ${mobile ? "w-full" : ""}`
             }
           >
             <Icon size={18} className="shrink-0" />
+
             <span>{item.label}</span>
+
             <ChevronRight
               size={14}
-              className="ml-auto opacity-0 transition group-hover:translate-x-1 group-hover:opacity-60"
+              className="ml-auto opacity-0 transition-opacity group-hover:opacity-60"
             />
           </NavLink>
         );
       })}
     </nav>
   );
+});
+
+/* =========================================
+   MOBILE BOTTOM NAVIGATION
+========================================= */
+
+const BottomNavigation = memo(function BottomNavigation() {
+  return (
+    <nav className="spl-bottom-nav fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 px-1 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 lg:hidden">
+      {mobileNavigation.map((item) => {
+        const Icon = item.icon;
+
+        return (
+          <NavLink
+            key={item.path}
+            to={item.path}
+            end={item.path === "/app"}
+            className={({ isActive }) =>
+              `relative flex flex-col items-center gap-1 rounded-xl py-1.5 text-[10px] font-semibold transition-colors duration-150 ${
+                isActive
+                  ? "spl-bottom-active"
+                  : "text-slate-500 hover:text-slate-200"
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                {isActive && (
+                  <span className="absolute -top-2 h-[3px] w-8 rounded-full bg-green-400 shadow-[0_0_10px_rgba(74,222,128,0.65)]" />
+                )}
+
+                <span
+                  className={`flex h-8 w-10 items-center justify-center rounded-xl ${
+                    isActive ? "bg-green-400/10" : ""
+                  }`}
+                >
+                  <Icon size={19} />
+                </span>
+
+                <span>{item.label}</span>
+              </>
+            )}
+          </NavLink>
+        );
+      })}
+    </nav>
+  );
+});
+
+/* =========================================
+   USER APPLICATION LAYOUT
+========================================= */
+
+function UserLayout() {
+  const { user, logout } = useAuth();
+  const location = useLocation();
+
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const closeMenu = () => setMenuOpen(false);
+
+  const currentPage =
+    location.pathname.endsWith("/legal")
+      ? "Legal & Policies"
+      : location.pathname.endsWith("/security")
+      ? "Security & Account"
+      : navigation.find(
+          (item) =>
+            item.path === location.pathname ||
+            (item.path !== "/app" &&
+              location.pathname.startsWith(item.path))
+        )?.label || "Dashboard";
+
+  const displayName =
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.name ||
+    user?.email ||
+    "User Account";
+
+  const avatarLetter = displayName.charAt(0).toUpperCase();
 
   return (
     <div className="spl-app-shell min-h-screen bg-[#040914] text-white">
@@ -176,7 +228,7 @@ function UserLayout() {
           border: 1px solid rgba(125, 211, 252, 0.35);
           box-shadow:
             inset 0 1px 0 rgba(255, 255, 255, 0.16),
-            0 0 25px rgba(14, 165, 233, 0.16);
+            0 0 18px rgba(14, 165, 233, 0.12);
         }
 
         .spl-brand-mark > span:first-of-type {
@@ -195,7 +247,6 @@ function UserLayout() {
           border: 1px solid rgba(74, 222, 128, 0.48);
           border-radius: 50%;
           transform: rotate(-35deg);
-          box-shadow: 0 0 12px rgba(74, 222, 128, 0.14);
         }
 
         .spl-brand-dot {
@@ -206,38 +257,44 @@ function UserLayout() {
           height: 5px;
           border-radius: 50%;
           background: #fde047;
-          box-shadow: 0 0 10px #fde047;
         }
 
         .spl-header-glass {
-          background: rgba(4, 9, 20, 0.86);
-          backdrop-filter: blur(22px);
-          -webkit-backdrop-filter: blur(22px);
+          background: rgba(4, 9, 20, 0.97);
           border-bottom: 1px solid rgba(125, 211, 252, 0.14);
         }
 
         .spl-bottom-nav {
-          background: rgba(4, 9, 20, 0.94);
-          backdrop-filter: blur(24px);
-          -webkit-backdrop-filter: blur(24px);
+          background: #07111f;
           border-top: 1px solid rgba(125, 211, 252, 0.16);
-          box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.42);
+          box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.3);
         }
 
         .spl-bottom-active {
           color: #86efac;
-          text-shadow: 0 0 14px rgba(74, 222, 128, 0.45);
+          text-shadow: 0 0 10px rgba(74, 222, 128, 0.35);
         }
 
         .spl-avatar {
           background: linear-gradient(145deg, rgba(14, 165, 233, 0.24), rgba(34, 197, 94, 0.18));
           border: 1px solid rgba(125, 211, 252, 0.28);
-          box-shadow: 0 0 20px rgba(14, 165, 233, 0.12);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .spl-app-shell *,
+          .spl-app-shell *::before,
+          .spl-app-shell *::after {
+            scroll-behavior: auto !important;
+            transition-duration: 0.01ms !important;
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+          }
         }
       `}</style>
 
       <div className="flex min-h-screen">
         {/* DESKTOP SIDEBAR */}
+
         <aside className="spl-sidebar sticky top-0 hidden h-screen w-[260px] shrink-0 flex-col p-5 lg:flex">
           <NavLink to="/app" className="mb-8 flex items-center gap-3 px-1">
             <BrandMark />
@@ -246,6 +303,7 @@ function UserLayout() {
               <p className="text-lg font-black tracking-wide text-white">
                 SPL <span className="text-green-400">LEADX</span>
               </p>
+
               <p className="mt-0.5 text-[9px] font-bold tracking-[0.22em] text-slate-400">
                 PARTNER PLATFORM
               </p>
@@ -256,7 +314,8 @@ function UserLayout() {
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
               Main Menu
             </p>
-            <span className="h-1.5 w-1.5 rounded-full bg-green-400 shadow-[0_0_8px_#4ade80]" />
+
+            <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
           </div>
 
           <NavItems />
@@ -272,6 +331,7 @@ function UserLayout() {
                   <p className="truncate text-sm font-bold text-white">
                     {displayName}
                   </p>
+
                   <p className="mt-0.5 text-[10px] text-slate-400">
                     SPL LEADX Partner
                   </p>
@@ -281,7 +341,7 @@ function UserLayout() {
 
             <button
               onClick={logout}
-              className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-red-400 transition hover:bg-red-500/10"
+              className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-red-400 transition-colors hover:bg-red-500/10"
             >
               <LogOut size={18} />
               Logout
@@ -293,15 +353,18 @@ function UserLayout() {
           </div>
         </aside>
 
-        {/* MAIN CONTENT SHELL */}
+        {/* MAIN CONTENT */}
+
         <div className="min-w-0 flex-1">
           {/* TOP HEADER */}
+
           <header className="spl-header-glass sticky top-0 z-30 flex h-[68px] items-center justify-between px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <button
-                onClick={() => setMenuOpen(!menuOpen)}
-                className="rounded-xl border border-sky-300/15 bg-white/[0.04] p-2.5 text-slate-300 transition hover:bg-sky-300/10 hover:text-white lg:hidden"
+                onClick={() => setMenuOpen((previous) => !previous)}
+                className="rounded-xl border border-sky-300/15 bg-white/[0.04] p-2.5 text-slate-300 transition-colors hover:bg-sky-300/10 hover:text-white lg:hidden"
                 aria-label="Toggle menu"
+                aria-expanded={menuOpen}
               >
                 {menuOpen ? <X size={20} /> : <Menu size={20} />}
               </button>
@@ -310,6 +373,7 @@ function UserLayout() {
                 <p className="truncate text-sm font-extrabold text-white">
                   {currentPage}
                 </p>
+
                 <p className="mt-0.5 hidden text-[10px] text-slate-400 sm:block">
                   Your SPL LEADX partner workspace
                 </p>
@@ -319,7 +383,7 @@ function UserLayout() {
             <div className="flex items-center gap-2.5">
               <NavLink
                 to="/app/notifications"
-                className="relative rounded-xl border border-sky-300/15 bg-white/[0.04] p-2.5 text-slate-300 transition hover:border-green-300/35 hover:text-green-300"
+                className="relative rounded-xl border border-sky-300/15 bg-white/[0.04] p-2.5 text-slate-300 transition-colors hover:border-green-300/35 hover:text-green-300"
                 aria-label="Notifications"
               >
                 <Bell size={18} />
@@ -335,31 +399,35 @@ function UserLayout() {
             </div>
           </header>
 
-          {/* MOBILE SLIDE DRAWER */}
+          {/* MOBILE DRAWER */}
+
           <AnimatePresence>
             {menuOpen && (
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm lg:hidden"
-                onClick={() => setMenuOpen(false)}
+                transition={{ duration: 0.12 }}
+                className="fixed inset-0 z-50 bg-black/75 lg:hidden"
+                onClick={closeMenu}
               >
                 <motion.aside
-                  initial={{ x: -300 }}
+                  initial={{ x: -260 }}
                   animate={{ x: 0 }}
-                  exit={{ x: -300 }}
-                  transition={{ duration: 0.24, ease: "easeOut" }}
+                  exit={{ x: -260 }}
+                  transition={{ duration: 0.16, ease: "easeOut" }}
                   className="spl-sidebar flex h-full w-[min(300px,85vw)] flex-col p-5"
                   onClick={(event) => event.stopPropagation()}
                 >
                   <div className="mb-8 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <BrandMark size="small" />
+
                       <div>
                         <p className="font-black text-white">
                           SPL <span className="text-green-400">LEADX</span>
                         </p>
+
                         <p className="text-[9px] tracking-widest text-slate-400">
                           PARTNER PLATFORM
                         </p>
@@ -367,7 +435,7 @@ function UserLayout() {
                     </div>
 
                     <button
-                      onClick={() => setMenuOpen(false)}
+                      onClick={closeMenu}
                       className="rounded-xl border border-white/10 p-2 text-slate-400 hover:bg-white/5"
                       aria-label="Close menu"
                     >
@@ -379,13 +447,14 @@ function UserLayout() {
                     Navigation
                   </p>
 
-                  <NavItems mobile />
+                  <NavItems mobile onNavigate={closeMenu} />
 
                   <div className="mt-auto border-t border-white/10 pt-5">
                     <div className="mb-4 flex items-center gap-3">
                       <div className="spl-avatar flex h-9 w-9 items-center justify-center rounded-xl font-bold text-green-200">
                         {avatarLetter}
                       </div>
+
                       <p className="truncate text-xs text-slate-300">
                         {user?.email || "User Account"}
                       </p>
@@ -393,7 +462,7 @@ function UserLayout() {
 
                     <button
                       onClick={logout}
-                      className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-red-400 transition hover:bg-red-500/10"
+                      className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-red-400 transition-colors hover:bg-red-500/10"
                     >
                       <LogOut size={18} />
                       Logout
@@ -405,83 +474,47 @@ function UserLayout() {
           </AnimatePresence>
 
           {/* PAGE CONTENT */}
+
           <main className="mx-auto min-h-[calc(100vh-68px)] max-w-[1440px] px-4 py-6 pb-28 sm:px-6 sm:py-7 lg:px-8 lg:pb-10">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={location.pathname}
-                variants={pageVariants}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-                transition={pageTransition}
-              >
-                <Routes>
-                  <Route index element={<HomePage />} />
+            <motion.div
+              key={location.pathname}
+              initial={false}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.12 }}
+            >
+              <Routes>
+                <Route index element={<HomePage />} />
 
-                  <Route path="tasks" element={<TasksPage />} />
-                  <Route path="leads" element={<MyLeadsPage />} />
-                  <Route path="wallet" element={<WalletPage />} />
-                  <Route path="referrals" element={<ReferralPage />} />
-                  <Route path="notifications" element={<NotificationsPage />} />
-                  <Route path="support" element={<SupportPage />} />
-                  <Route path="security" element={<SecurityPage />} />
-                  <Route path="legal" element={<LegalPage />} />
+                <Route path="tasks" element={<TasksPage />} />
+                <Route path="leads" element={<MyLeadsPage />} />
+                <Route path="wallet" element={<WalletPage />} />
+                <Route path="referrals" element={<ReferralPage />} />
+                <Route path="notifications" element={<NotificationsPage />} />
+                <Route path="support" element={<SupportPage />} />
+                <Route path="security" element={<SecurityPage />} />
+                <Route path="legal" element={<LegalPage />} />
 
-                  <Route path="profile" element={<ProfilePage />} />
-                  <Route path="profile/personal" element={<PersonalInformationPage />} />
-                  <Route path="profile/bank" element={<BankDetailsPage />} />
-                  <Route path="profile/kyc" element={<KYCPage />} />
-                  <Route path="profile/security" element={<SecurityPage />} />
-                  <Route path="profile/legal" element={<LegalPage />} />
+                <Route path="profile" element={<ProfilePage />} />
+                <Route
+                  path="profile/personal"
+                  element={<PersonalInformationPage />}
+                />
+                <Route path="profile/bank" element={<BankDetailsPage />} />
+                <Route path="profile/kyc" element={<KYCPage />} />
+                <Route path="profile/security" element={<SecurityPage />} />
+                <Route path="profile/legal" element={<LegalPage />} />
 
-                  <Route path="*" element={<Navigate to="/app" replace />} />
-                </Routes>
-              </motion.div>
-            </AnimatePresence>
+                <Route
+                  path="*"
+                  element={<Navigate to="/app" replace />}
+                />
+              </Routes>
+            </motion.div>
           </main>
 
           {/* MOBILE BOTTOM NAVIGATION */}
-          <nav className="spl-bottom-nav fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 px-1 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 lg:hidden">
-            {mobileNavigation.map((item) => {
-              const Icon = item.icon;
 
-              return (
-                <NavLink
-                  key={item.path}
-                  to={item.path}
-                  end={item.path === "/app"}
-                  className={({ isActive }) =>
-                    `relative flex flex-col items-center gap-1 rounded-xl py-1.5 text-[10px] font-semibold transition-all duration-200 ${
-                      isActive
-                        ? "spl-bottom-active"
-                        : "text-slate-500 hover:text-slate-200"
-                    }`
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      {isActive && (
-                        <motion.span
-                          layoutId="spl-active-nav"
-                          className="absolute -top-2 h-[3px] w-8 rounded-full bg-green-400 shadow-[0_0_12px_rgba(74,222,128,0.85)]"
-                        />
-                      )}
-
-                      <span
-                        className={`flex h-8 w-10 items-center justify-center rounded-xl transition ${
-                          isActive ? "bg-green-400/12" : ""
-                        }`}
-                      >
-                        <Icon size={19} />
-                      </span>
-
-                      <span>{item.label}</span>
-                    </>
-                  )}
-                </NavLink>
-              );
-            })}
-          </nav>
+          <BottomNavigation />
         </div>
       </div>
     </div>
