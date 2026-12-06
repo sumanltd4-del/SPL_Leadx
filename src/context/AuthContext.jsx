@@ -1,8 +1,10 @@
+
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -33,19 +35,25 @@ export async function hashSixDigitPin(pin, salt = "spl_leadx_v1") {
     const data = encoder.encode(payload);
     const hashBuffer = await window.crypto.subtle.digest("SHA-256", data);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+
+    return hashArray
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
   }
 
   let hash = 0;
+
   for (let i = 0; i < payload.length; i += 1) {
     hash = (hash << 5) - hash + payload.charCodeAt(i);
     hash |= 0;
   }
+
   return `fallback_${Math.abs(hash)}`;
 }
 
 function savePinHashLocally(email, hash) {
   if (typeof window === "undefined" || !email || !hash) return;
+
   try {
     window.localStorage.setItem(
       `${PIN_CACHE_PREFIX}${email.trim().toLowerCase()}`,
@@ -58,6 +66,7 @@ function savePinHashLocally(email, hash) {
 
 function getLocalPinHash(email) {
   if (typeof window === "undefined" || !email) return null;
+
   try {
     return window.localStorage.getItem(
       `${PIN_CACHE_PREFIX}${email.trim().toLowerCase()}`
@@ -74,63 +83,120 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [roleLoading, setRoleLoading] = useState(true);
 
-  const fetchUserRole = useCallback(async (userId) => {
+  const roleRequestRef = useRef(null);
+  const currentUserIdRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  // Prevent duplicate role requests for the same user.
+  const fetchUserRole = useCallback(async (userId, force = false) => {
     if (!isSupabaseConfigured || !supabase || !userId) {
-      setRole(null);
-      setRoleLoading(false);
+      if (mountedRef.current) {
+        setRole(null);
+        setRoleLoading(false);
+      }
+
       return { role: null, error: null };
     }
 
-    setRoleLoading(true);
-
-    try {
-      const { data, error } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("id", userId)
-        .maybeSingle();
-
-      if (error) throw error;
-
-      const userRole = data?.role || "user";
-      setRole(userRole);
-      setRoleLoading(false);
-
-      return { role: userRole, error: null };
-    } catch (error) {
-      console.error("SPL LEADX Role Verification Error:", error);
-      setRole(null);
-      setRoleLoading(false);
-
-      return { role: null, error };
+    if (
+      !force &&
+      roleRequestRef.current?.userId === userId
+    ) {
+      return roleRequestRef.current.promise;
     }
+
+    if (currentUserIdRef.current !== userId) {
+      currentUserIdRef.current = userId;
+      if (mountedRef.current) setRoleLoading(true);
+    }
+
+    const request = (async () => {
+      try {
+        const { data, error } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("id", userId)
+          .maybeSingle();
+
+        if (error) throw error;
+
+        const userRole = data?.role || "user";
+
+        if (
+          mountedRef.current &&
+          currentUserIdRef.current === userId
+        ) {
+          setRole(userRole);
+          setRoleLoading(false);
+        }
+
+        return { role: userRole, error: null };
+      } catch (error) {
+        console.error("SPL LEADX Role Verification Error:", error);
+
+        if (
+          mountedRef.current &&
+          currentUserIdRef.current === userId
+        ) {
+          setRole(null);
+          setRoleLoading(false);
+        }
+
+        return { role: null, error };
+      }
+    })();
+
+    roleRequestRef.current = {
+      userId,
+      promise: request,
+    };
+
+    const result = await request;
+
+    if (roleRequestRef.current?.promise === request) {
+      roleRequestRef.current = null;
+    }
+
+    return result;
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
+
     if (!isSupabaseConfigured || !supabase) {
       setLoading(false);
       setRoleLoading(false);
-      return;
+
+      return () => {
+        mountedRef.current = false;
+      };
     }
 
-    let mounted = true;
+    let initialized = false;
+    let latestAuthSession = null;
 
     const initializeAuth = async () => {
       try {
         const { data, error } = await supabase.auth.getSession();
 
         if (error) throw error;
-        if (!mounted) return;
+        if (!mountedRef.current) return;
 
-        const currentSession = data.session ?? null;
+        // Auth event may have arrived while getSession was running.
+        const currentSession = latestAuthSession ?? data.session ?? null;
         const currentUser = currentSession?.user ?? null;
-
-        if (currentUser?.email && currentUser?.user_metadata?.pin_hash) {
-          savePinHashLocally(currentUser.email, currentUser.user_metadata.pin_hash);
-        }
 
         setSession(currentSession);
         setUser(currentUser);
+
+        currentUserIdRef.current = currentUser?.id ?? null;
+
+        if (currentUser?.email && currentUser?.user_metadata?.pin_hash) {
+          savePinHashLocally(
+            currentUser.email,
+            currentUser.user_metadata.pin_hash
+          );
+        }
 
         if (currentUser) {
           await fetchUserRole(currentUser.id);
@@ -141,46 +207,63 @@ export function AuthProvider({ children }) {
       } catch (error) {
         console.error("SPL LEADX Auth Error:", error);
 
-        if (mounted) {
+        if (mountedRef.current) {
           setSession(null);
           setUser(null);
           setRole(null);
+          currentUserIdRef.current = null;
           setRoleLoading(false);
         }
       } finally {
-        if (mounted) setLoading(false);
+        initialized = true;
+
+        if (mountedRef.current) {
+          setLoading(false);
+        }
       }
     };
-
-    initializeAuth();
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      if (!mounted) return;
+      if (!mountedRef.current) return;
 
-      const currentSession = newSession ?? null;
+      latestAuthSession = newSession ?? null;
+
+      const currentSession = latestAuthSession;
       const currentUser = currentSession?.user ?? null;
-
-      if (currentUser?.email && currentUser?.user_metadata?.pin_hash) {
-        savePinHashLocally(currentUser.email, currentUser.user_metadata.pin_hash);
-      }
 
       setSession(currentSession);
       setUser(currentUser);
 
+      if (currentUser?.email && currentUser?.user_metadata?.pin_hash) {
+        savePinHashLocally(
+          currentUser.email,
+          currentUser.user_metadata.pin_hash
+        );
+      }
+
       if (currentUser) {
+        currentUserIdRef.current = currentUser.id;
+
         void fetchUserRole(currentUser.id);
       } else {
+        currentUserIdRef.current = null;
+        roleRequestRef.current = null;
+
         setRole(null);
         setRoleLoading(false);
       }
 
-      setLoading(false);
+      if (initialized) {
+        setLoading(false);
+      }
     });
 
+    void initializeAuth();
+
     return () => {
-      mounted = false;
+      mountedRef.current = false;
       subscription.unsubscribe();
     };
   }, [fetchUserRole]);
@@ -199,7 +282,6 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  // Initiate registration with Name, Email & Referral Code (temp password until Step 3)
   const startRegistration = useCallback(
     async ({ name, email, referralCode = "", agreedTerms = false }) => {
       const config = checkConfiguration();
@@ -223,6 +305,7 @@ export function AuthProvider({ children }) {
       }
 
       const cleanEmail = email.trim().toLowerCase();
+
       const randomTempPassword = `SplTemp#${
         typeof window !== "undefined" && window.crypto?.randomUUID
           ? window.crypto.randomUUID().replace(/-/g, "")
@@ -252,7 +335,6 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Full registration fallback
   const register = useCallback(
     async ({ name, email, password, phone = "", referralCode = "" }) => {
       const config = checkConfiguration();
@@ -317,8 +399,10 @@ export function AuthProvider({ children }) {
 
         if (!error && data?.session) {
           setSession(data.session);
+
           const verifiedUser = data.user ?? data.session.user;
           setUser(verifiedUser);
+
           if (verifiedUser?.id) {
             await fetchUserRole(verifiedUser.id);
           }
@@ -392,7 +476,8 @@ export function AuthProvider({ children }) {
               data.user.user_metadata.pin_hash
             );
           }
-          await fetchUserRole(data.user.id);
+
+          // Auth listener handles role verification.
         }
 
         return { data, error };
@@ -400,7 +485,7 @@ export function AuthProvider({ children }) {
         return { data: null, error };
       }
     },
-    [checkConfiguration, fetchUserRole]
+    [checkConfiguration]
   );
 
   const setSixDigitPin = useCallback(
@@ -412,6 +497,7 @@ export function AuthProvider({ children }) {
       }
 
       const cleanPin = String(pin || "").trim();
+
       if (!/^\d{6}$/.test(cleanPin)) {
         return {
           data: null,
@@ -424,7 +510,10 @@ export function AuthProvider({ children }) {
         .toLowerCase();
 
       try {
-        const pinHash = await hashSixDigitPin(cleanPin, "spl_leadx_pin_v1");
+        const pinHash = await hashSixDigitPin(
+          cleanPin,
+          "spl_leadx_pin_v1"
+        );
 
         if (effectiveEmail) {
           savePinHashLocally(effectiveEmail, pinHash);
@@ -439,6 +528,7 @@ export function AuthProvider({ children }) {
 
         if (!error && data?.user) {
           setUser(data.user);
+
           if (data.user.email) {
             savePinHashLocally(data.user.email, pinHash);
           }
@@ -478,12 +568,16 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const enteredHash = await hashSixDigitPin(cleanPin, "spl_leadx_pin_v1");
+        const enteredHash = await hashSixDigitPin(
+          cleanPin,
+          "spl_leadx_pin_v1"
+        );
+
         const localHash = getLocalPinHash(cleanEmail);
 
-        // If user already has an active session matching this email, verify metadata hash
         if (user?.email?.toLowerCase() === cleanEmail) {
           const metaHash = user?.user_metadata?.pin_hash || localHash;
+
           if (!metaHash) {
             return {
               data: null,
@@ -492,13 +586,14 @@ export function AuthProvider({ children }) {
               ),
             };
           }
+
           if (metaHash !== enteredHash) {
             return {
               data: null,
               error: new Error("Incorrect 6-Digit PIN. Please try again."),
             };
           }
-          await fetchUserRole(user.id);
+
           return {
             data: { user, session },
             error: null,
@@ -533,7 +628,7 @@ export function AuthProvider({ children }) {
         return { data: null, error };
       }
     },
-    [checkConfiguration, user, session, fetchUserRole]
+    [checkConfiguration, user, session]
   );
 
   const resetPassword = useCallback(
@@ -606,6 +701,8 @@ export function AuthProvider({ children }) {
         setSession(null);
         setUser(null);
         setRole(null);
+        currentUserIdRef.current = null;
+        roleRequestRef.current = null;
         setRoleLoading(false);
       }
 
@@ -630,9 +727,10 @@ export function AuthProvider({ children }) {
         setUser(data.session?.user ?? null);
 
         if (data.session?.user) {
-          await fetchUserRole(data.session.user.id);
+          await fetchUserRole(data.session.user.id, true);
         } else {
           setRole(null);
+          setRoleLoading(false);
         }
       }
 
@@ -648,8 +746,8 @@ export function AuthProvider({ children }) {
       return { role: null, error: null };
     }
 
-    return fetchUserRole(user.id);
-  }, [user, fetchUserRole]);
+    return fetchUserRole(user.id, true);
+  }, [user?.id, fetchUserRole]);
 
   const value = {
     user,
