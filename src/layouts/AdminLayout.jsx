@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import {
   NavLink,
@@ -32,29 +33,108 @@ import {
   FileCheck2,
   Lock,
   Trash2,
+  Gift,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
 import CampaignsPage from "../pages/CampaignsPage";
 import LeadManagementPage from "../pages/admin/LeadManagementPage";
+import ReferralManagementPage from "../pages/admin/ReferralManagementPage";
 import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 import AdminDeletionRequests from "../components/AdminDeletionRequests";
 
 const adminNavigation = [
-  { label: "Overview", path: "/admin", icon: LayoutDashboard, end: true, group: "MAIN MENU" },
-  { label: "Campaigns", path: "/admin/campaigns", icon: Megaphone, group: "MANAGEMENT" },
-  { label: "Users", path: "/admin/users", icon: Users, group: "MANAGEMENT" },
-  { label: "Lead Management", path: "/admin/leads", icon: ClipboardList, group: "MANAGEMENT" },
-  { label: "Wallet & Earnings", path: "/admin/wallet", icon: Wallet, group: "FINANCE" },
-  { label: "Withdrawals", path: "/admin/withdrawals", icon: CreditCard, group: "FINANCE" },
-  { label: "Support Center", path: "/admin/support", icon: MessageCircle, group: "OPERATIONS" },
-  { label: "Notifications", path: "/admin/notifications", icon: Bell, group: "OPERATIONS" },
-  { label: "Analytics", path: "/admin/analytics", icon: BarChart3, group: "OPERATIONS" },
-  { label: "Identity Requests", path: "/admin/identity-requests", icon: FileCheck2, group: "SYSTEM" },
-  { label: "Deletion Requests", path: "/admin/deletion-requests", icon: Trash2, group: "SYSTEM" },
-  { label: "Security & Account", path: "/admin/security", icon: Lock, group: "SYSTEM" },
-  { label: "Admin Settings", path: "/admin/settings", icon: Settings, group: "SYSTEM" },
-  { label: "Activity Logs", path: "/admin/logs", icon: Activity, group: "SYSTEM" },
+  {
+    label: "Overview",
+    path: "/admin",
+    icon: LayoutDashboard,
+    end: true,
+    group: "MAIN MENU",
+  },
+  {
+    label: "Campaigns",
+    path: "/admin/campaigns",
+    icon: Megaphone,
+    group: "MANAGEMENT",
+  },
+  {
+    label: "Users",
+    path: "/admin/users",
+    icon: Users,
+    group: "MANAGEMENT",
+  },
+  {
+    label: "Lead Management",
+    path: "/admin/leads",
+    icon: ClipboardList,
+    group: "MANAGEMENT",
+  },
+  {
+    label: "Referral Management",
+    path: "/admin/referrals",
+    icon: Gift,
+    group: "MANAGEMENT",
+  },
+  {
+    label: "Wallet & Earnings",
+    path: "/admin/wallet",
+    icon: Wallet,
+    group: "FINANCE",
+  },
+  {
+    label: "Withdrawals",
+    path: "/admin/withdrawals",
+    icon: CreditCard,
+    group: "FINANCE",
+  },
+  {
+    label: "Support Center",
+    path: "/admin/support",
+    icon: MessageCircle,
+    group: "OPERATIONS",
+  },
+  {
+    label: "Notifications",
+    path: "/admin/notifications",
+    icon: Bell,
+    group: "OPERATIONS",
+  },
+  {
+    label: "Analytics",
+    path: "/admin/analytics",
+    icon: BarChart3,
+    group: "OPERATIONS",
+  },
+  {
+    label: "Identity Requests",
+    path: "/admin/identity-requests",
+    icon: FileCheck2,
+    group: "SYSTEM",
+  },
+  {
+    label: "Deletion Requests",
+    path: "/admin/deletion-requests",
+    icon: Trash2,
+    group: "SYSTEM",
+  },
+  {
+    label: "Security & Account",
+    path: "/admin/security",
+    icon: Lock,
+    group: "SYSTEM",
+  },
+  {
+    label: "Admin Settings",
+    path: "/admin/settings",
+    icon: Settings,
+    group: "SYSTEM",
+  },
+  {
+    label: "Activity Logs",
+    path: "/admin/logs",
+    icon: Activity,
+    group: "SYSTEM",
+  },
 ];
 
 function AdminSidebar({ closeMenu, onSignOut }) {
@@ -114,6 +194,7 @@ function AdminSidebar({ closeMenu, onSignOut }) {
                     >
                       <Icon size={17} />
                       <span>{item.label}</span>
+
                       {item.label === "Withdrawals" && (
                         <span className="ml-auto h-2 w-2 rounded-full bg-yellow-400" />
                       )}
@@ -130,6 +211,7 @@ function AdminSidebar({ closeMenu, onSignOut }) {
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-yellow-400/10 text-yellow-300">
             <ShieldCheck size={19} />
           </div>
+
           <div className="min-w-0">
             <p className="truncate text-xs font-bold text-white">
               Super Admin
@@ -265,12 +347,48 @@ function AdminOverview() {
 
           <div className="mt-5 space-y-2">
             {[
-              { title: "Campaign Management", desc: "Create and manage offers", path: "/admin/campaigns", icon: Megaphone },
-              { title: "Review Leads", desc: "Monitor lead submissions", path: "/admin/leads", icon: ClipboardList },
-              { title: "Identity Requests", desc: "Approve or reject profile identity changes", path: "/admin/identity-requests", icon: FileCheck2 },
-              { title: "Deletion Requests", desc: "Review user account deletion requests", path: "/admin/deletion-requests", icon: Trash2 },
-              { title: "Withdrawal Requests", desc: "Review payout requests", path: "/admin/withdrawals", icon: CreditCard },
-              { title: "Platform Settings", desc: "Configure system options", path: "/admin/settings", icon: Settings },
+              {
+                title: "Campaign Management",
+                desc: "Create and manage offers",
+                path: "/admin/campaigns",
+                icon: Megaphone,
+              },
+              {
+                title: "Review Leads",
+                desc: "Monitor lead submissions",
+                path: "/admin/leads",
+                icon: ClipboardList,
+              },
+              {
+                title: "Referral Management",
+                desc: "Review referrals and ₹50 rewards",
+                path: "/admin/referrals",
+                icon: Gift,
+              },
+              {
+                title: "Identity Requests",
+                desc: "Approve or reject profile identity changes",
+                path: "/admin/identity-requests",
+                icon: FileCheck2,
+              },
+              {
+                title: "Deletion Requests",
+                desc: "Review user account deletion requests",
+                path: "/admin/deletion-requests",
+                icon: Trash2,
+              },
+              {
+                title: "Withdrawal Requests",
+                desc: "Review payout requests",
+                path: "/admin/withdrawals",
+                icon: CreditCard,
+              },
+              {
+                title: "Platform Settings",
+                desc: "Configure system options",
+                path: "/admin/settings",
+                icon: Settings,
+              },
             ].map((item) => {
               const Icon = item.icon;
 
@@ -310,10 +428,15 @@ function AdminSecurityOverview() {
       <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6">
         <div className="flex items-center gap-2.5 text-yellow-300">
           <Lock size={20} />
-          <h2 className="text-lg font-bold text-white">Security &amp; Account Controls</h2>
+          <h2 className="text-lg font-bold text-white">
+            Security &amp; Account Controls
+          </h2>
         </div>
+
         <p className="mt-2 text-xs leading-6 text-slate-400">
-          Protected identity fields (Account ID, Referral Code, Registration Date) are locked against direct edits, and sensitive personal information updates follow verification and admin review.
+          Protected identity fields (Account ID, Referral Code, Registration
+          Date) are locked against direct edits, and sensitive personal
+          information updates follow verification and admin review.
         </p>
 
         <div className="mt-5 flex flex-wrap gap-3">
@@ -384,6 +507,11 @@ function AdminRoutes() {
       />
 
       <Route
+        path="referrals"
+        element={<ReferralManagementPage />}
+      />
+
+      <Route
         path="wallet"
         element={
           <AdminPlaceholder
@@ -438,10 +566,25 @@ function AdminRoutes() {
         }
       />
 
-      <Route path="identity-requests" element={<AdminPersonalInfoRequests />} />
-      <Route path="personal-info-requests" element={<Navigate to="/admin/identity-requests" replace />} />
-      <Route path="deletion-requests" element={<AdminDeletionRequests />} />
-      <Route path="security" element={<AdminSecurityOverview />} />
+      <Route
+        path="identity-requests"
+        element={<AdminPersonalInfoRequests />}
+      />
+
+      <Route
+        path="personal-info-requests"
+        element={<Navigate to="/admin/identity-requests" replace />}
+      />
+
+      <Route
+        path="deletion-requests"
+        element={<AdminDeletionRequests />}
+      />
+
+      <Route
+        path="security"
+        element={<AdminSecurityOverview />}
+      />
 
       <Route
         path="settings"
@@ -553,6 +696,7 @@ export default function AdminLayout() {
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-yellow-400/10 text-yellow-300">
                 <ShieldCheck size={16} />
               </div>
+
               <span className="hidden text-xs font-bold text-slate-300 sm:block">
                 Super Admin
               </span>
