@@ -40,6 +40,7 @@ import { useAuth } from "../context/AuthContext";
 import CampaignsPage from "../pages/CampaignsPage";
 import LeadManagementPage from "../pages/admin/LeadManagementPage";
 import ReferralManagementPage from "../pages/admin/ReferralManagementPage";
+import WithdrawalsPage from "../pages/admin/WithdrawalsPage";
 import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 import AdminDeletionRequests from "../components/AdminDeletionRequests";
 
@@ -501,15 +502,9 @@ function AdminRoutes() {
         }
       />
 
-      <Route
-        path="leads"
-        element={<LeadManagementPage />}
-      />
+      <Route path="leads" element={<LeadManagementPage />} />
 
-      <Route
-        path="referrals"
-        element={<ReferralManagementPage />}
-      />
+      <Route path="referrals" element={<ReferralManagementPage />} />
 
       <Route
         path="wallet"
@@ -524,13 +519,7 @@ function AdminRoutes() {
 
       <Route
         path="withdrawals"
-        element={
-          <AdminPlaceholder
-            title="Withdrawal Management"
-            description="Review withdrawal requests, verify payment details and manage payout status."
-            icon={CreditCard}
-          />
-        }
+        element={<WithdrawalsPage />}
       />
 
       <Route
