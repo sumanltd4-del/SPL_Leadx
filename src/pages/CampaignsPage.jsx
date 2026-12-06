@@ -9,8 +9,15 @@ import {
   X,
   LoaderCircle,
   RefreshCw,
+  Upload,
+  Image as ImageIcon,
+  Link as LinkIcon,
+  Trash,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+
+const BUCKET_NAME = "campaign-assets";
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 const emptyForm = {
   title: "",
@@ -43,17 +50,14 @@ const inputClass =
 
 const labelClass = "mb-2 block text-xs font-semibold text-slate-400";
 
-// Safely convert database values into text.
 function cleanText(value) {
   return String(value ?? "").trim() || null;
 }
 
-// Safely convert database date into datetime-local format.
 function toDateInput(value) {
   if (!value) return "";
 
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "";
 
   const localDate = new Date(
@@ -63,7 +67,6 @@ function toDateInput(value) {
   return localDate.toISOString().slice(0, 16);
 }
 
-// Safely convert datetime-local value into ISO format.
 function toISOStringOrNull(value) {
   if (!value) return null;
 
@@ -76,7 +79,6 @@ function toISOStringOrNull(value) {
   return date.toISOString();
 }
 
-// Convert nullable database campaign fields into safe form values.
 function normalizeCampaign(campaign) {
   return {
     ...emptyForm,
@@ -96,13 +98,10 @@ function normalizeCampaign(campaign) {
     terms_conditions: String(campaign.terms_conditions ?? ""),
     eligibility: String(campaign.eligibility ?? ""),
     rejection_rules: String(campaign.rejection_rules ?? ""),
-
     start_date: toDateInput(campaign.start_date),
     end_date: toDateInput(campaign.end_date),
-
     status: String(campaign.status ?? "draft"),
     visibility: String(campaign.visibility ?? "all"),
-
     featured: Boolean(campaign.featured),
     top_offer: Boolean(campaign.top_offer),
     is_new: Boolean(campaign.is_new),
@@ -119,7 +118,6 @@ function normalizeCampaign(campaign) {
   };
 }
 
-// Prevent requests from loading forever.
 function withTimeout(promise, milliseconds = 20000) {
   let timeoutId;
 
@@ -150,7 +148,11 @@ export default function CampaignsPage() {
   const [success, setSuccess] = useState("");
   const [form, setForm] = useState({ ...emptyForm });
 
-  // Load campaigns from Supabase.
+  const [uploading, setUploading] = useState({
+    logo_url: false,
+    banner_url: false,
+  });
+
   const loadCampaigns = async () => {
     if (!isSupabaseConfigured || !supabase) {
       setError("Supabase configuration is missing.");
@@ -169,17 +171,12 @@ export default function CampaignsPage() {
           .order("created_at", { ascending: false })
       );
 
-      if (fetchError) {
-        throw fetchError;
-      }
+      if (fetchError) throw fetchError;
 
       setCampaigns(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Campaign loading error:", err);
-
-      setError(
-        err?.message || "Unable to load campaigns. Please try again."
-      );
+      setError(err?.message || "Unable to load campaigns.");
     } finally {
       setLoading(false);
     }
@@ -189,7 +186,6 @@ export default function CampaignsPage() {
     loadCampaigns();
   }, []);
 
-  // Update form fields.
   const updateField = (name, value) => {
     setForm((previous) => ({
       ...previous,
@@ -197,30 +193,115 @@ export default function CampaignsPage() {
     }));
   };
 
-  // Open create campaign modal.
   const openCreate = () => {
     setEditingId(null);
     setForm({ ...emptyForm });
     setError("");
     setSuccess("");
+    setUploading({ logo_url: false, banner_url: false });
     setModalOpen(true);
   };
 
-  // Open edit campaign modal safely.
   const openEdit = (campaign) => {
     setEditingId(campaign.id);
     setForm(normalizeCampaign(campaign));
-
     setError("");
     setSuccess("");
+    setUploading({ logo_url: false, banner_url: false });
     setModalOpen(true);
   };
 
-  // Create or update campaign.
+  // Upload logo or banner to Supabase Storage.
+  const uploadImage = async (field, file) => {
+    if (!file) return;
+
+    if (!isSupabaseConfigured || !supabase) {
+      setError("Supabase configuration is missing.");
+      return;
+    }
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    if (!allowedTypes.includes(file.type)) {
+      setError("Only JPG, PNG and WebP images are allowed.");
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE) {
+      setError("Image size must be 5 MB or less.");
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+
+    setUploading((previous) => ({
+      ...previous,
+      [field]: true,
+    }));
+
+    try {
+      const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
+
+      const uniqueId =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+      const filePath = `campaigns/${field}/${uniqueId}.${extension}`;
+
+      const { data, error: uploadError } = await withTimeout(
+        supabase.storage
+          .from(BUCKET_NAME)
+          .upload(filePath, file, {
+            cacheControl: "3600",
+            upsert: false,
+            contentType: file.type,
+          }),
+        60000
+      );
+
+      if (uploadError) throw uploadError;
+
+      const { data: publicData } = supabase.storage
+        .from(BUCKET_NAME)
+        .getPublicUrl(data.path);
+
+      if (!publicData?.publicUrl) {
+        throw new Error("Unable to generate public image URL.");
+      }
+
+      updateField(field, publicData.publicUrl);
+
+      setSuccess(
+        field === "logo_url"
+          ? "Logo uploaded successfully. Save the campaign to apply it."
+          : "Banner uploaded successfully. Save the campaign to apply it."
+      );
+    } catch (err) {
+      console.error("Campaign image upload error:", err);
+
+      setError(
+        err?.message ||
+          "Image upload failed. Please check Storage permissions."
+      );
+    } finally {
+      setUploading((previous) => ({
+        ...previous,
+        [field]: false,
+      }));
+    }
+  };
+
   const saveCampaign = async (event) => {
     event.preventDefault();
 
     if (saving) return;
+
+    if (uploading.logo_url || uploading.banner_url) {
+      setError("Please wait until image upload finishes.");
+      return;
+    }
 
     if (!isSupabaseConfigured || !supabase) {
       setError("Supabase configuration is missing.");
@@ -241,7 +322,6 @@ export default function CampaignsPage() {
     try {
       const payload = {
         title: campaignTitle,
-
         campaign_code: cleanText(form.campaign_code),
         provider: cleanText(form.provider),
         category: cleanText(form.category),
@@ -284,13 +364,14 @@ export default function CampaignsPage() {
         updated_at: new Date().toISOString(),
       };
 
-      // Validate submission limits.
       if (
         payload.max_total_submissions !== null &&
         (!Number.isInteger(payload.max_total_submissions) ||
           payload.max_total_submissions < 0)
       ) {
-        throw new Error("Maximum total submissions must be a valid non-negative whole number.");
+        throw new Error(
+          "Maximum total submissions must be a valid non-negative whole number."
+        );
       }
 
       if (
@@ -298,7 +379,9 @@ export default function CampaignsPage() {
         (!Number.isInteger(payload.max_partner_submissions) ||
           payload.max_partner_submissions < 0)
       ) {
-        throw new Error("Maximum per-partner submissions must be a valid non-negative whole number.");
+        throw new Error(
+          "Maximum per-partner submissions must be a valid non-negative whole number."
+        );
       }
 
       let request;
@@ -320,9 +403,7 @@ export default function CampaignsPage() {
 
       const { data, error: saveError } = await withTimeout(request);
 
-      if (saveError) {
-        throw saveError;
-      }
+      if (saveError) throw saveError;
 
       if (!data) {
         throw new Error(
@@ -340,21 +421,17 @@ export default function CampaignsPage() {
       setEditingId(null);
       setForm({ ...emptyForm });
 
-      // Wait for the refreshed list to finish loading.
       await loadCampaigns();
     } catch (err) {
       console.error("Campaign save error:", err);
-
       setError(
-        err?.message ||
-          "Something went wrong while saving the campaign."
+        err?.message || "Something went wrong while saving the campaign."
       );
     } finally {
       setSaving(false);
     }
   };
 
-  // Delete campaign.
   const deleteCampaign = async (campaign) => {
     if (!isSupabaseConfigured || !supabase) {
       setError("Supabase configuration is missing.");
@@ -381,9 +458,7 @@ export default function CampaignsPage() {
           .select("id")
       );
 
-      if (deleteError) {
-        throw deleteError;
-      }
+      if (deleteError) throw deleteError;
 
       if (!data || data.length === 0) {
         throw new Error(
@@ -392,16 +467,13 @@ export default function CampaignsPage() {
       }
 
       setSuccess("Campaign deleted successfully.");
-
       await loadCampaigns();
     } catch (err) {
       console.error("Campaign delete error:", err);
-
       setError(err?.message || "Unable to delete campaign.");
     }
   };
 
-  // Change campaign status.
   const changeStatus = async (campaign, status) => {
     if (!isSupabaseConfigured || !supabase) {
       setError("Supabase configuration is missing.");
@@ -424,27 +496,20 @@ export default function CampaignsPage() {
           .single()
       );
 
-      if (updateError) {
-        throw updateError;
-      }
+      if (updateError) throw updateError;
 
       if (!data) {
         throw new Error("Campaign status was not updated.");
       }
 
       setSuccess("Campaign status updated.");
-
       await loadCampaigns();
     } catch (err) {
       console.error("Campaign status error:", err);
-
-      setError(
-        err?.message || "Unable to update campaign status."
-      );
+      setError(err?.message || "Unable to update campaign status.");
     }
   };
 
-  // Search and filter campaigns.
   const filteredCampaigns = campaigns.filter((campaign) => {
     const term = search.toLowerCase().trim();
 
@@ -468,6 +533,122 @@ export default function CampaignsPage() {
     draft: "bg-slate-400/10 text-slate-300 border-slate-400/20",
     paused: "bg-yellow-400/10 text-yellow-300 border-yellow-400/20",
     completed: "bg-blue-400/10 text-blue-300 border-blue-400/20",
+  };
+
+  // Reusable image uploader for logo and banner.
+  const renderImageUploader = (field, title, description) => {
+    const imageUrl = form[field] || "";
+    const isUploading = uploading[field];
+
+    return (
+      <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.025] p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-bold text-white">{title}</p>
+            <p className="mt-1 text-[11px] text-slate-500">
+              {description}
+            </p>
+          </div>
+
+          <ImageIcon size={20} className="text-yellow-300" />
+        </div>
+
+        {imageUrl ? (
+          <div
+            className={`relative overflow-hidden rounded-xl border border-white/10 bg-[#101827] ${
+              field === "banner_url" ? "aspect-[16/6]" : "h-32 w-32"
+            }`}
+          >
+            <img
+              src={imageUrl}
+              alt={title}
+              className="h-full w-full object-cover"
+              onError={(event) => {
+                event.currentTarget.style.opacity = "0.25";
+              }}
+            />
+
+            <button
+              type="button"
+              onClick={() => updateField(field, "")}
+              disabled={isUploading || saving}
+              className="absolute right-2 top-2 rounded-lg border border-red-400/30 bg-black/75 p-2 text-red-300 hover:bg-red-500/20 disabled:opacity-50"
+              title="Remove image"
+            >
+              <Trash size={15} />
+            </button>
+          </div>
+        ) : (
+          <div
+            className={`flex items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#101827] text-slate-600 ${
+              field === "banner_url"
+                ? "aspect-[16/6] w-full"
+                : "h-32 w-32"
+            }`}
+          >
+            <div className="text-center">
+              <ImageIcon size={26} className="mx-auto" />
+              <p className="mt-2 text-[10px]">No image selected</p>
+            </div>
+          </div>
+        )}
+
+        <label
+          className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-yellow-400/25 bg-yellow-400/10 px-4 py-3 text-xs font-bold text-yellow-300 transition hover:bg-yellow-400/15 ${
+            isUploading || saving ? "pointer-events-none opacity-50" : ""
+          }`}
+        >
+          {isUploading ? (
+            <>
+              <LoaderCircle size={16} className="animate-spin" />
+              Uploading image...
+            </>
+          ) : (
+            <>
+              <Upload size={16} />
+              {imageUrl ? "Replace Image" : "Upload From Gallery"}
+            </>
+          )}
+
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            disabled={isUploading || saving}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+
+              if (file) uploadImage(field, file);
+
+              // Allow selecting the same file again.
+              event.target.value = "";
+            }}
+          />
+        </label>
+
+        <div>
+          <label className="mb-2 flex items-center gap-2 text-[11px] font-semibold text-slate-400">
+            <LinkIcon size={13} />
+            Or paste image URL
+          </label>
+
+          <input
+            type="url"
+            value={imageUrl}
+            onChange={(event) =>
+              updateField(field, event.target.value)
+            }
+            className={inputClass}
+            placeholder="https://example.com/image.png"
+            disabled={isUploading}
+          />
+        </div>
+
+        <p className="text-[10px] leading-5 text-slate-600">
+          JPG, PNG or WebP • Maximum 5 MB
+        </p>
+      </div>
+    );
   };
 
   return (
@@ -506,22 +687,13 @@ export default function CampaignsPage() {
         </div>
       )}
 
-      {/* Campaign Statistics */}
+      {/* Statistics */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           ["Total", campaigns.length],
-          [
-            "Live",
-            campaigns.filter((c) => c.status === "live").length,
-          ],
-          [
-            "Draft",
-            campaigns.filter((c) => c.status === "draft").length,
-          ],
-          [
-            "Paused",
-            campaigns.filter((c) => c.status === "paused").length,
-          ],
+          ["Live", campaigns.filter((c) => c.status === "live").length],
+          ["Draft", campaigns.filter((c) => c.status === "draft").length],
+          ["Paused", campaigns.filter((c) => c.status === "paused").length],
         ].map(([label, value]) => (
           <div
             key={label}
@@ -530,10 +702,7 @@ export default function CampaignsPage() {
             <p className="text-xs text-slate-400">
               {label} Campaigns
             </p>
-
-            <p className="mt-2 text-2xl font-black">
-              {value}
-            </p>
+            <p className="mt-2 text-2xl font-black">{value}</p>
           </div>
         ))}
       </div>
@@ -589,9 +758,7 @@ export default function CampaignsPage() {
         <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 p-6 text-center">
           <Megaphone size={34} className="text-slate-500" />
 
-          <h3 className="mt-4 font-bold">
-            No campaigns found
-          </h3>
+          <h3 className="mt-4 font-bold">No campaigns found</h3>
 
           <p className="mt-2 text-sm text-slate-500">
             Create your first campaign to get started.
@@ -636,11 +803,7 @@ export default function CampaignsPage() {
                     </p>
 
                     <p className="mt-1 text-sm font-bold text-yellow-300">
-                      ₹
-                      {Number(
-                        campaign.reward_amount || 0
-                      ).toFixed(2)}{" "}
-                      reward
+                      ₹{Number(campaign.reward_amount || 0).toFixed(2)} reward
                     </p>
                   </div>
                 </div>
@@ -648,8 +811,7 @@ export default function CampaignsPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`rounded-full border px-3 py-1 text-[10px] font-bold uppercase ${
-                      statusStyle[campaign.status] ||
-                      statusStyle.draft
+                      statusStyle[campaign.status] || statusStyle.draft
                     }`}
                   >
                     {campaign.status || "draft"}
@@ -716,7 +878,7 @@ export default function CampaignsPage() {
         </div>
       )}
 
-      {/* Create / Edit Campaign Modal */}
+      {/* Create / Edit Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-[100] overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6">
           <div className="mx-auto my-4 max-w-3xl rounded-3xl border border-white/10 bg-[#0b1220] p-5 shadow-2xl sm:p-7">
@@ -734,11 +896,11 @@ export default function CampaignsPage() {
 
               <button
                 onClick={() => {
-                  if (!saving) {
+                  if (!saving && !uploading.logo_url && !uploading.banner_url) {
                     setModalOpen(false);
                   }
                 }}
-                disabled={saving}
+                disabled={saving || uploading.logo_url || uploading.banner_url}
                 className="rounded-xl border border-white/10 p-2 text-slate-400 disabled:opacity-50"
                 aria-label="Close campaign form"
               >
@@ -754,16 +916,12 @@ export default function CampaignsPage() {
                 </h3>
 
                 <div>
-                  <label className={labelClass}>
-                    Campaign Title *
-                  </label>
+                  <label className={labelClass}>Campaign Title *</label>
 
                   <input
                     required
                     value={form.title ?? ""}
-                    onChange={(e) =>
-                      updateField("title", e.target.value)
-                    }
+                    onChange={(e) => updateField("title", e.target.value)}
                     className={inputClass}
                     placeholder="Savings Account Opening"
                   />
@@ -771,9 +929,7 @@ export default function CampaignsPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className={labelClass}>
-                      Campaign ID
-                    </label>
+                    <label className={labelClass}>Campaign ID</label>
 
                     <input
                       value={form.campaign_code ?? ""}
@@ -786,9 +942,7 @@ export default function CampaignsPage() {
                   </div>
 
                   <div>
-                    <label className={labelClass}>
-                      Provider / Brand
-                    </label>
+                    <label className={labelClass}>Provider / Brand</label>
 
                     <input
                       value={form.provider ?? ""}
@@ -814,37 +968,19 @@ export default function CampaignsPage() {
                   />
                 </div>
 
-                <div>
-                  <label className={labelClass}>
-                    Logo Image URL
-                  </label>
+                {/* Logo Upload */}
+                {renderImageUploader(
+                  "logo_url",
+                  "Campaign Logo",
+                  "Square image recommended • Used on offer cards"
+                )}
 
-                  <input
-                    type="url"
-                    value={form.logo_url ?? ""}
-                    onChange={(e) =>
-                      updateField("logo_url", e.target.value)
-                    }
-                    className={inputClass}
-                    placeholder="https://..."
-                  />
-                </div>
-
-                <div>
-                  <label className={labelClass}>
-                    Banner Image URL
-                  </label>
-
-                  <input
-                    type="url"
-                    value={form.banner_url ?? ""}
-                    onChange={(e) =>
-                      updateField("banner_url", e.target.value)
-                    }
-                    className={inputClass}
-                    placeholder="https://..."
-                  />
-                </div>
+                {/* Banner Upload */}
+                {renderImageUploader(
+                  "banner_url",
+                  "Campaign Banner",
+                  "Wide image recommended • Used on campaign details"
+                )}
               </section>
 
               {/* 2. Campaign Details */}
@@ -854,9 +990,7 @@ export default function CampaignsPage() {
                 </h3>
 
                 <div>
-                  <label className={labelClass}>
-                    Short Description
-                  </label>
+                  <label className={labelClass}>Short Description</label>
 
                   <textarea
                     rows={2}
@@ -869,9 +1003,7 @@ export default function CampaignsPage() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Full Description
-                  </label>
+                  <label className={labelClass}>Full Description</label>
 
                   <textarea
                     rows={4}
@@ -908,9 +1040,7 @@ export default function CampaignsPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className={labelClass}>
-                      Reward Amount (₹)
-                    </label>
+                    <label className={labelClass}>Reward Amount (₹)</label>
 
                     <input
                       type="number"
@@ -925,9 +1055,7 @@ export default function CampaignsPage() {
                   </div>
 
                   <div>
-                    <label className={labelClass}>
-                      Reward Type
-                    </label>
+                    <label className={labelClass}>Reward Type</label>
 
                     <select
                       value={form.reward_type ?? "fixed"}
@@ -963,9 +1091,7 @@ export default function CampaignsPage() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Terms & Conditions
-                  </label>
+                  <label className={labelClass}>Terms & Conditions</label>
 
                   <textarea
                     rows={3}
@@ -978,9 +1104,7 @@ export default function CampaignsPage() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Rejection Rules
-                  </label>
+                  <label className={labelClass}>Rejection Rules</label>
 
                   <textarea
                     rows={3}
@@ -1073,10 +1197,7 @@ export default function CampaignsPage() {
                       step="1"
                       value={form.max_total_submissions ?? ""}
                       onChange={(e) =>
-                        updateField(
-                          "max_total_submissions",
-                          e.target.value
-                        )
+                        updateField("max_total_submissions", e.target.value)
                       }
                       className={inputClass}
                       placeholder="Unlimited"
@@ -1094,10 +1215,7 @@ export default function CampaignsPage() {
                       step="1"
                       value={form.max_partner_submissions ?? ""}
                       onChange={(e) =>
-                        updateField(
-                          "max_partner_submissions",
-                          e.target.value
-                        )
+                        updateField("max_partner_submissions", e.target.value)
                       }
                       className={inputClass}
                       placeholder="Unlimited"
@@ -1142,7 +1260,9 @@ export default function CampaignsPage() {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  disabled={saving}
+                  disabled={
+                    saving || uploading.logo_url || uploading.banner_url
+                  }
                   className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-slate-300 disabled:opacity-50"
                 >
                   Cancel
@@ -1150,21 +1270,22 @@ export default function CampaignsPage() {
 
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={
+                    saving || uploading.logo_url || uploading.banner_url
+                  }
                   className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-yellow-300 to-amber-500 px-6 py-3 text-sm font-extrabold text-black disabled:opacity-50"
                 >
-                  {saving && (
-                    <LoaderCircle
-                      size={17}
-                      className="animate-spin"
-                    />
-                  )}
+                  {saving || uploading.logo_url || uploading.banner_url ? (
+                    <LoaderCircle size={17} className="animate-spin" />
+                  ) : null}
 
-                  {saving
-                    ? "Saving..."
-                    : editingId
-                      ? "Update Campaign"
-                      : "Create Campaign"}
+                  {uploading.logo_url || uploading.banner_url
+                    ? "Uploading Image..."
+                    : saving
+                      ? "Saving..."
+                      : editingId
+                        ? "Update Campaign"
+                        : "Create Campaign"}
                 </button>
               </div>
             </form>
