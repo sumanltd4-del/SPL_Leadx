@@ -1,5 +1,6 @@
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   Wallet,
@@ -174,6 +175,7 @@ function AnimatedCoinVault3D() {
 
 export default function WalletPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   const [activeFilter, setActiveFilter] = useState("All");
 
@@ -300,6 +302,10 @@ export default function WalletPage() {
     return item.type === "debit";
   });
 
+  const openWithdrawal = () => {
+    navigate("/app/withdrawal");
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -399,8 +405,8 @@ export default function WalletPage() {
         <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            disabled
-            className="spl-cta-emerald flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs opacity-60 sm:text-sm"
+            onClick={openWithdrawal}
+            className="spl-cta-emerald flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs transition hover:scale-[1.02] active:scale-95 sm:text-sm"
           >
             <ArrowDownToLine size={16} />
             Withdraw
@@ -408,17 +414,17 @@ export default function WalletPage() {
 
           <button
             type="button"
-            disabled
-            className="spl-cta-ghost flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs opacity-60 sm:text-sm"
+            onClick={openWithdrawal}
+            className="spl-cta-ghost flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs transition hover:bg-white/10 active:scale-95 sm:text-sm"
           >
             <History size={16} />
             Withdrawal History
           </button>
         </div>
 
-        <div className="relative z-10 mt-3.5 flex items-center gap-1.5 text-[11px] text-amber-200/75">
-          <Info size={13} className="shrink-0 text-amber-300" />
-          Withdrawal service setup is pending.
+        <div className="relative z-10 mt-3.5 flex items-center gap-1.5 text-[11px] text-emerald-200/80">
+          <ShieldCheck size={13} className="shrink-0 text-emerald-300" />
+          Minimum withdrawal ₹50 • Secure manual payout
         </div>
       </div>
 
@@ -577,9 +583,9 @@ export default function WalletPage() {
 
         <div className="mt-4 grid grid-cols-3 gap-2.5 sm:gap-3">
           {[
-            { name: "UPI Transfer", detail: "Instant UPI" },
+            { name: "UPI Transfer", detail: "UPI ID" },
             { name: "Bank Transfer", detail: "Direct Bank" },
-            { name: "Gift Codes", detail: "If supported" },
+            { name: "Google Play", detail: "Redeem Code" },
           ].map((method) => (
             <div
               key={method.name}
@@ -596,15 +602,15 @@ export default function WalletPage() {
           ))}
         </div>
 
-        <div className="mt-3.5 flex items-center gap-2 rounded-xl border border-amber-300/20 bg-amber-400/10 p-2.5 text-xs font-semibold text-amber-200">
-          <Clock size={14} className="shrink-0 text-amber-300" />
-          Withdrawal system setup pending
+        <div className="mt-3.5 flex items-center gap-2 rounded-xl border border-emerald-300/20 bg-emerald-400/10 p-2.5 text-xs font-semibold text-emerald-200">
+          <ShieldCheck size={14} className="shrink-0 text-emerald-300" />
+          Manual admin verification and payout
           <ChevronRight size={14} className="ml-auto" />
         </div>
 
         <p className="mt-3.5 flex items-start gap-2 text-xs leading-5 text-slate-400">
           <Info size={14} className="mt-0.5 shrink-0 text-sky-300" />
-          Minimum withdrawal limits, KYC verification and payout processing timelines will be configured before launch.
+          Minimum withdrawal is ₹50. Your wallet is debited when a request is submitted. Failed or rejected requests are refunded according to the withdrawal system rules.
         </p>
       </section>
     </motion.div>
