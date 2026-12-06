@@ -6,6 +6,7 @@ import { Toaster } from "sonner";
 
 import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
+import { NotificationProvider } from "./context/NotificationContext";
 
 import "./index.css";
 
@@ -15,7 +16,9 @@ ReactDOM.createRoot(
   <React.StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <App />
+        <NotificationProvider>
+          <App />
+        </NotificationProvider>
 
         <Toaster
           position="top-center"
