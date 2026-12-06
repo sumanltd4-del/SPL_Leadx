@@ -36,6 +36,7 @@ import LegalPage from "../pages/LegalPage.jsx";
 import NotificationsPage from "../pages/NotificationsPage.jsx";
 import SupportPage from "../pages/SupportPage.jsx";
 import WalletPage from "../pages/WalletPage.jsx";
+import WithdrawalPage from "../pages/WithdrawalPage.jsx";
 import ReferralPage from "../pages/ReferralPage.jsx";
 import TasksPage from "../pages/TasksPage.jsx";
 import MyLeadsPage from "../pages/MyLeadsPage.jsx";
@@ -185,7 +186,9 @@ function UserLayout() {
   const closeMenu = () => setMenuOpen(false);
 
   const currentPage =
-    location.pathname.endsWith("/legal")
+    location.pathname.endsWith("/withdrawal")
+      ? "Withdraw Money"
+      : location.pathname.endsWith("/legal")
       ? "Legal & Policies"
       : location.pathname.endsWith("/security")
       ? "Security & Account"
@@ -487,7 +490,10 @@ function UserLayout() {
 
                 <Route path="tasks" element={<TasksPage />} />
                 <Route path="leads" element={<MyLeadsPage />} />
+
                 <Route path="wallet" element={<WalletPage />} />
+                <Route path="withdrawal" element={<WithdrawalPage />} />
+
                 <Route path="referrals" element={<ReferralPage />} />
                 <Route path="notifications" element={<NotificationsPage />} />
                 <Route path="support" element={<SupportPage />} />
