@@ -148,6 +148,7 @@ export default function LeadManagementPage() {
     setActionError("");
   };
 
+  // Secure server-side lead review through Supabase RPC
   const updateLead = async (nextStatus) => {
     if (!selectedLead || saving) return;
 
@@ -169,27 +170,17 @@ export default function LeadManagementPage() {
     setActionError("");
 
     try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
-
-      if (userError) throw userError;
-      if (!user) throw new Error("Admin session not found. Please sign in again.");
-
-      const { data, error: updateError } = await supabase
-        .from("lead_submissions")
-        .update({
-          status: nextStatus,
-          admin_note: adminNote.trim() || null,
-          reviewed_by: user.id,
-          reviewed_at: new Date().toISOString(),
-        })
-        .eq("id", selectedLead.id)
-        .select()
-        .single();
+      const { data, error: updateError } = await supabase.rpc(
+        "admin_review_lead",
+        {
+          p_lead_id: selectedLead.id,
+          p_next_status: nextStatus,
+          p_admin_note: adminNote.trim() || null,
+        }
+      );
 
       if (updateError) throw updateError;
+      if (!data) throw new Error("No updated lead was returned.");
 
       setLeads((previous) =>
         previous.map((lead) =>
@@ -495,8 +486,10 @@ export default function LeadManagementPage() {
             </div>
 
             <p className="mt-4 text-center text-[10px] leading-5 text-slate-500">
-              Approval here only updates the lead status. Wallet rewards will
-              be connected through a secure backend process separately.
+              Lead approval is processed securely through the database.
+              Referral eligibility is updated automatically when an invited
+              partner's lead is approved. Wallet rewards require separate
+              admin approval.
             </p>
           </div>
         </div>
