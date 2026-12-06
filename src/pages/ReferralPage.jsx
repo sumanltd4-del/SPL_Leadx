@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+
+import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Users,
@@ -18,6 +19,7 @@ import {
   Crown,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
+import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
 
 const referralSteps = [
   {
@@ -103,17 +105,85 @@ function StatCard({ title, value, icon: Icon, subtitle, theme = "gold" }) {
 
 export default function ReferralPage() {
   const { user } = useAuth();
+
   const [copied, setCopied] = useState("");
+  const [referralCode, setReferralCode] = useState("");
+  const [loadingCode, setLoadingCode] = useState(true);
+  const [codeError, setCodeError] = useState("");
 
-  const referralCode = user?.user_metadata?.referral_code || "SPLXXXXXX";
+  // Fetch the user's permanent personal referral code
+  // Only profiles.referral_code is authoritative.
+  useEffect(() => {
+    let active = true;
 
-  const referralLink = `${window.location.origin}/register?ref=${encodeURIComponent(
-    referralCode
-  )}`;
+    const loadReferralCode = async () => {
+      setLoadingCode(true);
+      setCodeError("");
+      setReferralCode("");
 
-  const isCodeConfigured = referralCode !== "SPLXXXXXX";
+      if (!user?.id) {
+        if (active) {
+          setLoadingCode(false);
+          setCodeError("Please log in to view your referral code.");
+        }
+        return;
+      }
+
+      if (!isSupabaseConfigured || !supabase) {
+        if (active) {
+          setLoadingCode(false);
+          setCodeError("Database connection is not configured.");
+        }
+        return;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("referral_code")
+          .eq("id", user.id)
+          .maybeSingle();
+
+        if (error) throw error;
+
+        if (!data?.referral_code) {
+          throw new Error("Your personal referral code was not found.");
+        }
+
+        if (active) {
+          setReferralCode(data.referral_code);
+        }
+      } catch (error) {
+        console.error("Referral code loading failed:", error);
+
+        if (active) {
+          setCodeError(
+            error.message || "Unable to load your referral code."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoadingCode(false);
+        }
+      }
+    };
+
+    loadReferralCode();
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const referralLink = referralCode
+    ? `${window.location.origin}/register?ref=${encodeURIComponent(referralCode)}`
+    : "";
+
+  const isCodeConfigured = Boolean(referralCode);
 
   const copyText = async (value, type) => {
+    if (!value) return;
+
     try {
       await navigator.clipboard.writeText(value);
       setCopied(type);
@@ -127,6 +197,8 @@ export default function ReferralPage() {
   };
 
   const shareReferral = async () => {
+    if (!isCodeConfigured) return;
+
     const shareData = {
       title: "Join SPL LEADX",
       text: `Join SPL LEADX using my referral code ${referralCode}. Register and complete an eligible task to qualify for the referral reward.`,
@@ -217,15 +289,18 @@ export default function ReferralPage() {
                   </p>
 
                   <p className="mt-1.5 truncate text-xl font-black tracking-[0.14em] text-amber-300 sm:text-3xl">
-                    {referralCode}
+                    {loadingCode
+                      ? "Loading..."
+                      : referralCode || "Unavailable"}
                   </p>
                 </div>
 
                 <motion.button
                   whileTap={{ scale: 0.95 }}
                   type="button"
+                  disabled={!isCodeConfigured}
                   onClick={() => copyText(referralCode, "code")}
-                  className="flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-200/40 bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 px-3.5 py-2.5 text-xs font-black text-slate-950 shadow-[0_6px_20px_rgba(245,196,81,0.2)] transition hover:brightness-105"
+                  className="flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-200/40 bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 px-3.5 py-2.5 text-xs font-black text-slate-950 shadow-[0_6px_20px_rgba(245,196,81,0.2)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {copied === "code" ? (
                     <CheckCircle2 size={15} />
@@ -236,10 +311,9 @@ export default function ReferralPage() {
                 </motion.button>
               </div>
 
-              {!isCodeConfigured && (
+              {codeError && (
                 <p className="mt-2.5 text-[11px] leading-relaxed text-amber-200/75">
-                  Your personal referral code has not been configured yet. This
-                  placeholder is not a valid referral code.
+                  {codeError}
                 </p>
               )}
             </div>
@@ -251,7 +325,7 @@ export default function ReferralPage() {
                 type="button"
                 onClick={shareReferral}
                 disabled={!isCodeConfigured}
-                className="spl-cta-emerald flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs sm:text-sm"
+                className="spl-cta-emerald flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs sm:text-sm disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Share2 size={16} />
                 Invite Friends
@@ -263,7 +337,7 @@ export default function ReferralPage() {
                 type="button"
                 onClick={() => copyText(referralLink, "link")}
                 disabled={!isCodeConfigured}
-                className="spl-cta-ghost flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs sm:text-sm"
+                className="spl-cta-ghost flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs sm:text-sm disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {copied === "link" ? (
                   <CheckCircle2 size={16} className="text-emerald-300" />
@@ -284,7 +358,7 @@ export default function ReferralPage() {
         </div>
       </motion.div>
 
-      {/* STATS */}
+      {/* STATS - BACKEND INTEGRATION PENDING */}
       <motion.div variants={itemFadeUp}>
         <div className="mb-3 flex items-center gap-1.5">
           <Sparkles size={14} className="text-amber-300" />
