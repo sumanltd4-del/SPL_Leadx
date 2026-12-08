@@ -69,10 +69,8 @@ function mapLeadStatus(status) {
   switch ((status || "").toLowerCase()) {
     case "approved":
       return "Successful";
-
     case "rejected":
       return "Rejected";
-
     case "pending":
     case "in_progress":
     default:
@@ -96,23 +94,6 @@ function formatDate(date) {
   });
 }
 
-function getLeadDescription(status, adminNote) {
-  if (adminNote?.trim()) {
-    return adminNote;
-  }
-
-  switch (status) {
-    case "Successful":
-      return "Your lead has been approved successfully.";
-
-    case "Rejected":
-      return "Your lead was not approved. Please review the rejection details.";
-
-    default:
-      return "Your submitted lead is awaiting verification. Please check again later.";
-  }
-}
-
 function StatusBadge({ status }) {
   const style = statusStyles[status] || statusStyles["In Progress"];
   const Icon = style.icon;
@@ -127,20 +108,26 @@ function StatusBadge({ status }) {
   );
 }
 
-function InfoItem({ label, value, icon: Icon }) {
+function StatCard({ item, loading }) {
+  const Icon = item.icon;
+
   return (
-    <div className="min-w-0">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-        {label}
+    <div
+      className={`rounded-2xl border p-3.5 transition duration-200 hover:-translate-y-0.5 sm:p-4 ${item.theme}`}
+    >
+      <div
+        className={`flex h-8 w-8 items-center justify-center rounded-xl border ${item.iconBox}`}
+      >
+        <Icon size={16} />
+      </div>
+
+      <p className="mt-3 text-xl font-black tracking-tight text-white sm:text-2xl">
+        {loading ? "—" : item.value}
       </p>
 
-      <div className="mt-1 flex min-w-0 items-center gap-1.5">
-        {Icon && <Icon size={13} className="shrink-0 text-sky-300" />}
-
-        <p className="break-all text-xs font-bold text-slate-200">
-          {value || "Not available"}
-        </p>
-      </div>
+      <p className="mt-0.5 text-[11px] font-semibold text-slate-300/80">
+        {item.label}
+      </p>
     </div>
   );
 }
@@ -205,9 +192,7 @@ export default function MyLeadsPage() {
           .eq("partner_user_id", user.id)
           .order("created_at", { ascending: false });
 
-        if (fetchError) {
-          throw fetchError;
-        }
+        if (fetchError) throw fetchError;
 
         const formattedLeads = (data || []).map((item) => {
           const campaign = Array.isArray(item.campaigns)
@@ -218,8 +203,11 @@ export default function MyLeadsPage() {
 
           return {
             id: item.id,
+
+            // Actual database-generated identifiers
             leadCode: item.lead_code || "",
             taskCode: item.task_code || campaign?.task_code || "",
+
             campaignId: item.campaign_id,
             leadType: item.lead_type || "customer",
 
@@ -247,18 +235,13 @@ export default function MyLeadsPage() {
               ? formatDate(item.reviewed_at)
               : "",
 
-            admin_note: item.admin_note || "",
-            description: getLeadDescription(
-              mappedStatus,
-              item.admin_note
-            ),
+            adminNote: item.admin_note || "",
           };
         });
 
         setLeads(formattedLeads);
       } catch (err) {
         console.error("My Leads fetch error:", err);
-
         setError(
           err?.message || "Unable to load your leads. Please try again."
         );
@@ -358,8 +341,12 @@ export default function MyLeadsPage() {
 
   const openLeadDetails = (lead) => {
     if (!lead?.id) return;
-
     navigate(`/app/leads/${lead.id}`);
+  };
+
+  const resetFilters = () => {
+    setSearch("");
+    setActiveFilter("All");
   };
 
   return (
@@ -369,7 +356,7 @@ export default function MyLeadsPage() {
       animate="show"
       className="mx-auto w-full max-w-5xl space-y-5 pb-20 text-white"
     >
-      {/* Hero Header */}
+      {/* HERO HEADER */}
       <motion.section
         variants={itemFadeUp}
         className="relative overflow-hidden rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-[#092b28] via-[#081933] to-[#040b17] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)] sm:p-6"
@@ -416,38 +403,17 @@ export default function MyLeadsPage() {
         </div>
       </motion.section>
 
-      {/* Statistics */}
+      {/* STATISTICS */}
       <motion.section
         variants={itemFadeUp}
         className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3.5"
       >
-        {statCards.map((item) => {
-          const Icon = item.icon;
-
-          return (
-            <div
-              key={item.label}
-              className={`rounded-2xl border p-3.5 transition duration-200 hover:-translate-y-0.5 sm:p-4 ${item.theme}`}
-            >
-              <div
-                className={`flex h-8 w-8 items-center justify-center rounded-xl border ${item.iconBox}`}
-              >
-                <Icon size={16} />
-              </div>
-
-              <p className="mt-3 text-xl font-black tracking-tight text-white sm:text-2xl">
-                {loading ? "—" : item.value}
-              </p>
-
-              <p className="mt-0.5 text-[11px] font-semibold text-slate-300/80">
-                {item.label}
-              </p>
-            </div>
-          );
-        })}
+        {statCards.map((item) => (
+          <StatCard key={item.label} item={item} loading={loading} />
+        ))}
       </motion.section>
 
-      {/* Search and Filters */}
+      {/* SEARCH AND FILTERS */}
       <motion.section variants={itemFadeUp} className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="spl-panel flex flex-1 items-center gap-2.5 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3">
@@ -468,7 +434,6 @@ export default function MyLeadsPage() {
           </div>
         </div>
 
-        {/* Filter Pills */}
         <div className="flex gap-2 overflow-x-auto pb-1">
           {filters.map((filter) => (
             <button
@@ -486,7 +451,7 @@ export default function MyLeadsPage() {
           ))}
         </div>
 
-        {/* Error */}
+        {/* ERROR */}
         {error && (
           <div className="flex items-start gap-2.5 rounded-2xl border border-red-400/25 bg-red-400/10 p-3.5">
             <AlertCircle size={17} className="mt-0.5 shrink-0 text-red-300" />
@@ -511,7 +476,7 @@ export default function MyLeadsPage() {
           </div>
         )}
 
-        {/* Loading */}
+        {/* LEAD LIST */}
         {loading ? (
           <div className="spl-panel rounded-3xl px-5 py-12 text-center">
             <RefreshCw
@@ -532,6 +497,7 @@ export default function MyLeadsPage() {
                   whileTap={{ scale: 0.99 }}
                   role="button"
                   tabIndex={0}
+                  aria-label={`Open details for ${lead.campaign}`}
                   onClick={() => openLeadDetails(lead)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
@@ -551,7 +517,6 @@ export default function MyLeadsPage() {
                         <h3 className="truncate text-sm font-extrabold text-white sm:text-base">
                           {lead.campaign}
                         </h3>
-
                         <p className="truncate text-xs text-slate-400">
                           {lead.provider}
                         </p>
@@ -561,7 +526,7 @@ export default function MyLeadsPage() {
                     <StatusBadge status={lead.status} />
                   </div>
 
-                  {/* Lead and Task IDs */}
+                  {/* REAL LEAD ID AND TASK ID */}
                   <div className="my-3.5 grid grid-cols-1 gap-3 rounded-2xl border border-sky-300/10 bg-black/25 p-3 sm:grid-cols-2">
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
@@ -571,7 +536,7 @@ export default function MyLeadsPage() {
 
                       <div className="mt-1 flex items-center gap-2">
                         <p className="min-w-0 flex-1 break-all font-mono text-xs font-bold text-emerald-300">
-                          {lead.leadCode || "Not available"}
+                          {lead.leadCode || "Generating / unavailable"}
                         </p>
 
                         {lead.leadCode && (
@@ -605,6 +570,7 @@ export default function MyLeadsPage() {
                     </div>
                   </div>
 
+                  {/* SUBMISSION INFORMATION */}
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-3">
                       <span className="flex items-center gap-1.5 text-xs text-slate-400">
@@ -614,7 +580,9 @@ export default function MyLeadsPage() {
 
                       <span className="flex items-center gap-1.5 text-xs text-slate-400">
                         <User size={13} className="text-sky-300" />
-                        {lead.leadType === "self" ? "Self Lead" : "Customer Lead"}
+                        {lead.leadType === "self"
+                          ? "Self Lead"
+                          : "Customer Lead"}
                       </span>
                     </div>
 
@@ -628,16 +596,23 @@ export default function MyLeadsPage() {
                     </div>
                   </div>
 
-                  {lead.status === "Rejected" && lead.admin_note && (
+                  {/* REJECTION NOTE */}
+                  {lead.status === "Rejected" && lead.adminNote && (
                     <div className="mt-3 rounded-xl border border-red-400/20 bg-red-400/[0.07] p-3">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-red-300">
                         Rejection Note
                       </p>
                       <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-red-100/80">
-                        {lead.admin_note}
+                        {lead.adminNote}
                       </p>
                     </div>
                   )}
+
+                  <div className="mt-3 flex items-center justify-end border-t border-white/5 pt-3">
+                    <span className="text-[11px] font-bold text-emerald-300">
+                      View Lead Details <ArrowRight className="ml-1 inline" size={13} />
+                    </span>
+                  </div>
                 </motion.article>
               ))
             ) : (
@@ -658,10 +633,7 @@ export default function MyLeadsPage() {
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearch("");
-                    setActiveFilter("All");
-                  }}
+                  onClick={resetFilters}
                   className="mt-4 inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-300 hover:text-emerald-200"
                 >
                   <RefreshCw size={13} />
