@@ -1,6 +1,6 @@
 
 import React, { useEffect, useMemo, useState, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   Search,
   BriefcaseBusiness,
@@ -13,9 +13,14 @@ import {
   Filter,
   RefreshCw,
   Sparkles,
-  X,
   AlertCircle,
+  ArrowRight,
+  Copy,
+  ClipboardCheck,
+  Hash,
+  User,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
@@ -91,17 +96,17 @@ function formatDate(date) {
   });
 }
 
-function getLeadDescription(lead) {
-  if (lead.admin_note?.trim()) {
-    return lead.admin_note;
+function getLeadDescription(status, adminNote) {
+  if (adminNote?.trim()) {
+    return adminNote;
   }
 
-  switch (lead.status) {
+  switch (status) {
     case "Successful":
       return "Your lead has been approved successfully.";
 
     case "Rejected":
-      return "Your lead was not approved. Contact support if you need clarification.";
+      return "Your lead was not approved. Please review the rejection details.";
 
     default:
       return "Your submitted lead is awaiting verification. Please check again later.";
@@ -122,100 +127,148 @@ function StatusBadge({ status }) {
   );
 }
 
+function InfoItem({ label, value, icon: Icon }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+        {label}
+      </p>
+
+      <div className="mt-1 flex min-w-0 items-center gap-1.5">
+        {Icon && <Icon size={13} className="shrink-0 text-sky-300" />}
+
+        <p className="break-all text-xs font-bold text-slate-200">
+          {value || "Not available"}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function MyLeadsPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   const [leads, setLeads] = useState([]);
   const [activeFilter, setActiveFilter] = useState("All");
   const [search, setSearch] = useState("");
-  const [selectedLead, setSelectedLead] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [copiedId, setCopiedId] = useState("");
 
-  const fetchLeads = useCallback(async (isRefresh = false) => {
-    if (!user?.id) {
-      setLeads([]);
-      setLoading(false);
-      setRefreshing(false);
-      return;
-    }
-
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-
-    setError("");
-
-    try {
-      const { data, error: fetchError } = await supabase
-        .from("lead_submissions")
-        .select(`
-          id,
-          campaign_id,
-          status,
-          admin_note,
-          created_at,
-          campaigns (
-            title,
-            provider,
-            reward_amount
-          )
-        `)
-        .eq("partner_user_id", user.id)
-        .order("created_at", { ascending: false });
-
-      if (fetchError) {
-        throw fetchError;
+  const fetchLeads = useCallback(
+    async (isRefresh = false) => {
+      if (!user?.id) {
+        setLeads([]);
+        setLoading(false);
+        setRefreshing(false);
+        return;
       }
 
-      const formattedLeads = (data || []).map((item) => {
-        const campaign = Array.isArray(item.campaigns)
-          ? item.campaigns[0]
-          : item.campaigns;
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-        const mappedStatus = mapLeadStatus(item.status);
+      setError("");
 
-        return {
-          id: item.id,
-          displayId: item.id
-            ? `SPL-${item.id.slice(0, 8).toUpperCase()}`
-            : "Unavailable",
-          campaign: campaign?.title || "Campaign unavailable",
-          provider: campaign?.provider || "Partner unavailable",
-          reward: Number(campaign?.reward_amount) || 0,
-          status: mappedStatus,
-          submitted: formatDate(item.created_at),
-          admin_note: item.admin_note || "",
-          description: getLeadDescription({
+      try {
+        const { data, error: fetchError } = await supabase
+          .from("lead_submissions")
+          .select(`
+            id,
+            lead_code,
+            task_code,
+            campaign_id,
+            lead_type,
+            customer_name,
+            customer_mobile,
+            customer_email,
+            pan_number,
+            reward_amount,
+            status,
+            admin_note,
+            reviewed_at,
+            created_at,
+            updated_at,
+            campaigns (
+              title,
+              provider,
+              reward_amount,
+              external_link,
+              task_code
+            )
+          `)
+          .eq("partner_user_id", user.id)
+          .order("created_at", { ascending: false });
+
+        if (fetchError) {
+          throw fetchError;
+        }
+
+        const formattedLeads = (data || []).map((item) => {
+          const campaign = Array.isArray(item.campaigns)
+            ? item.campaigns[0]
+            : item.campaigns;
+
+          const mappedStatus = mapLeadStatus(item.status);
+
+          return {
+            id: item.id,
+            leadCode: item.lead_code || "",
+            taskCode: item.task_code || campaign?.task_code || "",
+            campaignId: item.campaign_id,
+            leadType: item.lead_type || "customer",
+
+            customerName: item.customer_name || "",
+            customerMobile: item.customer_mobile || "",
+            customerEmail: item.customer_email || "",
+            panNumber: item.pan_number || "",
+
+            campaign: campaign?.title || "Campaign unavailable",
+            provider: campaign?.provider || "Partner unavailable",
+            externalLink: campaign?.external_link || "",
+
+            reward:
+              Number(item.reward_amount) ||
+              Number(campaign?.reward_amount) ||
+              0,
+
             status: mappedStatus,
-            admin_note: item.admin_note,
-          }),
-        };
-      });
+            rawStatus: item.status || "pending",
 
-      setLeads(formattedLeads);
+            submitted: formatDate(item.created_at),
+            createdAt: item.created_at,
+            updatedAt: item.updated_at,
+            reviewedAt: item.reviewed_at
+              ? formatDate(item.reviewed_at)
+              : "",
 
-      setSelectedLead((current) => {
-        if (!current) return null;
+            admin_note: item.admin_note || "",
+            description: getLeadDescription(
+              mappedStatus,
+              item.admin_note
+            ),
+          };
+        });
 
-        return (
-          formattedLeads.find((lead) => lead.id === current.id) || null
+        setLeads(formattedLeads);
+      } catch (err) {
+        console.error("My Leads fetch error:", err);
+
+        setError(
+          err?.message || "Unable to load your leads. Please try again."
         );
-      });
-    } catch (err) {
-      console.error("My Leads fetch error:", err);
-      setError(
-        err?.message || "Unable to load your leads. Please try again."
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [user?.id]);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [user?.id]
+  );
 
   useEffect(() => {
     fetchLeads();
@@ -231,20 +284,24 @@ export default function MyLeadsPage() {
       const matchesSearch =
         !query ||
         lead.campaign.toLowerCase().includes(query) ||
-        lead.id.toLowerCase().includes(query) ||
-        lead.displayId.toLowerCase().includes(query) ||
-        lead.provider.toLowerCase().includes(query);
+        lead.leadCode.toLowerCase().includes(query) ||
+        lead.taskCode.toLowerCase().includes(query) ||
+        lead.provider.toLowerCase().includes(query) ||
+        lead.customerName.toLowerCase().includes(query);
 
       return matchesFilter && matchesSearch;
     });
   }, [leads, activeFilter, search]);
 
-  const counts = useMemo(() => ({
-    total: leads.length,
-    progress: leads.filter((lead) => lead.status === "In Progress").length,
-    successful: leads.filter((lead) => lead.status === "Successful").length,
-    rejected: leads.filter((lead) => lead.status === "Rejected").length,
-  }), [leads]);
+  const counts = useMemo(
+    () => ({
+      total: leads.length,
+      progress: leads.filter((lead) => lead.status === "In Progress").length,
+      successful: leads.filter((lead) => lead.status === "Successful").length,
+      rejected: leads.filter((lead) => lead.status === "Rejected").length,
+    }),
+    [leads]
+  );
 
   const statCards = [
     {
@@ -281,6 +338,30 @@ export default function MyLeadsPage() {
     },
   ];
 
+  const copyLeadCode = async (event, code) => {
+    event.stopPropagation();
+
+    if (!code) return;
+
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedId(code);
+
+      window.setTimeout(() => {
+        setCopiedId((current) => (current === code ? "" : current));
+      }, 1800);
+    } catch (err) {
+      console.error("Copy Lead ID error:", err);
+      setError("Unable to copy Lead ID. Please copy it manually.");
+    }
+  };
+
+  const openLeadDetails = (lead) => {
+    if (!lead?.id) return;
+
+    navigate(`/app/leads/${lead.id}`);
+  };
+
   return (
     <motion.div
       variants={containerStagger}
@@ -309,7 +390,8 @@ export default function MyLeadsPage() {
             </h1>
 
             <p className="mt-1 max-w-lg text-xs leading-relaxed text-slate-300/80 sm:text-sm">
-              Track your submitted leads and check their verification status from one place.
+              Track your submitted leads, Task IDs and verification status
+              from one place.
             </p>
           </div>
 
@@ -334,7 +416,7 @@ export default function MyLeadsPage() {
         </div>
       </motion.section>
 
-      {/* Stats Grid */}
+      {/* Statistics */}
       <motion.section
         variants={itemFadeUp}
         className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3.5"
@@ -375,7 +457,7 @@ export default function MyLeadsPage() {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search campaign or lead ID..."
+              placeholder="Search campaign, Lead ID or Task ID..."
               className="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500 sm:text-sm"
             />
           </div>
@@ -404,7 +486,7 @@ export default function MyLeadsPage() {
           ))}
         </div>
 
-        {/* Error State */}
+        {/* Error */}
         {error && (
           <div className="flex items-start gap-2.5 rounded-2xl border border-red-400/25 bg-red-400/10 p-3.5">
             <AlertCircle size={17} className="mt-0.5 shrink-0 text-red-300" />
@@ -413,6 +495,7 @@ export default function MyLeadsPage() {
               <p className="text-xs font-bold text-red-200">
                 Unable to load leads
               </p>
+
               <p className="mt-1 break-words text-[11px] text-red-200/75">
                 {error}
               </p>
@@ -428,10 +511,13 @@ export default function MyLeadsPage() {
           </div>
         )}
 
-        {/* Loading State */}
+        {/* Loading */}
         {loading ? (
           <div className="spl-panel rounded-3xl px-5 py-12 text-center">
-            <RefreshCw size={25} className="mx-auto animate-spin text-emerald-300" />
+            <RefreshCw
+              size={25}
+              className="mx-auto animate-spin text-emerald-300"
+            />
             <p className="mt-3 text-xs font-semibold text-slate-300">
               Loading your leads...
             </p>
@@ -444,7 +530,16 @@ export default function MyLeadsPage() {
                   key={lead.id}
                   layout
                   whileTap={{ scale: 0.99 }}
-                  className="spl-panel rounded-3xl p-4 transition duration-200 hover:border-emerald-300/35 sm:p-5"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openLeadDetails(lead)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      openLeadDetails(lead);
+                    }
+                  }}
+                  className="spl-panel cursor-pointer rounded-3xl p-4 transition duration-200 hover:border-emerald-300/35 sm:p-5"
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex min-w-0 items-center gap-3">
@@ -466,46 +561,83 @@ export default function MyLeadsPage() {
                     <StatusBadge status={lead.status} />
                   </div>
 
-                  <div className="my-3.5 grid grid-cols-2 gap-3 rounded-2xl border border-sky-300/10 bg-black/25 p-3">
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  {/* Lead and Task IDs */}
+                  <div className="my-3.5 grid grid-cols-1 gap-3 rounded-2xl border border-sky-300/10 bg-black/25 p-3 sm:grid-cols-2">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        <Hash size={12} />
                         Lead ID
                       </p>
 
-                      <p
-                        title={lead.id}
-                        className="mt-1 truncate text-xs font-bold text-slate-200"
-                      >
-                        {lead.displayId}
-                      </p>
+                      <div className="mt-1 flex items-center gap-2">
+                        <p className="min-w-0 flex-1 break-all font-mono text-xs font-bold text-emerald-300">
+                          {lead.leadCode || "Not available"}
+                        </p>
+
+                        {lead.leadCode && (
+                          <button
+                            type="button"
+                            onClick={(event) =>
+                              copyLeadCode(event, lead.leadCode)
+                            }
+                            className="shrink-0 rounded-lg border border-white/10 p-1.5 text-slate-400 hover:text-white"
+                            aria-label="Copy Lead ID"
+                          >
+                            {copiedId === lead.leadCode ? (
+                              <ClipboardCheck size={14} />
+                            ) : (
+                              <Copy size={14} />
+                            )}
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        Reward
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        <BriefcaseBusiness size={12} />
+                        Task ID
                       </p>
 
-                      <p className="mt-1 flex items-center gap-0.5 text-sm font-black text-emerald-300">
+                      <p className="mt-1 break-all font-mono text-xs font-bold text-sky-300">
+                        {lead.taskCode || "Not available"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="flex items-center gap-1.5 text-xs text-slate-400">
+                        <CalendarDays size={13} className="text-sky-300" />
+                        {lead.submitted}
+                      </span>
+
+                      <span className="flex items-center gap-1.5 text-xs text-slate-400">
+                        <User size={13} className="text-sky-300" />
+                        {lead.leadType === "self" ? "Self Lead" : "Customer Lead"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="flex items-center gap-0.5 text-sm font-black text-emerald-300">
                         <IndianRupee size={13} />
                         {lead.reward.toLocaleString("en-IN")}
-                      </p>
+                      </span>
+
+                      <ArrowRight size={16} className="text-emerald-300" />
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="flex items-center gap-1.5 text-xs text-slate-400">
-                      <CalendarDays size={13} className="text-sky-300" />
-                      {lead.submitted}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedLead(lead)}
-                      className="spl-cta-ghost rounded-xl px-3.5 py-2 text-xs"
-                    >
-                      View Details
-                    </button>
-                  </div>
+                  {lead.status === "Rejected" && lead.admin_note && (
+                    <div className="mt-3 rounded-xl border border-red-400/20 bg-red-400/[0.07] p-3">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-red-300">
+                        Rejection Note
+                      </p>
+                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-red-100/80">
+                        {lead.admin_note}
+                      </p>
+                    </div>
+                  )}
                 </motion.article>
               ))
             ) : (
@@ -540,98 +672,6 @@ export default function MyLeadsPage() {
           </div>
         )}
       </motion.section>
-
-      {/* Lead Details Modal */}
-      <AnimatePresence>
-        {selectedLead && (
-          <motion.div
-            key="lead-details-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-            onClick={() => setSelectedLead(null)}
-          >
-            <motion.div
-              key="lead-details-sheet"
-              initial={{ y: "100%", opacity: 0.9 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: "100%", opacity: 0.9 }}
-              transition={{ type: "spring", damping: 28, stiffness: 320 }}
-              className="w-full max-w-md rounded-t-3xl border border-sky-300/20 bg-gradient-to-b from-[#0b1b30] to-[#050c17] p-5 pb-[max(20px,env(safe-area-inset-bottom))] text-white shadow-2xl sm:rounded-3xl"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
-
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-black text-white">
-                  Lead Details
-                </h2>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedLead(null)}
-                  className="rounded-full border border-white/10 bg-white/10 p-2 text-slate-300 transition hover:bg-white/15"
-                  aria-label="Close lead details"
-                >
-                  <X size={15} />
-                </button>
-              </div>
-
-              <h3 className="text-base font-extrabold text-white">
-                {selectedLead.campaign}
-              </h3>
-
-              <p className="mt-0.5 text-xs text-slate-400">
-                {selectedLead.provider}
-              </p>
-
-              <div className="my-4 space-y-3 rounded-2xl border border-sky-300/15 bg-black/35 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-slate-400">Lead ID</span>
-
-                  <span
-                    title={selectedLead.id}
-                    className="max-w-[65%] break-all text-right text-xs font-bold text-white"
-                  >
-                    {selectedLead.id}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-slate-400">Submitted</span>
-
-                  <span className="text-xs font-bold text-white">
-                    {selectedLead.submitted}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-slate-400">Status</span>
-                  <StatusBadge status={selectedLead.status} />
-                </div>
-
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-slate-400">Campaign Reward</span>
-
-                  <span className="text-sm font-black text-emerald-300">
-                    ₹{selectedLead.reward.toLocaleString("en-IN")}
-                  </span>
-                </div>
-              </div>
-
-              <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
-                {selectedLead.description}
-              </p>
-
-              <p className="mt-4 rounded-xl border border-amber-300/20 bg-amber-400/10 p-3 text-[11px] leading-relaxed text-amber-200/85">
-                Campaign reward is displayed as per the campaign details.
-                Actual earnings are subject to lead verification and approval.
-              </p>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </motion.div>
   );
 }
