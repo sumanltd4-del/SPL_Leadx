@@ -38,8 +38,10 @@ import SupportPage from "../pages/SupportPage.jsx";
 import WalletPage from "../pages/WalletPage.jsx";
 import WithdrawalPage from "../pages/WithdrawalPage.jsx";
 import ReferralPage from "../pages/ReferralPage.jsx";
+
 import TasksPage from "../pages/TasksPage.jsx";
 import CampaignDetailsPage from "../pages/CampaignDetailsPage.jsx";
+import LeadSubmissionPage from "../pages/LeadSubmissionPage.jsx";
 import MyLeadsPage from "../pages/MyLeadsPage.jsx";
 import LeadDetailsPage from "../pages/LeadDetailsPage.jsx";
 
@@ -187,23 +189,28 @@ function UserLayout() {
 
   const closeMenu = () => setMenuOpen(false);
 
+  const pathname = location.pathname;
+
   const currentPage =
-    location.pathname.startsWith("/app/tasks/") &&
-    location.pathname !== "/app/tasks"
+    pathname.startsWith("/app/tasks/") &&
+    pathname.includes("/submit/")
+      ? "Lead Submission"
+      : pathname.startsWith("/app/tasks/") &&
+        pathname !== "/app/tasks"
       ? "Campaign Details"
-      : location.pathname.startsWith("/app/leads/")
+      : pathname.startsWith("/app/leads/")
       ? "Lead Details"
-      : location.pathname.endsWith("/withdrawal")
+      : pathname.endsWith("/withdrawal")
       ? "Withdraw Money"
-      : location.pathname.endsWith("/legal")
+      : pathname.endsWith("/legal")
       ? "Legal & Policies"
-      : location.pathname.endsWith("/security")
+      : pathname.endsWith("/security")
       ? "Security & Account"
       : navigation.find(
           (item) =>
-            item.path === location.pathname ||
+            item.path === pathname ||
             (item.path !== "/app" &&
-              location.pathname.startsWith(item.path))
+              pathname.startsWith(item.path))
         )?.label || "Dashboard";
 
   const displayName =
@@ -493,51 +500,76 @@ function UserLayout() {
               transition={{ duration: 0.12 }}
             >
               <Routes>
+                {/* DASHBOARD */}
+
                 <Route index element={<HomePage />} />
 
-                {/* TASK ROUTES */}
+                {/* CAMPAIGN ROUTES */}
+
                 <Route path="tasks" element={<TasksPage />} />
+
                 <Route
                   path="tasks/:campaignId"
                   element={<CampaignDetailsPage />}
                 />
 
+                <Route
+                  path="tasks/:campaignId/submit/:leadType"
+                  element={<LeadSubmissionPage />}
+                />
+
                 {/* LEAD ROUTES */}
+
                 <Route path="leads" element={<MyLeadsPage />} />
+
                 <Route
                   path="leads/:leadId"
                   element={<LeadDetailsPage />}
                 />
 
                 {/* WALLET */}
+
                 <Route path="wallet" element={<WalletPage />} />
                 <Route path="withdrawal" element={<WithdrawalPage />} />
 
                 {/* OTHER PAGES */}
+
                 <Route path="referrals" element={<ReferralPage />} />
+
                 <Route
                   path="notifications"
                   element={<NotificationsPage />}
                 />
+
                 <Route path="support" element={<SupportPage />} />
                 <Route path="security" element={<SecurityPage />} />
                 <Route path="legal" element={<LegalPage />} />
 
                 {/* PROFILE */}
+
                 <Route path="profile" element={<ProfilePage />} />
+
                 <Route
                   path="profile/personal"
                   element={<PersonalInformationPage />}
                 />
+
                 <Route path="profile/bank" element={<BankDetailsPage />} />
+
                 <Route path="profile/kyc" element={<KYCPage />} />
+
                 <Route
                   path="profile/security"
                   element={<SecurityPage />}
                 />
-                <Route path="profile/legal" element={<LegalPage />} />
+
+                <Route
+                  path="profile/legal"
+                  element={<LegalPage />}
+                />
 
                 {/* FALLBACK */}
+
                 <Route
                   path="*"
                   element={<Navigate to="/app" replace />}
