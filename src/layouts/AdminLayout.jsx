@@ -295,6 +295,7 @@ function AdminOverview() {
                   <p className="text-xs font-semibold text-slate-400">
                     {item.label}
                   </p>
+
                   <div className="rounded-xl bg-white/5 p-2.5 text-yellow-300">
                     <Icon size={19} />
                   </div>
@@ -491,11 +492,8 @@ function AdminRoutes() {
       <Route index element={<AdminOverview />} />
 
       <Route path="campaigns" element={<CampaignsPage />} />
-
       <Route path="users" element={<AdminUsersPage />} />
-
       <Route path="leads" element={<LeadManagementPage />} />
-
       <Route path="referrals" element={<ReferralManagementPage />} />
 
       <Route
