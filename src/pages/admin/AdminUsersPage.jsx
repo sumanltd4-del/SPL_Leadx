@@ -32,11 +32,49 @@ import { supabase } from "../../lib/supabase";
 const PAGE_SIZE = 500;
 const HISTORY_LIMIT = 50;
 
+const PROFILE_COLUMNS = [
+  "id",
+  "full_legal_name",
+  "verified_legal_name",
+  "mobile_number",
+  "mobile_verified",
+  "email",
+  "email_verified",
+  "date_of_birth",
+  "verified_dob",
+  "gender",
+  "state_name",
+  "district_name",
+  "city_village",
+  "pin_code",
+  "avatar_url",
+  "account_id",
+  "referral_code",
+  "account_status",
+  "created_at",
+  "updated_at",
+  "public_uid",
+].join(", ");
+
+const HISTORY_COLUMNS = [
+  "id",
+  "user_id",
+  "ip_address",
+  "user_agent",
+  "device_type",
+  "browser",
+  "operating_system",
+  "login_at",
+].join(", ");
+
 function formatDate(value) {
   if (!value) return "Not available";
 
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Not available";
+
+  if (Number.isNaN(date.getTime())) {
+    return "Not available";
+  }
 
   return new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
@@ -50,7 +88,10 @@ function formatDateTime(value) {
   if (!value) return "Not available";
 
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Not available";
+
+  if (Number.isNaN(date.getTime())) {
+    return "Not available";
+  }
 
   return new Intl.DateTimeFormat("en-IN", {
     day: "2-digit",
@@ -65,13 +106,17 @@ function formatDateTime(value) {
 }
 
 function getInitials(user) {
-  const name = user?.full_legal_name || user?.email || "User";
+  const name =
+    user?.full_legal_name ||
+    user?.verified_legal_name ||
+    user?.email ||
+    "User";
 
-  return name
+  return String(name)
     .split(/[\s@._-]+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
+    .map((part) => part.charAt(0).toUpperCase())
     .join("");
 }
 
@@ -82,7 +127,9 @@ function getStatusClass(status) {
     return "border-emerald-400/20 bg-emerald-400/10 text-emerald-300";
   }
 
-  if (["blocked", "suspended", "disabled", "rejected"].includes(value)) {
+  if (
+    ["blocked", "suspended", "disabled", "rejected"].includes(value)
+  ) {
     return "border-rose-400/20 bg-rose-400/10 text-rose-300";
   }
 
@@ -91,6 +138,10 @@ function getStatusClass(status) {
   }
 
   return "border-slate-400/20 bg-slate-400/10 text-slate-300";
+}
+
+function formatStatus(status) {
+  return String(status || "Unknown").replace(/_/g, " ");
 }
 
 function getDeviceIcon(deviceType) {
@@ -109,10 +160,18 @@ function InfoItem({ icon: Icon, label, value, copyable = false }) {
     if (!value || value === "Not available") return;
 
     try {
+      if (!navigator?.clipboard?.writeText) {
+        throw new Error("Clipboard is not available.");
+      }
+
       await navigator.clipboard.writeText(String(value));
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
+
+      window.setTimeout(() => {
+        setCopied(false);
+      }, 1500);
+    } catch (error) {
+      console.warn("SPL LEADX: Copy failed:", error);
       setCopied(false);
     }
   };
@@ -120,7 +179,8 @@ function InfoItem({ icon: Icon, label, value, copyable = false }) {
   return (
     <div className="min-w-0 rounded-xl border border-white/[0.07] bg-white/[0.025] p-3">
       <div className="mb-2 flex items-center gap-2 text-slate-500">
-        <Icon size={14} />
+        {Icon && <Icon size={14} />}
+
         <span className="text-[10px] font-bold uppercase tracking-wider">
           {label}
         </span>
@@ -131,15 +191,19 @@ function InfoItem({ icon: Icon, label, value, copyable = false }) {
           {value || "Not available"}
         </p>
 
-        {copyable && value && (
+        {copyable && value && value !== "Not available" && (
           <button
             type="button"
             onClick={copyValue}
             className="shrink-0 rounded-lg p-1.5 text-slate-500 transition hover:bg-white/10 hover:text-yellow-300"
             title="Copy"
+            aria-label={`Copy ${label}`}
           >
             {copied ? (
-              <CheckCircle2 size={14} className="text-emerald-400" />
+              <CheckCircle2
+                size={14}
+                className="text-emerald-400"
+              />
             ) : (
               <Copy size={14} />
             )}
@@ -166,6 +230,28 @@ function EmptyState({ icon: Icon, title, description }) {
   );
 }
 
+function StatCard({ label, value, description, icon: Icon, color }) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-slate-400">
+          {label}
+        </span>
+
+        <Icon size={18} className={color} />
+      </div>
+
+      <p className="mt-3 text-2xl font-black text-white">
+        {value}
+      </p>
+
+      <p className="mt-1 text-[10px] text-slate-500">
+        {description}
+      </p>
+    </div>
+  );
+}
+
 export default function AdminUsersPage() {
   const [users, setUsers] = useState([]);
   const [selectedUser, setSelectedUser] = useState(null);
@@ -184,7 +270,7 @@ export default function AdminUsersPage() {
 
   const loadUsers = useCallback(async () => {
     if (!supabase) {
-      setUsersError("Supabase is not configured.");
+      setUsersError("Supabase is not configured. Check your environment variables.");
       setUsersLoading(false);
       return;
     }
@@ -195,9 +281,7 @@ export default function AdminUsersPage() {
     try {
       const { data, error } = await supabase
         .from("profiles")
-        .select(
-          "id, full_legal_name, verified_legal_name, mobile_number, mobile_verified, email, email_verified, date_of_birth, verified_dob, gender, state_name, district_name, city_village, pin_code, avatar_url, account_id, referral_code, account_status, created_at, updated_at, public_uid"
-        )
+        .select(PROFILE_COLUMNS)
         .order("created_at", { ascending: false })
         .limit(PAGE_SIZE);
 
@@ -218,7 +302,7 @@ export default function AdminUsersPage() {
       });
     } catch (error) {
       console.error("SPL LEADX: Admin users load failed:", error);
-      setUsersError(error.message || "Could not load users.");
+      setUsersError(error?.message || "Could not load users.");
     } finally {
       setUsersLoading(false);
     }
@@ -227,6 +311,8 @@ export default function AdminUsersPage() {
   const loadLoginHistory = useCallback(async (userId) => {
     if (!supabase || !userId) {
       setLoginHistory([]);
+      setHistoryError("");
+      setHistoryLoading(false);
       return;
     }
 
@@ -236,9 +322,7 @@ export default function AdminUsersPage() {
     try {
       const { data, error } = await supabase
         .from("user_login_history")
-        .select(
-          "id, user_id, ip_address, user_agent, device_type, browser, operating_system, login_at"
-        )
+        .select(HISTORY_COLUMNS)
         .eq("user_id", userId)
         .order("login_at", { ascending: false })
         .limit(HISTORY_LIMIT);
@@ -250,9 +334,8 @@ export default function AdminUsersPage() {
       console.error("SPL LEADX: Login history load failed:", error);
 
       setLoginHistory([]);
-
       setHistoryError(
-        error.message ||
+        error?.message ||
           "Could not load login history. Check admin permissions."
       );
     } finally {
@@ -267,6 +350,7 @@ export default function AdminUsersPage() {
   useEffect(() => {
     if (!selectedUser?.id) {
       setLoginHistory([]);
+      setHistoryError("");
       return;
     }
 
@@ -277,17 +361,19 @@ export default function AdminUsersPage() {
     const term = search.trim().toLowerCase();
 
     return users.filter((user) => {
+      const searchableValues = [
+        user.full_legal_name,
+        user.verified_legal_name,
+        user.email,
+        user.mobile_number,
+        user.account_id,
+        user.public_uid,
+        user.referral_code,
+      ];
+
       const matchesSearch =
         !term ||
-        [
-          user.full_legal_name,
-          user.verified_legal_name,
-          user.email,
-          user.mobile_number,
-          user.account_id,
-          user.public_uid,
-          user.referral_code,
-        ].some((value) =>
+        searchableValues.some((value) =>
           String(value || "").toLowerCase().includes(term)
         );
 
@@ -305,16 +391,24 @@ export default function AdminUsersPage() {
     });
   }, [users, search, statusFilter]);
 
-  const activeCount = users.filter(
-    (user) =>
-      String(user.account_status || "").toLowerCase() === "active"
-  ).length;
+  const activeCount = useMemo(
+    () =>
+      users.filter(
+        (user) =>
+          String(user.account_status || "").toLowerCase() === "active"
+      ).length,
+    [users]
+  );
 
-  const pendingCount = users.filter((user) =>
-    ["pending", "under_review"].includes(
-      String(user.account_status || "").toLowerCase()
-    )
-  ).length;
+  const pendingCount = useMemo(
+    () =>
+      users.filter((user) =>
+        ["pending", "under_review"].includes(
+          String(user.account_status || "").toLowerCase()
+        )
+      ).length,
+    [users]
+  );
 
   const handleSelectUser = (user) => {
     setSelectedUser(user);
@@ -363,59 +457,32 @@ export default function AdminUsersPage() {
       {/* STATISTICS */}
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-400">
-              Total Users
-            </span>
-            <Users size={18} className="text-yellow-300" />
-          </div>
+        <StatCard
+          label="Total Users"
+          value={usersLoading ? "—" : users.length}
+          description={`Latest ${PAGE_SIZE} profiles`}
+          icon={Users}
+          color="text-yellow-300"
+        />
 
-          <p className="mt-3 text-2xl font-black text-white" aria-live="polite">
-            {usersLoading ? "—" : users.length}
-          </p>
+        <StatCard
+          label="Active Accounts"
+          value={usersLoading ? "—" : activeCount}
+          description="Status marked active"
+          icon={CheckCircle2}
+          color="text-emerald-300"
+        />
 
-          <p className="mt-1 text-[10px] text-slate-500">
-            Latest {PAGE_SIZE} profiles
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-400">
-              Active Accounts
-            </span>
-            <CheckCircle2 size={18} className="text-emerald-300" />
-          </div>
-
-          <p className="mt-3 text-2xl font-black text-white">
-            {usersLoading ? "—" : activeCount}
-          </p>
-
-          <p className="mt-1 text-[10px] text-slate-500">
-            Status marked active
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-400">
-              Pending Accounts
-            </span>
-            <Clock3 size={18} className="text-amber-300" />
-          </div>
-
-          <p className="mt-3 text-2xl font-black text-white">
-            {usersLoading ? "—" : pendingCount}
-          </p>
-
-          <p className="mt-1 text-[10px] text-slate-500">
-            Pending or under review
-          </p>
-        </div>
+        <StatCard
+          label="Pending Accounts"
+          value={usersLoading ? "—" : pendingCount}
+          description="Pending or under review"
+          icon={Clock3}
+          color="text-amber-300"
+        />
       </section>
 
-      {/* ERROR */}
+      {/* USER LOAD ERROR */}
 
       {usersError && (
         <div className="flex items-start gap-3 rounded-2xl border border-rose-400/20 bg-rose-500/10 p-4 text-sm text-rose-200">
@@ -479,9 +546,7 @@ export default function AdminUsersPage() {
 
               <select
                 value={statusFilter}
-                onChange={(event) =>
-                  setStatusFilter(event.target.value)
-                }
+                onChange={(event) => setStatusFilter(event.target.value)}
                 className="rounded-xl border border-white/10 bg-[#080f1d] px-3 py-3 text-xs text-slate-300 outline-none focus:border-yellow-400/40"
                 aria-label="Filter users by account status"
               >
@@ -503,6 +568,7 @@ export default function AdminUsersPage() {
                   size={22}
                   className="animate-spin text-yellow-300"
                 />
+
                 <p className="mt-3 text-xs">
                   Loading registered users...
                 </p>
@@ -570,9 +636,7 @@ export default function AdminUsersPage() {
                           user.account_status
                         )}`}
                       >
-                        {String(
-                          user.account_status || "Unknown"
-                        ).replaceAll("_", " ")}
+                        {formatStatus(user.account_status)}
                       </span>
 
                       <ChevronRight
@@ -605,10 +669,7 @@ export default function AdminUsersPage() {
               <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0d1525]">
                 <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-5">
                   <div className="flex items-center gap-2">
-                    <UserRound
-                      size={17}
-                      className="text-yellow-300"
-                    />
+                    <UserRound size={17} className="text-yellow-300" />
 
                     <h2 className="text-sm font-bold text-white">
                       User Profile
@@ -647,8 +708,7 @@ export default function AdminUsersPage() {
                       </h3>
 
                       <p className="mt-1 break-all text-xs text-slate-400">
-                        {selectedUser.email ||
-                          "Email not provided"}
+                        {selectedUser.email || "Email not provided"}
                       </p>
 
                       <span
@@ -656,9 +716,7 @@ export default function AdminUsersPage() {
                           selectedUser.account_status
                         )}`}
                       >
-                        {String(
-                          selectedUser.account_status || "Unknown"
-                        ).replaceAll("_", " ")}
+                        {formatStatus(selectedUser.account_status)}
                       </span>
                     </div>
                   </div>
@@ -767,10 +825,7 @@ export default function AdminUsersPage() {
               <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0d1525]">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-5">
                   <div className="flex items-center gap-2">
-                    <History
-                      size={17}
-                      className="text-yellow-300"
-                    />
+                    <History size={17} className="text-yellow-300" />
 
                     <div>
                       <h2 className="text-sm font-bold text-white">
@@ -785,17 +840,13 @@ export default function AdminUsersPage() {
 
                   <button
                     type="button"
-                    onClick={() =>
-                      loadLoginHistory(selectedUser.id)
-                    }
+                    onClick={() => loadLoginHistory(selectedUser.id)}
                     disabled={historyLoading}
                     className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold text-slate-300 transition hover:border-yellow-400/30 hover:text-yellow-200 disabled:opacity-50"
                   >
                     <RefreshCw
                       size={13}
-                      className={
-                        historyLoading ? "animate-spin" : ""
-                      }
+                      className={historyLoading ? "animate-spin" : ""}
                     />
                     Refresh
                   </button>
@@ -808,6 +859,7 @@ export default function AdminUsersPage() {
                         size={15}
                         className="mt-0.5 shrink-0"
                       />
+
                       <span>{historyError}</span>
                     </div>
                   )}
@@ -849,8 +901,7 @@ export default function AdminUsersPage() {
 
                                 <div>
                                   <p className="text-xs font-bold text-white">
-                                    {record.device_type ||
-                                      "Unknown device"}
+                                    {record.device_type || "Unknown device"}
                                   </p>
 
                                   <p className="mt-1 text-[10px] text-slate-500">
