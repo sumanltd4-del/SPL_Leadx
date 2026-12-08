@@ -40,6 +40,7 @@ import WithdrawalPage from "../pages/WithdrawalPage.jsx";
 import ReferralPage from "../pages/ReferralPage.jsx";
 import TasksPage from "../pages/TasksPage.jsx";
 import MyLeadsPage from "../pages/MyLeadsPage.jsx";
+import LeadDetailsPage from "../pages/LeadDetailsPage.jsx";
 
 /* =========================================
    NAVIGATION CONFIG
@@ -192,6 +193,8 @@ function UserLayout() {
       ? "Legal & Policies"
       : location.pathname.endsWith("/security")
       ? "Security & Account"
+      : location.pathname.startsWith("/app/leads/")
+      ? "Lead Details"
       : navigation.find(
           (item) =>
             item.path === location.pathname ||
@@ -489,7 +492,9 @@ function UserLayout() {
                 <Route index element={<HomePage />} />
 
                 <Route path="tasks" element={<TasksPage />} />
+
                 <Route path="leads" element={<MyLeadsPage />} />
+                <Route path="leads/:leadId" element={<LeadDetailsPage />} />
 
                 <Route path="wallet" element={<WalletPage />} />
                 <Route path="withdrawal" element={<WithdrawalPage />} />
