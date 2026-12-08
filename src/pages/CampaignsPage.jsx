@@ -13,6 +13,8 @@ import {
   Image as ImageIcon,
   Link as LinkIcon,
   Trash,
+  Copy,
+  CheckCircle2,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 
@@ -83,7 +85,6 @@ function normalizeCampaign(campaign) {
   return {
     ...emptyForm,
     ...campaign,
-
     title: String(campaign.title ?? ""),
     campaign_code: String(campaign.campaign_code ?? ""),
     provider: String(campaign.provider ?? ""),
@@ -105,12 +106,10 @@ function normalizeCampaign(campaign) {
     featured: Boolean(campaign.featured),
     top_offer: Boolean(campaign.top_offer),
     is_new: Boolean(campaign.is_new),
-
     max_total_submissions:
       campaign.max_total_submissions == null
         ? ""
         : String(campaign.max_total_submissions),
-
     max_partner_submissions:
       campaign.max_partner_submissions == null
         ? ""
@@ -142,6 +141,8 @@ export default function CampaignsPage() {
   const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [generatedTaskCode, setGeneratedTaskCode] = useState("");
+  const [copiedTaskCode, setCopiedTaskCode] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState("");
@@ -195,6 +196,8 @@ export default function CampaignsPage() {
 
   const openCreate = () => {
     setEditingId(null);
+    setGeneratedTaskCode("");
+    setCopiedTaskCode(false);
     setForm({ ...emptyForm });
     setError("");
     setSuccess("");
@@ -204,11 +207,25 @@ export default function CampaignsPage() {
 
   const openEdit = (campaign) => {
     setEditingId(campaign.id);
+    setGeneratedTaskCode(campaign.task_code || "");
+    setCopiedTaskCode(false);
     setForm(normalizeCampaign(campaign));
     setError("");
     setSuccess("");
     setUploading({ logo_url: false, banner_url: false });
     setModalOpen(true);
+  };
+
+  const copyTaskCode = async (code) => {
+    if (!code) return;
+
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedTaskCode(true);
+      setTimeout(() => setCopiedTaskCode(false), 1800);
+    } catch {
+      setError("Unable to copy Task ID. Please copy it manually.");
+    }
   };
 
   // Upload logo or banner to Supabase Storage.
@@ -251,13 +268,11 @@ export default function CampaignsPage() {
       const filePath = `campaigns/${field}/${uniqueId}.${extension}`;
 
       const { data, error: uploadError } = await withTimeout(
-        supabase.storage
-          .from(BUCKET_NAME)
-          .upload(filePath, file, {
-            cacheControl: "3600",
-            upsert: false,
-            contentType: file.type,
-          }),
+        supabase.storage.from(BUCKET_NAME).upload(filePath, file, {
+          cacheControl: "3600",
+          upsert: false,
+          contentType: file.type,
+        }),
         60000
       );
 
@@ -280,7 +295,6 @@ export default function CampaignsPage() {
       );
     } catch (err) {
       console.error("Campaign image upload error:", err);
-
       setError(
         err?.message ||
           "Image upload failed. Please check Storage permissions."
@@ -325,44 +339,37 @@ export default function CampaignsPage() {
         campaign_code: cleanText(form.campaign_code),
         provider: cleanText(form.provider),
         category: cleanText(form.category),
-
         logo_url: cleanText(form.logo_url),
         banner_url: cleanText(form.banner_url),
-
         short_description: cleanText(form.short_description),
         full_description: cleanText(form.full_description),
-
         reward_amount: Number(form.reward_amount) || 0,
         reward_type: cleanText(form.reward_type) || "fixed",
-
         external_link: cleanText(form.external_link),
-
         terms_conditions: cleanText(form.terms_conditions),
         eligibility: cleanText(form.eligibility),
         rejection_rules: cleanText(form.rejection_rules),
-
         start_date: toISOStringOrNull(form.start_date),
         end_date: toISOStringOrNull(form.end_date),
-
         status: cleanText(form.status) || "draft",
         visibility: cleanText(form.visibility) || "all",
-
         featured: Boolean(form.featured),
         top_offer: Boolean(form.top_offer),
         is_new: Boolean(form.is_new),
-
         max_total_submissions:
           form.max_total_submissions === ""
             ? null
             : Number(form.max_total_submissions),
-
         max_partner_submissions:
           form.max_partner_submissions === ""
             ? null
             : Number(form.max_partner_submissions),
-
         updated_at: new Date().toISOString(),
       };
+
+      // IMPORTANT:
+      // task_code is intentionally NOT included in this payload.
+      // Supabase database trigger generates it automatically.
 
       if (
         payload.max_total_submissions !== null &&
@@ -382,6 +389,21 @@ export default function CampaignsPage() {
         throw new Error(
           "Maximum per-partner submissions must be a valid non-negative whole number."
         );
+      }
+
+      if (
+        payload.reward_amount < 0 ||
+        !Number.isFinite(payload.reward_amount)
+      ) {
+        throw new Error("Please enter a valid reward amount.");
+      }
+
+      if (
+        payload.start_date &&
+        payload.end_date &&
+        new Date(payload.end_date) < new Date(payload.start_date)
+      ) {
+        throw new Error("End date cannot be earlier than start date.");
       }
 
       let request;
@@ -411,10 +433,17 @@ export default function CampaignsPage() {
         );
       }
 
+      // Read the Task ID generated by the database trigger.
+      setGeneratedTaskCode(data.task_code || "");
+
       setSuccess(
         editingId
-          ? "Campaign updated successfully!"
-          : "Campaign created successfully!"
+          ? `Campaign updated successfully! Task ID: ${
+              data.task_code || "Not returned"
+            }`
+          : `Campaign created successfully! Task ID: ${
+              data.task_code || "Not returned"
+            }`
       );
 
       setModalOpen(false);
@@ -516,11 +545,13 @@ export default function CampaignsPage() {
     const title = String(campaign.title ?? "").toLowerCase();
     const provider = String(campaign.provider ?? "").toLowerCase();
     const code = String(campaign.campaign_code ?? "").toLowerCase();
+    const taskCode = String(campaign.task_code ?? "").toLowerCase();
 
     const matchesSearch =
       title.includes(term) ||
       provider.includes(term) ||
-      code.includes(term);
+      code.includes(term) ||
+      taskCode.includes(term);
 
     return (
       matchesSearch &&
@@ -535,7 +566,6 @@ export default function CampaignsPage() {
     completed: "bg-blue-400/10 text-blue-300 border-blue-400/20",
   };
 
-  // Reusable image uploader for logo and banner.
   const renderImageUploader = (field, title, description) => {
     const imageUrl = form[field] || "";
     const isUploading = uploading[field];
@@ -549,7 +579,6 @@ export default function CampaignsPage() {
               {description}
             </p>
           </div>
-
           <ImageIcon size={20} className="text-yellow-300" />
         </div>
 
@@ -617,10 +646,7 @@ export default function CampaignsPage() {
             disabled={isUploading || saving}
             onChange={(event) => {
               const file = event.target.files?.[0];
-
               if (file) uploadImage(field, file);
-
-              // Allow selecting the same file again.
               event.target.value = "";
             }}
           />
@@ -635,9 +661,7 @@ export default function CampaignsPage() {
           <input
             type="url"
             value={imageUrl}
-            onChange={(event) =>
-              updateField(field, event.target.value)
-            }
+            onChange={(event) => updateField(field, event.target.value)}
             className={inputClass}
             placeholder="https://example.com/image.png"
             disabled={isUploading}
@@ -656,10 +680,7 @@ export default function CampaignsPage() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-black">
-            Campaign Management
-          </h1>
-
+          <h1 className="text-2xl font-black">Campaign Management</h1>
           <p className="mt-1 text-sm text-slate-400">
             Create, edit and manage SPL LEADX offers.
           </p>
@@ -687,6 +708,32 @@ export default function CampaignsPage() {
         </div>
       )}
 
+      {/* Generated Task ID */}
+      {generatedTaskCode && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-yellow-400/20 bg-yellow-400/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold text-slate-400">
+              Latest Generated Task ID
+            </p>
+            <p className="mt-1 break-all font-mono text-sm font-bold text-yellow-300">
+              {generatedTaskCode}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => copyTaskCode(generatedTaskCode)}
+            className="flex items-center justify-center gap-2 rounded-xl border border-yellow-400/20 px-4 py-2 text-xs font-bold text-yellow-300"
+          >
+            {copiedTaskCode ? (
+              <CheckCircle2 size={15} />
+            ) : (
+              <Copy size={15} />
+            )}
+            {copiedTaskCode ? "Copied" : "Copy Task ID"}
+          </button>
+        </div>
+      )}
+
       {/* Statistics */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
@@ -699,9 +746,7 @@ export default function CampaignsPage() {
             key={label}
             className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"
           >
-            <p className="text-xs text-slate-400">
-              {label} Campaigns
-            </p>
+            <p className="text-xs text-slate-400">{label} Campaigns</p>
             <p className="mt-2 text-2xl font-black">{value}</p>
           </div>
         ))}
@@ -714,11 +759,10 @@ export default function CampaignsPage() {
             size={18}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
           />
-
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search campaigns..."
+            placeholder="Search campaigns or Task ID..."
             className={`${inputClass} pl-10`}
           />
         </div>
@@ -757,13 +801,10 @@ export default function CampaignsPage() {
       ) : filteredCampaigns.length === 0 ? (
         <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 p-6 text-center">
           <Megaphone size={34} className="text-slate-500" />
-
           <h3 className="mt-4 font-bold">No campaigns found</h3>
-
           <p className="mt-2 text-sm text-slate-500">
             Create your first campaign to get started.
           </p>
-
           <button
             onClick={openCreate}
             className="mt-5 rounded-xl bg-yellow-400 px-5 py-3 text-sm font-bold text-black"
@@ -799,7 +840,11 @@ export default function CampaignsPage() {
 
                     <p className="mt-1 truncate text-xs text-slate-500">
                       {campaign.provider || "No provider"} •{" "}
-                      {campaign.campaign_code || "No campaign ID"}
+                      {campaign.campaign_code || "No campaign reference"}
+                    </p>
+
+                    <p className="mt-1 break-all font-mono text-[11px] text-yellow-300">
+                      {campaign.task_code || "Task ID not generated"}
                     </p>
 
                     <p className="mt-1 text-sm font-bold text-yellow-300">
@@ -860,13 +905,11 @@ export default function CampaignsPage() {
                     Featured
                   </span>
                 )}
-
                 {campaign.top_offer && (
                   <span className="rounded-full bg-blue-400/10 px-3 py-1 text-blue-300">
                     Top Offer
                   </span>
                 )}
-
                 {campaign.is_new && (
                   <span className="rounded-full bg-green-400/10 px-3 py-1 text-green-300">
                     New
@@ -882,13 +925,11 @@ export default function CampaignsPage() {
       {modalOpen && (
         <div className="fixed inset-0 z-[100] overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6">
           <div className="mx-auto my-4 max-w-3xl rounded-3xl border border-white/10 bg-[#0b1220] p-5 shadow-2xl sm:p-7">
-            {/* Modal Header */}
             <div className="mb-6 flex items-center justify-between">
               <div>
                 <h2 className="text-xl font-black">
                   {editingId ? "Edit Campaign" : "Create Campaign"}
                 </h2>
-
                 <p className="mt-1 text-xs text-slate-500">
                   Campaign details and publishing settings
                 </p>
@@ -896,11 +937,17 @@ export default function CampaignsPage() {
 
               <button
                 onClick={() => {
-                  if (!saving && !uploading.logo_url && !uploading.banner_url) {
+                  if (
+                    !saving &&
+                    !uploading.logo_url &&
+                    !uploading.banner_url
+                  ) {
                     setModalOpen(false);
                   }
                 }}
-                disabled={saving || uploading.logo_url || uploading.banner_url}
+                disabled={
+                  saving || uploading.logo_url || uploading.banner_url
+                }
                 className="rounded-xl border border-white/10 p-2 text-slate-400 disabled:opacity-50"
                 aria-label="Close campaign form"
               >
@@ -909,6 +956,28 @@ export default function CampaignsPage() {
             </div>
 
             <form onSubmit={saveCampaign} className="space-y-5">
+              {/* Automatic Task ID */}
+              <section className="rounded-2xl border border-yellow-400/20 bg-yellow-400/[0.05] p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-yellow-300">
+                      Automatic Task ID
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      Generated automatically by the database after saving.
+                    </p>
+                  </div>
+                  <CheckCircle2 size={20} className="text-yellow-300" />
+                </div>
+
+                <p className="mt-3 break-all font-mono text-sm font-bold text-white">
+                  {generatedTaskCode ||
+                    (editingId
+                      ? "Loading existing Task ID..."
+                      : "Will be generated automatically")}
+                </p>
+              </section>
+
               {/* 1. Basic Details */}
               <section className="space-y-4">
                 <h3 className="text-sm font-bold text-yellow-300">
@@ -917,7 +986,6 @@ export default function CampaignsPage() {
 
                 <div>
                   <label className={labelClass}>Campaign Title *</label>
-
                   <input
                     required
                     value={form.title ?? ""}
@@ -929,21 +997,24 @@ export default function CampaignsPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className={labelClass}>Campaign ID</label>
-
+                    <label className={labelClass}>
+                      Campaign Reference (Optional)
+                    </label>
                     <input
                       value={form.campaign_code ?? ""}
                       onChange={(e) =>
                         updateField("campaign_code", e.target.value)
                       }
                       className={inputClass}
-                      placeholder="SLX001"
+                      placeholder="Optional internal reference"
                     />
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      This is not the automatic Task ID.
+                    </p>
                   </div>
 
                   <div>
                     <label className={labelClass}>Provider / Brand</label>
-
                     <input
                       value={form.provider ?? ""}
                       onChange={(e) =>
@@ -957,7 +1028,6 @@ export default function CampaignsPage() {
 
                 <div>
                   <label className={labelClass}>Category</label>
-
                   <input
                     value={form.category ?? ""}
                     onChange={(e) =>
@@ -968,14 +1038,12 @@ export default function CampaignsPage() {
                   />
                 </div>
 
-                {/* Logo Upload */}
                 {renderImageUploader(
                   "logo_url",
                   "Campaign Logo",
                   "Square image recommended • Used on offer cards"
                 )}
 
-                {/* Banner Upload */}
                 {renderImageUploader(
                   "banner_url",
                   "Campaign Banner",
@@ -991,7 +1059,6 @@ export default function CampaignsPage() {
 
                 <div>
                   <label className={labelClass}>Short Description</label>
-
                   <textarea
                     rows={2}
                     value={form.short_description ?? ""}
@@ -1004,7 +1071,6 @@ export default function CampaignsPage() {
 
                 <div>
                   <label className={labelClass}>Full Description</label>
-
                   <textarea
                     rows={4}
                     value={form.full_description ?? ""}
@@ -1019,7 +1085,6 @@ export default function CampaignsPage() {
                   <label className={labelClass}>
                     External / Affiliate Link
                   </label>
-
                   <input
                     type="url"
                     value={form.external_link ?? ""}
@@ -1041,7 +1106,6 @@ export default function CampaignsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className={labelClass}>Reward Amount (₹)</label>
-
                     <input
                       type="number"
                       min="0"
@@ -1056,7 +1120,6 @@ export default function CampaignsPage() {
 
                   <div>
                     <label className={labelClass}>Reward Type</label>
-
                     <select
                       value={form.reward_type ?? "fixed"}
                       onChange={(e) =>
@@ -1079,7 +1142,6 @@ export default function CampaignsPage() {
 
                 <div>
                   <label className={labelClass}>Eligibility</label>
-
                   <textarea
                     rows={3}
                     value={form.eligibility ?? ""}
@@ -1092,7 +1154,6 @@ export default function CampaignsPage() {
 
                 <div>
                   <label className={labelClass}>Terms & Conditions</label>
-
                   <textarea
                     rows={3}
                     value={form.terms_conditions ?? ""}
@@ -1105,7 +1166,6 @@ export default function CampaignsPage() {
 
                 <div>
                   <label className={labelClass}>Rejection Rules</label>
-
                   <textarea
                     rows={3}
                     value={form.rejection_rules ?? ""}
@@ -1126,7 +1186,6 @@ export default function CampaignsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className={labelClass}>Start Date</label>
-
                     <input
                       type="datetime-local"
                       value={form.start_date ?? ""}
@@ -1139,7 +1198,6 @@ export default function CampaignsPage() {
 
                   <div>
                     <label className={labelClass}>End Date</label>
-
                     <input
                       type="datetime-local"
                       value={form.end_date ?? ""}
@@ -1154,7 +1212,6 @@ export default function CampaignsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className={labelClass}>Status</label>
-
                     <select
                       value={form.status ?? "draft"}
                       onChange={(e) =>
@@ -1171,7 +1228,6 @@ export default function CampaignsPage() {
 
                   <div>
                     <label className={labelClass}>Visibility</label>
-
                     <select
                       value={form.visibility ?? "all"}
                       onChange={(e) =>
@@ -1190,7 +1246,6 @@ export default function CampaignsPage() {
                     <label className={labelClass}>
                       Maximum Total Submissions
                     </label>
-
                     <input
                       type="number"
                       min="0"
@@ -1208,7 +1263,6 @@ export default function CampaignsPage() {
                     <label className={labelClass}>
                       Maximum Per Partner
                     </label>
-
                     <input
                       type="number"
                       min="0"
@@ -1241,14 +1295,12 @@ export default function CampaignsPage() {
                         }
                         className="accent-yellow-400"
                       />
-
                       {label}
                     </label>
                   ))}
                 </div>
               </section>
 
-              {/* Form Error */}
               {error && (
                 <div className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-300">
                   {error}
