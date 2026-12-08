@@ -72,7 +72,6 @@ function formatReward(amount) {
   return `₹${Number(amount || 0).toLocaleString("en-IN")}`;
 }
 
-/* PREMIUM RED LIVE BADGE */
 function LiveBadge({ isLive }) {
   return (
     <span
@@ -92,13 +91,11 @@ function LiveBadge({ isLive }) {
           <span className="h-2 w-2 rounded-full bg-slate-400" />
         )}
       </span>
-
       {isLive ? "LIVE" : "PREVIEW"}
     </span>
   );
 }
 
-/* CAMPAIGN CARD */
 function CampaignCard({ campaign, onSelect }) {
   return (
     <motion.article
@@ -165,7 +162,6 @@ function CampaignCard({ campaign, onSelect }) {
               <h3 className="truncate text-sm font-extrabold text-white sm:text-base">
                 {campaign.title}
               </h3>
-
               <p className="truncate text-[11px] text-slate-400">
                 {campaign.provider}
               </p>
@@ -189,6 +185,12 @@ function CampaignCard({ campaign, onSelect }) {
               {campaign.description}
             </p>
           )}
+
+          {campaign.taskCode && (
+            <p className="mt-3 truncate rounded-lg border border-white/10 bg-black/20 px-2.5 py-1.5 font-mono text-[10px] text-slate-500">
+              Task ID: {campaign.taskCode}
+            </p>
+          )}
         </div>
       </div>
 
@@ -197,7 +199,6 @@ function CampaignCard({ campaign, onSelect }) {
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Your reward
           </p>
-
           <p className="truncate text-xl font-black tracking-tight text-emerald-300 sm:text-2xl">
             {formatReward(campaign.reward)}
           </p>
@@ -216,14 +217,12 @@ function CampaignCard({ campaign, onSelect }) {
   );
 }
 
-/* MAIN TASKS PAGE */
 export default function TasksPage() {
   const navigate = useNavigate();
 
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
 
@@ -243,22 +242,20 @@ export default function TasksPage() {
     try {
       const { data, error: fetchError } = await supabase
         .from("campaigns")
-        .select("*")
+        .select(
+          "id, task_code, campaign_code, title, provider, category, reward_amount, reward_type, short_description, full_description, eligibility, status, featured, top_offer, is_new, banner_url, logo_url, duration, start_date, end_date, created_at"
+        )
         .eq("status", "live")
         .order("created_at", { ascending: false });
 
-      if (fetchError) {
-        throw fetchError;
-      }
+      if (fetchError) throw fetchError;
 
       setCampaigns((data || []).map(mapCampaign));
     } catch (err) {
       console.error("Tasks campaign fetch error:", err);
-
       setError(
         err?.message || "Unable to load campaigns. Please try again."
       );
-
       setCampaigns([]);
     } finally {
       setLoading(false);
@@ -290,7 +287,8 @@ export default function TasksPage() {
         campaign.title.toLowerCase().includes(searchText) ||
         campaign.provider.toLowerCase().includes(searchText) ||
         campaign.category.toLowerCase().includes(searchText) ||
-        campaign.taskCode.toLowerCase().includes(searchText);
+        campaign.taskCode.toLowerCase().includes(searchText) ||
+        campaign.campaignCode.toLowerCase().includes(searchText);
 
       return matchesCategory && matchesSearch;
     });
@@ -304,14 +302,17 @@ export default function TasksPage() {
     (item) => item.isLive
   ).length;
 
-  function openCampaign(campaign) {
-    if (!campaign?.databaseId) {
-      setError("Campaign ID is missing. Please refresh and try again.");
-      return;
-    }
+  const openCampaign = useCallback(
+    (campaign) => {
+      if (!campaign?.databaseId) {
+        setError("Campaign ID is missing. Please refresh and try again.");
+        return;
+      }
 
-    navigate(`/app/tasks/${campaign.databaseId}`);
-  }
+      navigate(`/app/tasks/${campaign.databaseId}`);
+    },
+    [navigate]
+  );
 
   return (
     <motion.div
@@ -320,11 +321,9 @@ export default function TasksPage() {
       transition={{ duration: 0.25 }}
       className="mx-auto w-full max-w-5xl pb-20 text-white"
     >
-      {/* HEADER */}
       <div className="mb-5">
         <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5">
           <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
-
           <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300">
             SPL LEADX Marketplace
           </span>
@@ -339,17 +338,14 @@ export default function TasksPage() {
         </p>
       </div>
 
-      {/* STATS */}
       <div className="mb-5 grid grid-cols-3 gap-2.5 sm:gap-3.5">
         <div className="spl-panel rounded-2xl p-3 sm:p-4">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-emerald-300/25 bg-emerald-400/15 text-emerald-300">
             <BriefcaseBusiness className="h-4 w-4" />
           </div>
-
           <p className="mt-2.5 text-xl font-black text-white sm:text-2xl">
             {campaigns.length}
           </p>
-
           <p className="text-[10px] font-semibold text-slate-400">
             Campaigns
           </p>
@@ -359,11 +355,9 @@ export default function TasksPage() {
           <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-amber-300/25 bg-amber-400/15 text-amber-300">
             <Star className="h-4 w-4" />
           </div>
-
           <p className="mt-2.5 text-xl font-black text-white sm:text-2xl">
             {featuredCount}
           </p>
-
           <p className="text-[10px] font-semibold text-slate-400">
             Featured
           </p>
@@ -373,33 +367,27 @@ export default function TasksPage() {
           <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-sky-300/25 bg-sky-400/15 text-sky-300">
             <CheckCircle2 className="h-4 w-4 text-emerald-300" />
           </div>
-
           <p className="mt-2.5 text-xl font-black text-white sm:text-2xl">
             {liveCount}
           </p>
-
           <p className="text-[10px] font-semibold text-slate-400">
             Live Now
           </p>
         </div>
       </div>
 
-      {/* SEARCH */}
       <div className="spl-panel mb-4 flex items-center gap-3 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3">
         <Search className="h-4 w-4 shrink-0 text-slate-400" />
-
         <input
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search campaigns..."
+          placeholder="Search campaigns or Task ID..."
           className="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500 sm:text-sm"
         />
-
         <Filter className="h-4 w-4 shrink-0 text-emerald-300" />
       </div>
 
-      {/* CATEGORY FILTERS */}
       <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
         {categories.map((category) => (
           <button
@@ -417,43 +405,34 @@ export default function TasksPage() {
         ))}
       </div>
 
-      {/* CAMPAIGN HEADING */}
       <div className="mb-3.5 flex items-center justify-between">
         <h2 className="text-sm font-extrabold text-white sm:text-base">
           Available Campaigns
         </h2>
-
         <span className="text-xs font-semibold text-slate-400">
           {filteredCampaigns.length} results
         </span>
       </div>
 
-      {/* LOADING */}
       {loading ? (
         <div className="spl-panel rounded-3xl px-5 py-12 text-center">
           <RefreshCw className="mx-auto mb-3 h-7 w-7 animate-spin text-emerald-300" />
-
           <h3 className="text-sm font-bold text-white">
             Loading campaigns...
           </h3>
-
           <p className="mt-1 text-xs text-slate-400">
             Please wait while we fetch live offers.
           </p>
         </div>
       ) : error ? (
-        /* ERROR */
         <div className="rounded-3xl border border-red-500/25 bg-[#0a1322] px-5 py-10 text-center">
           <AlertCircle className="mx-auto mb-3 h-8 w-8 text-red-400" />
-
           <h3 className="text-sm font-bold text-white">
             Unable to load campaigns
           </h3>
-
           <p className="mt-1.5 break-words text-xs text-slate-400">
             {error}
           </p>
-
           <button
             type="button"
             onClick={fetchCampaigns}
@@ -464,7 +443,6 @@ export default function TasksPage() {
           </button>
         </div>
       ) : filteredCampaigns.length > 0 ? (
-        /* CAMPAIGN LIST */
         <motion.div
           variants={listContainer}
           initial="hidden"
@@ -480,14 +458,11 @@ export default function TasksPage() {
           ))}
         </motion.div>
       ) : (
-        /* EMPTY STATE */
         <div className="spl-panel rounded-3xl px-5 py-11 text-center">
           <Gift className="mx-auto mb-3 h-9 w-9 text-slate-500" />
-
           <h3 className="text-sm font-bold text-white">
             No campaigns found
           </h3>
-
           <p className="mt-1.5 text-xs text-slate-400">
             {campaigns.length === 0
               ? "New live campaigns will appear here when available."
