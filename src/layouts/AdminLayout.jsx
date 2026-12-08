@@ -41,6 +41,7 @@ import CampaignsPage from "../pages/CampaignsPage";
 import LeadManagementPage from "../pages/admin/LeadManagementPage";
 import ReferralManagementPage from "../pages/admin/ReferralManagementPage";
 import WithdrawalsPage from "../pages/admin/WithdrawalsPage";
+import AdminUsersPage from "../pages/admin/AdminUsersPage";
 import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 import AdminDeletionRequests from "../components/AdminDeletionRequests";
 
@@ -491,16 +492,7 @@ function AdminRoutes() {
 
       <Route path="campaigns" element={<CampaignsPage />} />
 
-      <Route
-        path="users"
-        element={
-          <AdminPlaceholder
-            title="User Management"
-            description="Manage partner accounts, user status, profiles, KYC and account permissions."
-            icon={Users}
-          />
-        }
-      />
+      <Route path="users" element={<AdminUsersPage />} />
 
       <Route path="leads" element={<LeadManagementPage />} />
 
@@ -517,10 +509,7 @@ function AdminRoutes() {
         }
       />
 
-      <Route
-        path="withdrawals"
-        element={<WithdrawalsPage />}
-      />
+      <Route path="withdrawals" element={<WithdrawalsPage />} />
 
       <Route
         path="support"
