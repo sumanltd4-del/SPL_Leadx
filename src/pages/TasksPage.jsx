@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -96,22 +97,26 @@ function mapCampaign(row) {
   };
 }
 
+/* PREMIUM RED LIVE BADGE */
 function LiveBadge({ isLive }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-black tracking-wider ${
+      className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-[10px] font-black tracking-[0.16em] backdrop-blur-md transition-all duration-300 ${
         isLive
-          ? "border border-emerald-300/35 bg-emerald-500/20 text-emerald-200 shadow-[0_0_12px_rgba(34,197,94,0.2)]"
+          ? "border border-red-400/50 bg-red-950/85 text-red-300 shadow-[0_0_15px_rgba(239,68,68,0.25)]"
           : "border border-white/15 bg-black/60 text-slate-300"
       }`}
     >
-      <span
-        className={`h-1.5 w-1.5 rounded-full ${
-          isLive
-            ? "animate-pulse bg-emerald-400 shadow-[0_0_8px_#4ade80]"
-            : "bg-slate-400"
-        }`}
-      />
+      <span className="relative flex h-2 w-2 shrink-0">
+        {isLive ? (
+          <>
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-50" />
+            <span className="relative inline-flex h-2 w-2 animate-pulse rounded-full bg-red-500 shadow-[0_0_9px_#ef4444]" />
+          </>
+        ) : (
+          <span className="h-2 w-2 rounded-full bg-slate-400" />
+        )}
+      </span>
       {isLive ? "LIVE" : "PREVIEW"}
     </span>
   );
@@ -146,20 +151,20 @@ function CampaignCard({ campaign, onSelect }) {
           </div>
 
           {campaign.isTopOffer && (
-            <span className="absolute right-2.5 top-2.5 rounded-full border border-amber-200/70 bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-slate-950 shadow">
-              TOP OFFER
+            <span className="absolute right-2.5 top-2.5 rounded-full border border-amber-200/70 bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.25)]">
+              ★ TOP OFFER
             </span>
           )}
 
           {campaign.isFeatured && (
-            <span className="absolute bottom-2 left-2.5 rounded-full border border-sky-300/30 bg-[#040914]/80 px-2.5 py-0.5 text-[9px] font-extrabold tracking-wider text-sky-200 backdrop-blur-sm">
-              FEATURED
+            <span className="absolute bottom-2 left-2.5 rounded-full border border-sky-300/40 bg-gradient-to-r from-sky-500/25 to-blue-500/20 px-2.5 py-0.5 text-[9px] font-extrabold tracking-wider text-sky-200 shadow-[0_0_10px_rgba(56,189,248,0.12)] backdrop-blur-sm">
+              ★ FEATURED
             </span>
           )}
 
           {campaign.isNew && (
-            <span className="absolute bottom-2 right-2.5 rounded-full border border-emerald-300/35 bg-[#040914]/80 px-2.5 py-0.5 text-[9px] font-extrabold tracking-wider text-emerald-300 backdrop-blur-sm">
-              NEW
+            <span className="absolute bottom-2 right-2.5 rounded-full border border-emerald-300/40 bg-[#03251c]/90 px-2.5 py-0.5 text-[9px] font-extrabold tracking-wider text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.15)] backdrop-blur-sm">
+              ✦ NEW
             </span>
           )}
         </div>
@@ -189,9 +194,11 @@ function CampaignCard({ campaign, onSelect }) {
             </div>
           </div>
 
+          {/* CATEGORY: FIXED ORIGINAL POSITION */}
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate rounded-full border border-sky-300/15 bg-sky-400/10 px-2.5 py-1 text-[11px] font-semibold text-sky-200">
-              {campaign.category}
+            <span className="inline-flex max-w-[70%] shrink-0 items-center gap-1.5 truncate rounded-full border border-cyan-300/30 bg-gradient-to-r from-cyan-500/20 via-blue-500/15 to-indigo-500/20 px-3 py-1.5 text-[11px] font-extrabold tracking-wide text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.10)] backdrop-blur-md">
+              <BriefcaseBusiness className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+              <span className="truncate">{campaign.category}</span>
             </span>
 
             <span className="shrink-0 text-[11px] text-slate-400">
@@ -509,7 +516,7 @@ function LeadFormModal({ campaign, onClose, onSubmit, saving, error }) {
           )}
 
           <p className="text-[11px] leading-relaxed text-slate-400">
-            Please enter the customer&apos;s correct details with their
+            Please enter the customer's correct details with their
             permission. The lead will be submitted for admin review.
           </p>
 
@@ -867,7 +874,7 @@ export default function TasksPage() {
         </p>
       </div>
 
-      {/* 3-Column Compact Stats Strip */}
+      {/* Stats */}
       <div className="mb-5 grid grid-cols-3 gap-2.5 sm:gap-3.5">
         <div className="spl-panel rounded-2xl p-3 sm:p-4">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-emerald-300/25 bg-emerald-400/15 text-emerald-300">
@@ -906,7 +913,7 @@ export default function TasksPage() {
         </div>
       </div>
 
-      {/* Search Input */}
+      {/* Search */}
       <div className="spl-panel mb-4 flex items-center gap-3 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3">
         <Search className="h-4 w-4 shrink-0 text-slate-400" />
 
@@ -921,7 +928,7 @@ export default function TasksPage() {
         <Filter className="h-4 w-4 shrink-0 text-emerald-300" />
       </div>
 
-      {/* Category Pills */}
+      {/* Category Filters */}
       <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
         {categories.map((category) => (
           <button
@@ -939,7 +946,7 @@ export default function TasksPage() {
         ))}
       </div>
 
-      {/* Section Title */}
+      {/* Campaign Heading */}
       <div className="mb-3.5 flex items-center justify-between">
         <h2 className="text-sm font-extrabold text-white sm:text-base">
           Available Campaigns
@@ -950,7 +957,7 @@ export default function TasksPage() {
         </span>
       </div>
 
-      {/* States: Loading / Error / List / Empty */}
+      {/* Campaign States */}
       {loading ? (
         <div className="spl-panel rounded-3xl px-5 py-12 text-center">
           <RefreshCw className="mx-auto mb-3 h-7 w-7 animate-spin text-emerald-300" />
