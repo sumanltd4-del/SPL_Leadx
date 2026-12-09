@@ -7,15 +7,29 @@ export default function ProtectedRoute({
   children,
   requireAdmin = false,
 }) {
-  const { user, loading } = useAuth();
+  const {
+    user,
+    loading,
+    role,
+    roleLoading,
+    accountStatus,
+    accountStatusLoading,
+  } = useAuth();
+
   const location = useLocation();
 
-  // Wait until Supabase checks the current session.
-  if (loading) {
-    return <LoadingScreen message="Checking your account..." />;
+  // Wait for session and account verification.
+  if (
+    loading ||
+    accountStatusLoading ||
+    (requireAdmin && roleLoading)
+  ) {
+    return (
+      <LoadingScreen message="Checking your account..." />
+    );
   }
 
-  // User must be logged in.
+  // User must have an authenticated session.
   if (!user) {
     return (
       <Navigate
@@ -26,14 +40,27 @@ export default function ProtectedRoute({
     );
   }
 
-  // Admin role must come from trusted Supabase app metadata.
-  // Never assign admin privileges from public signup form data.
-  if (requireAdmin) {
-    const role = user.app_metadata?.role;
+  // Fail closed if account status is missing or restricted.
+  if (accountStatus !== "active") {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{
+          from: location,
+          accountRestricted: true,
+        }}
+      />
+    );
+  }
 
-    if (role !== "admin" && role !== "super_admin") {
-      return <Navigate to="/app" replace />;
-    }
+  // Admin permission must come from the verified user_roles table.
+  if (
+    requireAdmin &&
+    role !== "admin" &&
+    role !== "super_admin"
+  ) {
+    return <Navigate to="/app" replace />;
   }
 
   return children;
