@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
+
 import CampaignsPage from "../pages/CampaignsPage";
 import LeadManagementPage from "../pages/admin/LeadManagementPage";
 import ReferralManagementPage from "../pages/admin/ReferralManagementPage";
@@ -44,6 +45,8 @@ import WithdrawalsPage from "../pages/admin/WithdrawalsPage";
 import AdminUsersPage from "../pages/admin/AdminUsersPage";
 import AdminSupportPage from "../pages/admin/AdminSupportPage";
 import AdminNotificationsPage from "../pages/admin/AdminNotificationsPage";
+import AnalyticsPage from "../pages/admin/AnalyticsPage";
+
 import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 import AdminDeletionRequests from "../components/AdminDeletionRequests";
 
@@ -142,7 +145,9 @@ const adminNavigation = [
 ];
 
 function AdminSidebar({ closeMenu, onSignOut }) {
-  const groups = [...new Set(adminNavigation.map((item) => item.group))];
+  const groups = [
+    ...new Set(adminNavigation.map((item) => item.group)),
+  ];
 
   return (
     <aside className="flex h-full flex-col border-r border-white/10 bg-[#090e1b]">
@@ -155,6 +160,7 @@ function AdminSidebar({ closeMenu, onSignOut }) {
           <h2 className="text-lg font-black tracking-wide text-white">
             SPL <span className="text-yellow-400">LEADX</span>
           </h2>
+
           <p className="text-[9px] font-bold uppercase tracking-[2px] text-slate-500">
             Administration
           </p>
@@ -278,7 +284,9 @@ function AdminOverview() {
 
       <section>
         <div className="mb-4">
-          <h2 className="text-lg font-bold text-white">Platform Overview</h2>
+          <h2 className="text-lg font-bold text-white">
+            Platform Overview
+          </h2>
           <p className="mt-1 text-xs text-slate-500">
             Live statistics will load from the connected database.
           </p>
@@ -511,25 +519,17 @@ function AdminRoutes() {
 
       <Route path="withdrawals" element={<WithdrawalsPage />} />
 
-      <Route
-        path="support"
-        element={<AdminSupportPage />}
-      />
+      <Route path="support" element={<AdminSupportPage />} />
 
       <Route
         path="notifications"
         element={<AdminNotificationsPage />}
       />
 
+      {/* Live Analytics Dashboard */}
       <Route
         path="analytics"
-        element={
-          <AdminPlaceholder
-            title="Analytics"
-            description="Review campaign performance, user growth, lead conversion and platform earnings."
-            icon={BarChart3}
-          />
-        }
+        element={<AnalyticsPage />}
       />
 
       <Route
@@ -539,7 +539,9 @@ function AdminRoutes() {
 
       <Route
         path="personal-info-requests"
-        element={<Navigate to="/admin/identity-requests" replace />}
+        element={
+          <Navigate to="/admin/identity-requests" replace />
+        }
       />
 
       <Route
@@ -581,8 +583,10 @@ function AdminRoutes() {
 
 export default function AdminLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+
   const location = useLocation();
   const navigate = useNavigate();
+
   const { logout } = useAuth();
 
   const handleSignOut = async () => {
@@ -643,6 +647,7 @@ export default function AdminLayout() {
               <h1 className="text-sm font-bold text-white sm:text-base">
                 {currentPage.label}
               </h1>
+
               <p className="hidden text-[11px] text-slate-500 sm:block">
                 SPL LEADX • Admin Control Center
               </p>
