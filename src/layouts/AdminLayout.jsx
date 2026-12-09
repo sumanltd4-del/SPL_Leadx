@@ -42,6 +42,7 @@ import LeadManagementPage from "../pages/admin/LeadManagementPage";
 import ReferralManagementPage from "../pages/admin/ReferralManagementPage";
 import WithdrawalsPage from "../pages/admin/WithdrawalsPage";
 import AdminUsersPage from "../pages/admin/AdminUsersPage";
+import AdminSupportPage from "../pages/admin/AdminSupportPage";
 import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 import AdminDeletionRequests from "../components/AdminDeletionRequests";
 
@@ -511,13 +512,7 @@ function AdminRoutes() {
 
       <Route
         path="support"
-        element={
-          <AdminPlaceholder
-            title="Support Center"
-            description="Manage private conversations and support requests between users and administrators."
-            icon={MessageCircle}
-          />
-        }
+        element={<AdminSupportPage />}
       />
 
       <Route
