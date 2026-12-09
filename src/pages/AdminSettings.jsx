@@ -9,15 +9,18 @@ import {
   Save,
   RefreshCw,
   History,
-  Mail,
-  Phone,
-  Globe,
   Lock,
   CheckCircle2,
   AlertCircle,
   Loader2,
   ToggleLeft,
   ToggleRight,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  User,
+  FileText,
+  RotateCcw,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
@@ -102,25 +105,59 @@ const SECTIONS = [
   { id: "security", label: "Security", icon: ShieldCheck },
 ];
 
+const AUDIT_PAGE_SIZE = 10;
+
 const inputClass =
   "w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20";
+
+const formatDate = (value) => {
+  if (!value) return "Unknown date";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "Invalid date";
+
+  return date.toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+};
+
+const formatAuditValue = (value) => {
+  if (value === null || value === undefined) return "—";
+
+  if (typeof value === "string") return value;
+
+  if (typeof value === "boolean") {
+    return value ? "Enabled" : "Disabled";
+  }
+
+  return JSON.stringify(value, null, 2);
+};
 
 export default function AdminSettings() {
   const [settings, setSettings] = useState({});
   const [originalSettings, setOriginalSettings] = useState({});
   const [activeSection, setActiveSection] = useState("platform");
   const [reason, setReason] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  // Audit states
   const [audit, setAudit] = useState([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState("");
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditPage, setAuditPage] = useState(0);
   const [showAudit, setShowAudit] = useState(false);
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
     setError("");
-    setSuccess("");
 
     try {
       const { data, error: rpcError } = await supabase.rpc(
@@ -136,6 +173,7 @@ export default function AdminSettings() {
       }
 
       const values = {};
+
       rows.forEach((item) => {
         values[item.key] = item.value;
       });
@@ -149,15 +187,50 @@ export default function AdminSettings() {
     }
   }, []);
 
-  const loadAudit = useCallback(async () => {
-    // Audit data is intentionally not read directly from the table.
-    // A separately protected audit RPC will be connected in the next step.
-    setAudit([]);
+  // Secure audit history RPC
+  const loadAudit = useCallback(async (page = 0) => {
+    setAuditLoading(true);
+    setAuditError("");
+
+    try {
+      const safePage = Math.max(0, page);
+
+      const { data, error: rpcError } = await supabase.rpc(
+        "admin_get_settings_audit",
+        {
+          p_limit: AUDIT_PAGE_SIZE,
+          p_offset: safePage * AUDIT_PAGE_SIZE,
+        }
+      );
+
+      if (rpcError) throw rpcError;
+
+      if (!data || data.success !== true) {
+        throw new Error("Invalid audit history response.");
+      }
+
+      const records = data.records;
+
+      if (!Array.isArray(records)) {
+        throw new Error("Audit records are not available.");
+      }
+
+      setAudit(records);
+      setAuditTotal(Number(data.total) || 0);
+      setAuditPage(safePage);
+    } catch (err) {
+      setAudit([]);
+      setAuditError(
+        err.message || "Unable to load audit history."
+      );
+    } finally {
+      setAuditLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     loadSettings();
-    loadAudit();
+    loadAudit(0);
   }, [loadSettings, loadAudit]);
 
   const updateValue = (key, value) => {
@@ -165,12 +238,18 @@ export default function AdminSettings() {
       ...current,
       [key]: value,
     }));
+
     setSuccess("");
+    setError("");
   };
 
   const hasChanges = DEFAULT_SETTINGS.some(
     (item) => settings[item.key] !== originalSettings[item.key]
   );
+
+  const changedCount = DEFAULT_SETTINGS.filter(
+    (item) => settings[item.key] !== originalSettings[item.key]
+  ).length;
 
   const saveSettings = async () => {
     if (!hasChanges) return;
@@ -203,13 +282,35 @@ export default function AdminSettings() {
       }
 
       await loadSettings();
+      await loadAudit(0);
+
       setReason("");
       setSuccess("Platform settings saved successfully.");
     } catch (err) {
       await loadSettings();
+      await loadAudit(0);
+
       setError(err.message || "Unable to save settings.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleRefresh = async () => {
+    await loadSettings();
+
+    if (showAudit) {
+      await loadAudit(auditPage);
+    }
+  };
+
+  const toggleAudit = () => {
+    const nextState = !showAudit;
+
+    setShowAudit(nextState);
+
+    if (nextState) {
+      loadAudit(0);
     }
   };
 
@@ -217,9 +318,9 @@ export default function AdminSettings() {
     (item) => item.category === activeSection
   );
 
-  const changedCount = DEFAULT_SETTINGS.filter(
-    (item) => settings[item.key] !== originalSettings[item.key]
-  ).length;
+  const totalAuditPages = Math.ceil(
+    auditTotal / AUDIT_PAGE_SIZE
+  );
 
   if (loading) {
     return (
@@ -255,15 +356,19 @@ export default function AdminSettings() {
 
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => setShowAudit(!showAudit)}
-              className="flex items-center gap-2 rounded-xl border border-slate-700 px-4 py-3 text-sm hover:bg-slate-800"
+              onClick={toggleAudit}
+              className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm transition ${
+                showAudit
+                  ? "border-blue-500 bg-blue-500/10 text-blue-300"
+                  : "border-slate-700 hover:bg-slate-800"
+              }`}
             >
               <History size={17} />
               Audit History
             </button>
 
             <button
-              onClick={loadSettings}
+              onClick={handleRefresh}
               disabled={loading || saving}
               className="flex items-center gap-2 rounded-xl border border-slate-700 px-4 py-3 text-sm hover:bg-slate-800 disabled:opacity-50"
             >
@@ -277,31 +382,45 @@ export default function AdminSettings() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-400">Total Settings</span>
+              <span className="text-sm text-slate-400">
+                Total Settings
+              </span>
               <Settings className="text-blue-400" />
             </div>
             <p className="mt-3 text-3xl font-bold">10</p>
-            <p className="mt-1 text-xs text-slate-500">Configured controls</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Configured controls
+            </p>
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-400">Pending Changes</span>
+              <span className="text-sm text-slate-400">
+                Pending Changes
+              </span>
               <AlertCircle className="text-amber-400" />
             </div>
-            <p className="mt-3 text-3xl font-bold">{changedCount}</p>
-            <p className="mt-1 text-xs text-slate-500">Unsaved modifications</p>
+            <p className="mt-3 text-3xl font-bold">
+              {changedCount}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Unsaved modifications
+            </p>
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-400">Connection</span>
+              <span className="text-sm text-slate-400">
+                Connection
+              </span>
               <CheckCircle2 className="text-emerald-400" />
             </div>
             <p className="mt-3 text-xl font-bold text-emerald-400">
               Connected
             </p>
-            <p className="mt-1 text-xs text-slate-500">Supabase RPC</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Protected Supabase RPC
+            </p>
           </div>
         </div>
 
@@ -356,12 +475,16 @@ export default function AdminSettings() {
             <div className="mb-6 flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold">
-                  {SECTIONS.find((s) => s.id === activeSection)?.label}
+                  {SECTIONS.find(
+                    (s) => s.id === activeSection
+                  )?.label}
                 </h2>
+
                 <p className="mt-1 text-sm text-slate-400">
                   Configure {activeSection} settings.
                 </p>
               </div>
+
               <ShieldCheck className="text-blue-400" size={25} />
             </div>
 
@@ -375,7 +498,10 @@ export default function AdminSettings() {
                     className="flex flex-col justify-between gap-4 border-b border-slate-800 pb-5 last:border-0 sm:flex-row sm:items-center"
                   >
                     <div className="max-w-xl">
-                      <label className="font-semibold">{item.label}</label>
+                      <label className="font-semibold">
+                        {item.label}
+                      </label>
+
                       <p className="mt-1 text-sm text-slate-400">
                         {item.description}
                       </p>
@@ -386,7 +512,10 @@ export default function AdminSettings() {
                         <button
                           type="button"
                           onClick={() =>
-                            updateValue(item.key, !settings[item.key])
+                            updateValue(
+                              item.key,
+                              !settings[item.key]
+                            )
                           }
                           className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-sm font-medium ${
                             settings[item.key]
@@ -395,8 +524,11 @@ export default function AdminSettings() {
                           }`}
                         >
                           <span>
-                            {settings[item.key] ? "Enabled" : "Disabled"}
+                            {settings[item.key]
+                              ? "Enabled"
+                              : "Disabled"}
                           </span>
+
                           {settings[item.key] ? (
                             <ToggleRight size={24} />
                           ) : (
@@ -408,7 +540,10 @@ export default function AdminSettings() {
                           type={item.type}
                           value={settings[item.key] ?? ""}
                           onChange={(event) =>
-                            updateValue(item.key, event.target.value)
+                            updateValue(
+                              item.key,
+                              event.target.value
+                            )
                           }
                           className={inputClass}
                           placeholder={`Enter ${item.label.toLowerCase()}`}
@@ -426,6 +561,7 @@ export default function AdminSettings() {
                 <label className="text-sm font-semibold">
                   Change Reason
                 </label>
+
                 <p className="mt-1 text-xs text-slate-500">
                   Required for the settings audit trail.
                 </p>
@@ -446,14 +582,22 @@ export default function AdminSettings() {
 
                 <button
                   onClick={saveSettings}
-                  disabled={!hasChanges || saving || !reason.trim()}
+                  disabled={
+                    !hasChanges ||
+                    saving ||
+                    !reason.trim()
+                  }
                   className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {saving ? (
-                    <Loader2 size={18} className="animate-spin" />
+                    <Loader2
+                      size={18}
+                      className="animate-spin"
+                    />
                   ) : (
                     <Save size={18} />
                   )}
+
                   {saving ? "Saving..." : "Save Changes"}
                 </button>
               </div>
@@ -461,32 +605,240 @@ export default function AdminSettings() {
           </section>
         </div>
 
-        {/* Audit history placeholder */}
+        {/* Audit History */}
         {showAudit && (
-          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
-            <div className="flex items-center gap-3">
-              <History className="text-blue-400" size={22} />
-              <div>
-                <h2 className="font-bold">Audit History</h2>
-                <p className="text-sm text-slate-400">
-                  Audit history RPC is not connected yet.
+          <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:p-7">
+            <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-3">
+                <div className="rounded-xl bg-blue-500/10 p-3">
+                  <History className="text-blue-400" size={23} />
+                </div>
+
+                <div>
+                  <h2 className="text-xl font-bold">
+                    Settings Audit History
+                  </h2>
+
+                  <p className="mt-1 text-sm text-slate-400">
+                    Secure history of platform configuration changes.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => loadAudit(auditPage)}
+                disabled={auditLoading}
+                className="flex items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 py-3 text-sm hover:bg-slate-800 disabled:opacity-50"
+              >
+                {auditLoading ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <RotateCcw size={16} />
+                )}
+                Refresh History
+              </button>
+            </div>
+
+            {/* Audit summary */}
+            <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-800 bg-slate-950 p-4">
+                <p className="text-xs text-slate-500">
+                  Total Audit Records
+                </p>
+                <p className="mt-2 text-2xl font-bold">
+                  {auditTotal}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-950 p-4">
+                <p className="text-xs text-slate-500">
+                  Current Page
+                </p>
+                <p className="mt-2 text-2xl font-bold">
+                  {auditTotal === 0
+                    ? 0
+                    : auditPage + 1}
+                  <span className="ml-1 text-sm font-normal text-slate-500">
+                    / {totalAuditPages}
+                  </span>
                 </p>
               </div>
             </div>
 
-            <div className="mt-5 rounded-xl border border-dashed border-slate-700 p-6 text-center text-sm text-slate-500">
-              Audit records will appear here after the secure audit-history
-              backend function is implemented.
-            </div>
+            {/* Audit error */}
+            {auditError && (
+              <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
+                <AlertCircle size={19} />
+                <span>{auditError}</span>
+              </div>
+            )}
+
+            {/* Audit loading */}
+            {auditLoading ? (
+              <div className="flex min-h-48 items-center justify-center rounded-xl border border-slate-800 bg-slate-950 text-sm text-slate-400">
+                <Loader2
+                  size={21}
+                  className="mr-3 animate-spin"
+                />
+                Loading audit records...
+              </div>
+            ) : auditError ? null : audit.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-700 bg-slate-950 p-10 text-center">
+                <History
+                  size={35}
+                  className="mx-auto mb-3 text-slate-600"
+                />
+
+                <h3 className="font-semibold text-slate-300">
+                  No Audit Records Found
+                </h3>
+
+                <p className="mt-2 text-sm text-slate-500">
+                  Settings changes will appear here after they are saved.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {audit.map((record) => (
+                  <article
+                    key={record.id}
+                    className="rounded-xl border border-slate-800 bg-slate-950 p-4 sm:p-5"
+                  >
+                    {/* Record heading */}
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                      <div className="flex items-start gap-3">
+                        <div className="rounded-lg bg-blue-500/10 p-2">
+                          <Settings
+                            size={19}
+                            className="text-blue-400"
+                          />
+                        </div>
+
+                        <div>
+                          <h3 className="font-semibold text-white">
+                            {record.setting_key
+                              ?.replaceAll("_", " ")
+                              .replace(/\b\w/g, (c) =>
+                                c.toUpperCase()
+                              )}
+                          </h3>
+
+                          <p className="mt-1 text-xs text-slate-500">
+                            Record ID: {record.id}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs text-slate-400">
+                        <Clock size={14} />
+                        {formatDate(record.created_at)}
+                      </div>
+                    </div>
+
+                    {/* Old and new values */}
+                    <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-4">
+                        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-red-300">
+                          Previous Value
+                        </p>
+
+                        <pre className="whitespace-pre-wrap break-words text-sm text-slate-300">
+                          {formatAuditValue(record.old_value)}
+                        </pre>
+                      </div>
+
+                      <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-4">
+                        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                          New Value
+                        </p>
+
+                        <pre className="whitespace-pre-wrap break-words text-sm text-slate-300">
+                          {formatAuditValue(record.new_value)}
+                        </pre>
+                      </div>
+                    </div>
+
+                    {/* Actor and reason */}
+                    <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div className="rounded-lg border border-slate-800 p-3">
+                        <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-400">
+                          <User size={14} />
+                          Admin Actor ID
+                        </div>
+
+                        <p className="break-all text-xs text-slate-300">
+                          {record.actor_id || "Unavailable"}
+                        </p>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-800 p-3">
+                        <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-400">
+                          <FileText size={14} />
+                          Change Reason
+                        </div>
+
+                        <p className="whitespace-pre-wrap break-words text-sm text-slate-300">
+                          {record.change_reason || "No reason provided"}
+                        </p>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+
+            {/* Pagination */}
+            {!auditLoading && !auditError && auditTotal > 0 && (
+              <div className="mt-6 flex flex-col justify-between gap-3 border-t border-slate-800 pt-5 sm:flex-row sm:items-center">
+                <p className="text-xs text-slate-500">
+                  Showing{" "}
+                  {auditPage * AUDIT_PAGE_SIZE + 1}
+                  {" - "}
+                  {Math.min(
+                    (auditPage + 1) * AUDIT_PAGE_SIZE,
+                    auditTotal
+                  )}
+                  {" of "}
+                  {auditTotal} records
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => loadAudit(auditPage - 1)}
+                    disabled={auditPage <= 0 || auditLoading}
+                    className="flex items-center gap-2 rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronLeft size={17} />
+                    Previous
+                  </button>
+
+                  <button
+                    onClick={() => loadAudit(auditPage + 1)}
+                    disabled={
+                      auditPage + 1 >= totalAuditPages ||
+                      auditLoading
+                    }
+                    className="flex items-center gap-2 rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                    <ChevronRight size={17} />
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
         )}
 
+        {/* Security note */}
         <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4 text-xs leading-6 text-slate-400">
-          <ShieldCheck className="mr-2 inline text-blue-400" size={15} />
-          Settings are loaded and saved through protected Supabase RPC
-          functions. Direct client access to the settings tables remains
-          restricted. Maintenance and registration enforcement across the
-          application must be integrated separately.
+          <ShieldCheck
+            className="mr-2 inline text-blue-400"
+            size={15}
+          />
+          Settings and audit records are accessed through protected
+          Supabase RPC functions. Direct client access to the settings
+          tables remains restricted. Maintenance and registration
+          enforcement across the application must be integrated separately.
         </div>
       </div>
     </div>
