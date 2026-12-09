@@ -15,6 +15,7 @@ import {
 
 const AuthContext = createContext(null);
 const PIN_CACHE_PREFIX = "spl_leadx_pin_hash_v1:";
+const STATUS_CHECK_INTERVAL = 30000;
 
 const getRedirectUrl = (path = "") => {
   if (typeof window === "undefined") return undefined;
@@ -26,8 +27,75 @@ const configurationError = () =>
     "SPL LEADX authentication is not configured yet. Supabase setup is required."
   );
 
+function accountRestrictionError(status) {
+  const messages = {
+    blocked: "Your account has been blocked. Please contact support.",
+    suspended: "Your account has been suspended. Please contact support.",
+    temporary_blocked:
+      "Your account is temporarily blocked. Please try again after the restriction expires.",
+  };
+
+  return new Error(
+    messages[status] || "Your account is not permitted to access SPL LEADX."
+  );
+}
+
+function isRestrictedStatus(profile) {
+  if (!profile) return true;
+
+  const status = profile.account_status || "active";
+
+  if (status === "active") return false;
+
+  if (status === "temporary_blocked") {
+    if (!profile.blocked_until) return true;
+
+    const expiry = new Date(profile.blocked_until).getTime();
+
+    if (!Number.isFinite(expiry)) return true;
+
+    return expiry > Date.now();
+  }
+
+  return true;
+}
+
+async function getAccountProfile(userId) {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id,account_status,blocked_until")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  if (!data) {
+    throw new Error(
+      "Your account profile could not be verified. Please contact support."
+    );
+  }
+
+  return data;
+}
+
+// Verify account status using the authenticated Supabase session.
+async function verifyAccountAccess(userId) {
+  if (!userId) {
+    throw new Error("Account verification failed.");
+  }
+
+  const profile = await getAccountProfile(userId);
+
+  if (isRestrictedStatus(profile)) {
+    throw accountRestrictionError(
+      profile.account_status || "unknown"
+    );
+  }
+
+  return profile;
+}
+
 // Secure server-side login history tracking.
-// IP address is collected by the Edge Function, not by the browser.
 async function recordLoginHistory() {
   if (!isSupabaseConfigured || !supabase) return;
 
@@ -39,30 +107,18 @@ async function recordLoginHistory() {
 
     if (sessionError) throw sessionError;
 
-    if (!activeSession?.access_token) {
-      console.warn("SPL LEADX: No active session for login tracking.");
-      return;
-    }
+    if (!activeSession?.access_token) return;
 
     const { error } = await supabase.functions.invoke(
       "bright-responder",
-      {
-        body: {},
-      }
+      { body: {} }
     );
 
     if (error) {
-      console.error(
-        "SPL LEADX Login Tracking Error:",
-        error
-      );
+      console.error("SPL LEADX Login Tracking Error:", error);
     }
   } catch (error) {
-    // Tracking failure must never block authentication.
-    console.error(
-      "SPL LEADX Login Tracking Error:",
-      error
-    );
+    console.error("SPL LEADX Login Tracking Error:", error);
   }
 }
 
@@ -83,11 +139,8 @@ export async function hashSixDigitPin(
       "SHA-256",
       data
     );
-    const hashArray = Array.from(
-      new Uint8Array(hashBuffer)
-    );
 
-    return hashArray
+    return Array.from(new Uint8Array(hashBuffer))
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");
   }
@@ -120,10 +173,7 @@ function savePinHashLocally(email, hash) {
 }
 
 function getLocalPinHash(email) {
-  if (
-    typeof window === "undefined" ||
-    !email
-  ) return null;
+  if (typeof window === "undefined" || !email) return null;
 
   try {
     return window.localStorage.getItem(
@@ -140,19 +190,18 @@ export function AuthProvider({ children }) {
   const [role, setRole] = useState(null);
   const [loading, setLoading] = useState(true);
   const [roleLoading, setRoleLoading] = useState(true);
+  const [accountStatus, setAccountStatus] = useState(null);
+  const [accountStatusLoading, setAccountStatusLoading] = useState(true);
 
   const roleRequestRef = useRef(null);
   const currentUserIdRef = useRef(null);
   const mountedRef = useRef(true);
+  const statusRequestRef = useRef(null);
+  const lastStatusCheckRef = useRef(0);
 
-  // Prevent duplicate role requests for the same user.
   const fetchUserRole = useCallback(
     async (userId, force = false) => {
-      if (
-        !isSupabaseConfigured ||
-        !supabase ||
-        !userId
-      ) {
+      if (!isSupabaseConfigured || !supabase || !userId) {
         if (mountedRef.current) {
           setRole(null);
           setRoleLoading(false);
@@ -171,9 +220,7 @@ export function AuthProvider({ children }) {
       if (currentUserIdRef.current !== userId) {
         currentUserIdRef.current = userId;
 
-        if (mountedRef.current) {
-          setRoleLoading(true);
-        }
+        if (mountedRef.current) setRoleLoading(true);
       }
 
       const request = (async () => {
@@ -196,15 +243,9 @@ export function AuthProvider({ children }) {
             setRoleLoading(false);
           }
 
-          return {
-            role: userRole,
-            error: null,
-          };
+          return { role: userRole, error: null };
         } catch (error) {
-          console.error(
-            "SPL LEADX Role Verification Error:",
-            error
-          );
+          console.error("SPL LEADX Role Verification Error:", error);
 
           if (
             mountedRef.current &&
@@ -214,23 +255,15 @@ export function AuthProvider({ children }) {
             setRoleLoading(false);
           }
 
-          return {
-            role: null,
-            error,
-          };
+          return { role: null, error };
         }
       })();
 
-      roleRequestRef.current = {
-        userId,
-        promise: request,
-      };
+      roleRequestRef.current = { userId, promise: request };
 
       const result = await request;
 
-      if (
-        roleRequestRef.current?.promise === request
-      ) {
+      if (roleRequestRef.current?.promise === request) {
         roleRequestRef.current = null;
       }
 
@@ -239,12 +272,126 @@ export function AuthProvider({ children }) {
     []
   );
 
+  const clearLocalAuth = useCallback(() => {
+    setSession(null);
+    setUser(null);
+    setRole(null);
+    setAccountStatus(null);
+    setAccountStatusLoading(false);
+    currentUserIdRef.current = null;
+    roleRequestRef.current = null;
+    statusRequestRef.current = null;
+    lastStatusCheckRef.current = 0;
+    setRoleLoading(false);
+  }, []);
+
+  // Check profile status. Fail closed if verification fails.
+  const checkAccountStatus = useCallback(
+    async (userId, options = {}) => {
+      if (!userId || !supabase) {
+        return {
+          allowed: false,
+          error: new Error("Account verification unavailable."),
+        };
+      }
+
+      if (
+        !options.force &&
+        statusRequestRef.current?.userId === userId
+      ) {
+        return statusRequestRef.current.promise;
+      }
+
+      const request = (async () => {
+        try {
+          if (mountedRef.current) {
+            setAccountStatusLoading(true);
+          }
+
+          const profile = await verifyAccountAccess(userId);
+
+          if (
+            mountedRef.current &&
+            currentUserIdRef.current === userId
+          ) {
+            setAccountStatus(profile.account_status || "active");
+            lastStatusCheckRef.current = Date.now();
+            setAccountStatusLoading(false);
+          }
+
+          return {
+            allowed: true,
+            profile,
+            error: null,
+          };
+        } catch (error) {
+          console.error("SPL LEADX Account Status Error:", error);
+
+          if (
+            mountedRef.current &&
+            currentUserIdRef.current === userId
+          ) {
+            setAccountStatus(
+              error?.message || "restricted"
+            );
+            setAccountStatusLoading(false);
+          }
+
+          return {
+            allowed: false,
+            error,
+          };
+        } finally {
+          if (
+            statusRequestRef.current?.userId === userId
+          ) {
+            statusRequestRef.current = null;
+          }
+        }
+      })();
+
+      statusRequestRef.current = { userId, promise: request };
+
+      return request;
+    },
+    []
+  );
+
+  // Sign out a user if the account is restricted.
+  const enforceAccountStatus = useCallback(
+    async (userId, options = {}) => {
+      const result = await checkAccountStatus(userId, {
+        force: options.force !== false,
+      });
+
+      if (!result.allowed) {
+        if (mountedRef.current) {
+          await supabase.auth.signOut();
+          clearLocalAuth();
+        }
+
+        return {
+          allowed: false,
+          error: result.error,
+        };
+      }
+
+      return {
+        allowed: true,
+        profile: result.profile,
+        error: null,
+      };
+    },
+    [checkAccountStatus, clearLocalAuth]
+  );
+
   useEffect(() => {
     mountedRef.current = true;
 
     if (!isSupabaseConfigured || !supabase) {
       setLoading(false);
       setRoleLoading(false);
+      setAccountStatusLoading(false);
 
       return () => {
         mountedRef.current = false;
@@ -253,27 +400,24 @@ export function AuthProvider({ children }) {
 
     let initialized = false;
     let latestAuthSession = null;
+    let statusInterval = null;
 
     const initializeAuth = async () => {
       try {
-        const { data, error } =
-          await supabase.auth.getSession();
+        const { data, error } = await supabase.auth.getSession();
 
         if (error) throw error;
         if (!mountedRef.current) return;
 
-        // Auth event may have arrived while getSession was running.
         const currentSession =
           latestAuthSession ?? data.session ?? null;
 
-        const currentUser =
-          currentSession?.user ?? null;
+        const currentUser = currentSession?.user ?? null;
 
         setSession(currentSession);
         setUser(currentUser);
 
-        currentUserIdRef.current =
-          currentUser?.id ?? null;
+        currentUserIdRef.current = currentUser?.id ?? null;
 
         if (
           currentUser?.email &&
@@ -286,30 +430,32 @@ export function AuthProvider({ children }) {
         }
 
         if (currentUser) {
-          await fetchUserRole(currentUser.id);
+          const statusResult = await enforceAccountStatus(
+            currentUser.id
+          );
+
+          if (statusResult.allowed) {
+            await fetchUserRole(currentUser.id);
+          } else {
+            setRole(null);
+          }
         } else {
           setRole(null);
           setRoleLoading(false);
+          setAccountStatus(null);
+          setAccountStatusLoading(false);
         }
       } catch (error) {
-        console.error(
-          "SPL LEADX Auth Error:",
-          error
-        );
+        console.error("SPL LEADX Auth Initialization Error:", error);
 
         if (mountedRef.current) {
-          setSession(null);
-          setUser(null);
-          setRole(null);
-          currentUserIdRef.current = null;
-          setRoleLoading(false);
+          await supabase.auth.signOut();
+          clearLocalAuth();
         }
       } finally {
         initialized = true;
 
-        if (mountedRef.current) {
-          setLoading(false);
-        }
+        if (mountedRef.current) setLoading(false);
       }
     };
 
@@ -322,8 +468,7 @@ export function AuthProvider({ children }) {
         latestAuthSession = newSession ?? null;
 
         const currentSession = latestAuthSession;
-        const currentUser =
-          currentSession?.user ?? null;
+        const currentUser = currentSession?.user ?? null;
 
         setSession(currentSession);
         setUser(currentUser);
@@ -341,28 +486,62 @@ export function AuthProvider({ children }) {
         if (currentUser) {
           currentUserIdRef.current = currentUser.id;
 
-          void fetchUserRole(currentUser.id);
+          // Defer Supabase calls outside the auth callback.
+          if (
+            _event === "SIGNED_IN" ||
+            _event === "TOKEN_REFRESHED" ||
+            _event === "USER_UPDATED"
+          ) {
+            setTimeout(() => {
+              if (!mountedRef.current) return;
+
+              void (async () => {
+                const statusResult =
+                  await enforceAccountStatus(currentUser.id);
+
+                if (statusResult.allowed) {
+                  await fetchUserRole(currentUser.id);
+                }
+              })();
+            }, 0);
+          }
         } else {
           currentUserIdRef.current = null;
           roleRequestRef.current = null;
+          statusRequestRef.current = null;
 
           setRole(null);
           setRoleLoading(false);
+          setAccountStatus(null);
+          setAccountStatusLoading(false);
         }
 
-        if (initialized) {
-          setLoading(false);
-        }
+        if (initialized) setLoading(false);
       }
     );
 
     void initializeAuth();
 
+    statusInterval = setInterval(async () => {
+      const currentUserId = currentUserIdRef.current;
+
+      if (!currentUserId || !mountedRef.current) return;
+
+      // Recheck every 30 seconds.
+      await enforceAccountStatus(currentUserId);
+    }, STATUS_CHECK_INTERVAL);
+
     return () => {
       mountedRef.current = false;
       subscription.unsubscribe();
+
+      if (statusInterval) clearInterval(statusInterval);
     };
-  }, [fetchUserRole]);
+  }, [
+    fetchUserRole,
+    enforceAccountStatus,
+    clearLocalAuth,
+  ]);
 
   const checkConfiguration = useCallback(() => {
     if (!isSupabaseConfigured || !supabase) {
@@ -372,10 +551,7 @@ export function AuthProvider({ children }) {
       };
     }
 
-    return {
-      configured: true,
-      error: null,
-    };
+    return { configured: true, error: null };
   }, []);
 
   const startRegistration = useCallback(
@@ -388,10 +564,7 @@ export function AuthProvider({ children }) {
       const config = checkConfiguration();
 
       if (!config.configured) {
-        return {
-          data: null,
-          error: config.error,
-        };
+        return { data: null, error: config.error };
       }
 
       if (!name?.trim() || !email?.trim()) {
@@ -417,37 +590,29 @@ export function AuthProvider({ children }) {
       const randomTempPassword = `SplTemp#${
         typeof window !== "undefined" &&
         window.crypto?.randomUUID
-          ? window.crypto
-              .randomUUID()
-              .replace(/-/g, "")
+          ? window.crypto.randomUUID().replace(/-/g, "")
           : `${Date.now()}_Aa1!`
       }`;
 
       try {
-        const { data, error } =
-          await supabase.auth.signUp({
-            email: cleanEmail,
-            password: randomTempPassword,
-            options: {
-              emailRedirectTo: getRedirectUrl("/login"),
-              data: {
-                full_name: name.trim(),
-                referral_code:
-                  referralCode.trim().toUpperCase() ||
-                  null,
-                agreed_terms: true,
-                agreed_terms_at:
-                  new Date().toISOString(),
-              },
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password: randomTempPassword,
+          options: {
+            emailRedirectTo: getRedirectUrl("/login"),
+            data: {
+              full_name: name.trim(),
+              referral_code:
+                referralCode.trim().toUpperCase() || null,
+              agreed_terms: true,
+              agreed_terms_at: new Date().toISOString(),
             },
-          });
+          },
+        });
 
         return { data, error };
       } catch (error) {
-        return {
-          data: null,
-          error,
-        };
+        return { data: null, error };
       }
     },
     [checkConfiguration]
@@ -464,49 +629,35 @@ export function AuthProvider({ children }) {
       const config = checkConfiguration();
 
       if (!config.configured) {
-        return {
-          data: null,
-          error: config.error,
-        };
+        return { data: null, error: config.error };
       }
 
-      if (
-        !name?.trim() ||
-        !email?.trim() ||
-        !password
-      ) {
+      if (!name?.trim() || !email?.trim() || !password) {
         return {
           data: null,
-          error: new Error(
-            "Please complete all required fields."
-          ),
+          error: new Error("Please complete all required fields."),
         };
       }
 
       try {
-        const { data, error } =
-          await supabase.auth.signUp({
-            email: email.trim().toLowerCase(),
-            password,
-            options: {
-              emailRedirectTo: getRedirectUrl("/login"),
-              data: {
-                full_name: name.trim(),
-                phone: phone.trim() || null,
-                referral_code:
-                  referralCode.trim().toUpperCase() ||
-                  null,
-                agreed_terms: true,
-              },
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim().toLowerCase(),
+          password,
+          options: {
+            emailRedirectTo: getRedirectUrl("/login"),
+            data: {
+              full_name: name.trim(),
+              phone: phone.trim() || null,
+              referral_code:
+                referralCode.trim().toUpperCase() || null,
+              agreed_terms: true,
             },
-          });
+          },
+        });
 
         return { data, error };
       } catch (error) {
-        return {
-          data: null,
-          error,
-        };
+        return { data: null, error };
       }
     },
     [checkConfiguration]
@@ -517,10 +668,7 @@ export function AuthProvider({ children }) {
       const config = checkConfiguration();
 
       if (!config.configured) {
-        return {
-          data: null,
-          error: config.error,
-        };
+        return { data: null, error: config.error };
       }
 
       const cleanToken = token?.trim() || "";
@@ -538,38 +686,46 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const { data, error } =
-          await supabase.auth.verifyOtp({
-            email: email.trim().toLowerCase(),
-            token: cleanToken,
-            type: "signup",
-          });
+        const { data, error } = await supabase.auth.verifyOtp({
+          email: email.trim().toLowerCase(),
+          token: cleanToken,
+          type: "signup",
+        });
 
         if (!error && data?.session) {
           setSession(data.session);
 
-          const verifiedUser =
-            data.user ?? data.session.user;
-
+          const verifiedUser = data.user ?? data.session.user;
           setUser(verifiedUser);
+          currentUserIdRef.current = verifiedUser?.id ?? null;
 
           if (verifiedUser?.id) {
-            await fetchUserRole(verifiedUser.id);
-          }
+            const statusResult = await enforceAccountStatus(
+              verifiedUser.id
+            );
 
-          // Record successful OTP verification.
-          await recordLoginHistory();
+            if (!statusResult.allowed) {
+              return {
+                data: null,
+                error: statusResult.error,
+              };
+            }
+
+            await fetchUserRole(verifiedUser.id);
+            await recordLoginHistory();
+          }
         }
 
         return { data, error };
       } catch (error) {
-        return {
-          data: null,
-          error,
-        };
+        return { data: null, error };
       }
     },
-    [checkConfiguration, fetchUserRole]
+    [
+      checkConfiguration,
+      fetchUserRole,
+      enforceAccountStatus,
+    ]
   );
 
   const resendVerificationEmail = useCallback(
@@ -577,37 +733,28 @@ export function AuthProvider({ children }) {
       const config = checkConfiguration();
 
       if (!config.configured) {
-        return {
-          data: null,
-          error: config.error,
-        };
+        return { data: null, error: config.error };
       }
 
       if (!email?.trim()) {
         return {
           data: null,
-          error: new Error(
-            "Please enter your email address."
-          ),
+          error: new Error("Please enter your email address."),
         };
       }
 
       try {
-        const { data, error } =
-          await supabase.auth.resend({
-            type: "signup",
-            email: email.trim().toLowerCase(),
-            options: {
-              emailRedirectTo: getRedirectUrl("/login"),
-            },
-          });
+        const { data, error } = await supabase.auth.resend({
+          type: "signup",
+          email: email.trim().toLowerCase(),
+          options: {
+            emailRedirectTo: getRedirectUrl("/login"),
+          },
+        });
 
         return { data, error };
       } catch (error) {
-        return {
-          data: null,
-          error,
-        };
+        return { data: null, error };
       }
     },
     [checkConfiguration]
@@ -618,18 +765,13 @@ export function AuthProvider({ children }) {
       const config = checkConfiguration();
 
       if (!config.configured) {
-        return {
-          data: null,
-          error: config.error,
-        };
+        return { data: null, error: config.error };
       }
 
       if (!email?.trim() || !password) {
         return {
           data: null,
-          error: new Error(
-            "Email and password are required."
-          ),
+          error: new Error("Email and password are required."),
         };
       }
 
@@ -640,27 +782,52 @@ export function AuthProvider({ children }) {
             password,
           });
 
-        if (!error && data?.user && data?.session) {
-          if (data.user.user_metadata?.pin_hash) {
-            savePinHashLocally(
-              data.user.email,
-              data.user.user_metadata.pin_hash
-            );
+        if (error) return { data, error };
+
+        if (data?.user && data?.session) {
+          setSession(data.session);
+          setUser(data.user);
+          currentUserIdRef.current = data.user.id;
+
+          const statusResult = await enforceAccountStatus(
+            data.user.id
+          );
+
+          if (!statusResult.allowed) {
+            return {
+              data: null,
+              error: statusResult.error,
+            };
           }
 
-          // Record successful password login.
+          const roleResult = await fetchUserRole(data.user.id);
+
+          if (roleResult.error) {
+            await supabase.auth.signOut();
+            clearLocalAuth();
+
+            return {
+              data: null,
+              error: new Error(
+                "Unable to verify account permissions. Please try again."
+              ),
+            };
+          }
+
           await recordLoginHistory();
         }
 
-        return { data, error };
+        return { data, error: null };
       } catch (error) {
-        return {
-          data: null,
-          error,
-        };
+        return { data: null, error };
       }
     },
-    [checkConfiguration]
+    [
+      checkConfiguration,
+      enforceAccountStatus,
+      fetchUserRole,
+      clearLocalAuth,
+    ]
   );
 
   const setSixDigitPin = useCallback(
@@ -668,10 +835,7 @@ export function AuthProvider({ children }) {
       const config = checkConfiguration();
 
       if (!config.configured) {
-        return {
-          data: null,
-          error: config.error,
-        };
+        return { data: null, error: config.error };
       }
 
       const cleanPin = String(pin || "").trim();
@@ -679,9 +843,7 @@ export function AuthProvider({ children }) {
       if (!/^\d{6}$/.test(cleanPin)) {
         return {
           data: null,
-          error: new Error(
-            "PIN must be exactly 6 digits."
-          ),
+          error: new Error("PIN must be exactly 6 digits."),
         };
       }
 
@@ -689,9 +851,7 @@ export function AuthProvider({ children }) {
         targetEmail ||
         user?.email ||
         ""
-      )
-        .trim()
-        .toLowerCase();
+      ).trim().toLowerCase();
 
       try {
         const pinHash = await hashSixDigitPin(
@@ -700,37 +860,27 @@ export function AuthProvider({ children }) {
         );
 
         if (effectiveEmail) {
-          savePinHashLocally(
-            effectiveEmail,
-            pinHash
-          );
+          savePinHashLocally(effectiveEmail, pinHash);
         }
 
-        const { data, error } =
-          await supabase.auth.updateUser({
-            data: {
-              pin_hash: pinHash,
-              pin_set: true,
-            },
-          });
+        const { data, error } = await supabase.auth.updateUser({
+          data: {
+            pin_hash: pinHash,
+            pin_set: true,
+          },
+        });
 
         if (!error && data?.user) {
           setUser(data.user);
 
           if (data.user.email) {
-            savePinHashLocally(
-              data.user.email,
-              pinHash
-            );
+            savePinHashLocally(data.user.email, pinHash);
           }
         }
 
         return { data, error };
       } catch (error) {
-        return {
-          data: null,
-          error,
-        };
+        return { data: null, error };
       }
     },
     [checkConfiguration, user?.email]
@@ -741,10 +891,7 @@ export function AuthProvider({ children }) {
       const config = checkConfiguration();
 
       if (!config.configured) {
-        return {
-          data: null,
-          error: config.error,
-        };
+        return { data: null, error: config.error };
       }
 
       const cleanEmail = String(email || "")
@@ -755,9 +902,7 @@ export function AuthProvider({ children }) {
 
       if (
         !cleanEmail ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-          cleanEmail
-        )
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
       ) {
         return {
           data: null,
@@ -770,9 +915,7 @@ export function AuthProvider({ children }) {
       if (!/^\d{6}$/.test(cleanPin)) {
         return {
           data: null,
-          error: new Error(
-            "Please enter your 6-digit PIN."
-          ),
+          error: new Error("Please enter your 6-digit PIN."),
         };
       }
 
@@ -782,15 +925,11 @@ export function AuthProvider({ children }) {
           "spl_leadx_pin_v1"
         );
 
-        const localHash =
-          getLocalPinHash(cleanEmail);
+        const localHash = getLocalPinHash(cleanEmail);
 
-        if (
-          user?.email?.toLowerCase() === cleanEmail
-        ) {
+        if (user?.email?.toLowerCase() === cleanEmail) {
           const metaHash =
-            user?.user_metadata?.pin_hash ||
-            localHash;
+            user?.user_metadata?.pin_hash || localHash;
 
           if (!metaHash) {
             return {
@@ -808,6 +947,12 @@ export function AuthProvider({ children }) {
                 "Incorrect 6-Digit PIN. Please try again."
               ),
             };
+          }
+
+          const statusResult = await enforceAccountStatus(user.id);
+
+          if (!statusResult.allowed) {
+            return { data: null, error: statusResult.error };
           }
 
           return {
@@ -835,21 +980,21 @@ export function AuthProvider({ children }) {
         }
 
         return {
-          data: {
-            pinVerified: true,
-            email: cleanEmail,
-            session: session ?? null,
-          },
-          error: null,
+          data: null,
+          error: new Error(
+            "PIN alone cannot create a secure login session on this device. Please sign in with your password."
+          ),
         };
       } catch (error) {
-        return {
-          data: null,
-          error,
-        };
+        return { data: null, error };
       }
     },
-    [checkConfiguration, user, session]
+    [
+      checkConfiguration,
+      user,
+      session,
+      enforceAccountStatus,
+    ]
   );
 
   const resetPassword = useCallback(
@@ -857,10 +1002,7 @@ export function AuthProvider({ children }) {
       const config = checkConfiguration();
 
       if (!config.configured) {
-        return {
-          data: null,
-          error: config.error,
-        };
+        return { data: null, error: config.error };
       }
 
       try {
@@ -868,18 +1010,13 @@ export function AuthProvider({ children }) {
           await supabase.auth.resetPasswordForEmail(
             email.trim().toLowerCase(),
             {
-              redirectTo: getRedirectUrl(
-                "/reset-password"
-              ),
+              redirectTo: getRedirectUrl("/reset-password"),
             }
           );
 
         return { data, error };
       } catch (error) {
-        return {
-          data: null,
-          error,
-        };
+        return { data: null, error };
       }
     },
     [checkConfiguration]
@@ -890,16 +1027,10 @@ export function AuthProvider({ children }) {
       const config = checkConfiguration();
 
       if (!config.configured) {
-        return {
-          data: null,
-          error: config.error,
-        };
+        return { data: null, error: config.error };
       }
 
-      if (
-        !newPassword ||
-        newPassword.length < 8
-      ) {
+      if (!newPassword || newPassword.length < 8) {
         return {
           data: null,
           error: new Error(
@@ -909,21 +1040,15 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const { data, error } =
-          await supabase.auth.updateUser({
-            password: newPassword,
-          });
+        const { data, error } = await supabase.auth.updateUser({
+          password: newPassword,
+        });
 
-        if (!error && data?.user) {
-          setUser(data.user);
-        }
+        if (!error && data?.user) setUser(data.user);
 
         return { data, error };
       } catch (error) {
-        return {
-          data: null,
-          error,
-        };
+        return { data: null, error };
       }
     },
     [checkConfiguration]
@@ -937,69 +1062,66 @@ export function AuthProvider({ children }) {
     }
 
     try {
-      const { error } =
-        await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
 
-      if (!error) {
-        setSession(null);
-        setUser(null);
-        setRole(null);
-        currentUserIdRef.current = null;
-        roleRequestRef.current = null;
-        setRoleLoading(false);
-      }
+      if (!error) clearLocalAuth();
 
       return { error };
     } catch (error) {
       return { error };
     }
-  }, [checkConfiguration]);
+  }, [checkConfiguration, clearLocalAuth]);
 
   const refreshSession = useCallback(async () => {
     const config = checkConfiguration();
 
     if (!config.configured) {
-      return {
-        data: null,
-        error: config.error,
-      };
+      return { data: null, error: config.error };
     }
 
     try {
       const { data, error } =
         await supabase.auth.refreshSession();
 
-      if (!error) {
-        setSession(data.session ?? null);
-        setUser(data.session?.user ?? null);
+      if (error) return { data, error };
 
-        if (data.session?.user) {
-          await fetchUserRole(
-            data.session.user.id,
-            true
-          );
-        } else {
-          setRole(null);
-          setRoleLoading(false);
+      setSession(data.session ?? null);
+      setUser(data.session?.user ?? null);
+
+      if (data.session?.user) {
+        currentUserIdRef.current = data.session.user.id;
+
+        const statusResult = await enforceAccountStatus(
+          data.session.user.id
+        );
+
+        if (!statusResult.allowed) {
+          return {
+            data: null,
+            error: statusResult.error,
+          };
         }
+
+        await fetchUserRole(data.session.user.id, true);
+      } else {
+        clearLocalAuth();
       }
 
-      return { data, error };
+      return { data, error: null };
     } catch (error) {
-      return {
-        data: null,
-        error,
-      };
+      return { data: null, error };
     }
-  }, [checkConfiguration, fetchUserRole]);
+  }, [
+    checkConfiguration,
+    fetchUserRole,
+    enforceAccountStatus,
+    clearLocalAuth,
+  ]);
 
   const refreshRole = useCallback(async () => {
     if (!user?.id) {
       setRole(null);
-      return {
-        role: null,
-        error: null,
-      };
+      return { role: null, error: null };
     }
 
     return fetchUserRole(user.id, true);
@@ -1011,7 +1133,9 @@ export function AuthProvider({ children }) {
     role,
     loading,
     roleLoading,
-    isAdmin: role === "admin",
+    accountStatus,
+    accountStatusLoading,
+    isAdmin: role === "admin" || role === "super_admin",
     isAuthenticated: Boolean(session?.user),
     isEmailVerified: Boolean(user?.email_confirmed_at),
     isSupabaseConfigured,
@@ -1028,6 +1152,7 @@ export function AuthProvider({ children }) {
     updatePassword,
     refreshSession,
     refreshRole,
+    checkAccountStatus,
   };
 
   return (
