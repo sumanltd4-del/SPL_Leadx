@@ -21,80 +21,25 @@ import {
   User,
   FileText,
   RotateCcw,
+  Search,
+  Filter,
+  Download,
+  CalendarDays,
+  X,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 const DEFAULT_SETTINGS = [
-  {
-    key: "platform_name",
-    label: "Platform Name",
-    description: "Your platform's display name.",
-    category: "platform",
-    type: "text",
-  },
-  {
-    key: "platform_tagline",
-    label: "Platform Tagline",
-    description: "Short description of your platform.",
-    category: "platform",
-    type: "text",
-  },
-  {
-    key: "support_email",
-    label: "Support Email",
-    description: "Official support email address.",
-    category: "platform",
-    type: "email",
-  },
-  {
-    key: "support_phone",
-    label: "Support Phone",
-    description: "Official support contact number.",
-    category: "platform",
-    type: "text",
-  },
-  {
-    key: "registration_enabled",
-    label: "User Registration",
-    description: "Allow new users to register.",
-    category: "access",
-    type: "boolean",
-  },
-  {
-    key: "maintenance_mode",
-    label: "Maintenance Mode",
-    description: "Enable platform maintenance mode.",
-    category: "operations",
-    type: "boolean",
-  },
-  {
-    key: "maintenance_message",
-    label: "Maintenance Message",
-    description: "Message displayed during maintenance.",
-    category: "operations",
-    type: "text",
-  },
-  {
-    key: "email_notifications_enabled",
-    label: "Email Notifications",
-    description: "Enable platform email notifications.",
-    category: "notifications",
-    type: "boolean",
-  },
-  {
-    key: "in_app_notifications_enabled",
-    label: "In-App Notifications",
-    description: "Enable in-app notifications.",
-    category: "notifications",
-    type: "boolean",
-  },
-  {
-    key: "admin_approval_required",
-    label: "Admin Approval",
-    description: "Require admin approval for applicable operations.",
-    category: "security",
-    type: "boolean",
-  },
+  { key: "platform_name", label: "Platform Name", description: "Your platform's display name.", category: "platform", type: "text" },
+  { key: "platform_tagline", label: "Platform Tagline", description: "Short description of your platform.", category: "platform", type: "text" },
+  { key: "support_email", label: "Support Email", description: "Official support email address.", category: "platform", type: "email" },
+  { key: "support_phone", label: "Support Phone", description: "Official support contact number.", category: "platform", type: "text" },
+  { key: "registration_enabled", label: "User Registration", description: "Allow new users to register.", category: "access", type: "boolean" },
+  { key: "maintenance_mode", label: "Maintenance Mode", description: "Enable platform maintenance mode.", category: "operations", type: "boolean" },
+  { key: "maintenance_message", label: "Maintenance Message", description: "Message displayed during maintenance.", category: "operations", type: "text" },
+  { key: "email_notifications_enabled", label: "Email Notifications", description: "Enable platform email notifications.", category: "notifications", type: "boolean" },
+  { key: "in_app_notifications_enabled", label: "In-App Notifications", description: "Enable in-app notifications.", category: "notifications", type: "boolean" },
+  { key: "admin_approval_required", label: "Admin Approval", description: "Require admin approval for applicable operations.", category: "security", type: "boolean" },
 ];
 
 const SECTIONS = [
@@ -106,6 +51,15 @@ const SECTIONS = [
 ];
 
 const AUDIT_PAGE_SIZE = 10;
+const AUDIT_EXPORT_BATCH_SIZE = 100;
+
+const EMPTY_FILTERS = {
+  settingKey: "",
+  actorId: "",
+  from: "",
+  to: "",
+  sortOrder: "desc",
+};
 
 const inputClass =
   "w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20";
@@ -125,14 +79,46 @@ const formatDate = (value) => {
 
 const formatAuditValue = (value) => {
   if (value === null || value === undefined) return "—";
-
   if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "Enabled" : "Disabled";
+  return JSON.stringify(value, null, 2);
+};
 
-  if (typeof value === "boolean") {
-    return value ? "Enabled" : "Disabled";
+const isValidUuid = (value) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value
+  );
+
+const getDateStart = (date) => {
+  if (!date) return null;
+  return new Date(`${date}T00:00:00`).toISOString();
+};
+
+const getDateEnd = (date) => {
+  if (!date) return null;
+  return new Date(`${date}T23:59:59.999`).toISOString();
+};
+
+const getAuditRpcFilters = (filters = EMPTY_FILTERS) => ({
+  p_setting_key: filters.settingKey.trim() || null,
+  p_actor_id: filters.actorId.trim() || null,
+  p_from: getDateStart(filters.from),
+  p_to: getDateEnd(filters.to),
+  p_sort_order: filters.sortOrder,
+});
+
+const csvCell = (value) => {
+  let text = "";
+
+  if (value === null || value === undefined) {
+    text = "";
+  } else if (typeof value === "object") {
+    text = JSON.stringify(value);
+  } else {
+    text = String(value);
   }
 
-  return JSON.stringify(value, null, 2);
+  return `"${text.replace(/"/g, '""')}"`;
 };
 
 export default function AdminSettings() {
@@ -150,10 +136,16 @@ export default function AdminSettings() {
   // Audit states
   const [audit, setAudit] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
+  const [auditExporting, setAuditExporting] = useState(false);
   const [auditError, setAuditError] = useState("");
   const [auditTotal, setAuditTotal] = useState(0);
   const [auditPage, setAuditPage] = useState(0);
   const [showAudit, setShowAudit] = useState(false);
+
+  // Editable and applied filters are separate.
+  const [auditFilters, setAuditFilters] = useState(EMPTY_FILTERS);
+  const [appliedAuditFilters, setAppliedAuditFilters] =
+    useState(EMPTY_FILTERS);
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -166,15 +158,13 @@ export default function AdminSettings() {
 
       if (rpcError) throw rpcError;
 
-      const rows = data?.settings;
-
-      if (!Array.isArray(rows)) {
+      if (!Array.isArray(data?.settings)) {
         throw new Error("Invalid settings response from server.");
       }
 
       const values = {};
 
-      rows.forEach((item) => {
+      data.settings.forEach((item) => {
         values[item.key] = item.value;
       });
 
@@ -187,50 +177,50 @@ export default function AdminSettings() {
     }
   }, []);
 
-  // Secure audit history RPC
-  const loadAudit = useCallback(async (page = 0) => {
-    setAuditLoading(true);
-    setAuditError("");
+  const loadAudit = useCallback(
+    async (page = 0, filters = EMPTY_FILTERS) => {
+      setAuditLoading(true);
+      setAuditError("");
 
-    try {
-      const safePage = Math.max(0, page);
+      try {
+        const safePage = Math.max(0, page);
 
-      const { data, error: rpcError } = await supabase.rpc(
-        "admin_get_settings_audit",
-        {
-          p_limit: AUDIT_PAGE_SIZE,
-          p_offset: safePage * AUDIT_PAGE_SIZE,
+        const { data, error: rpcError } = await supabase.rpc(
+          "admin_get_settings_audit",
+          {
+            p_limit: AUDIT_PAGE_SIZE,
+            p_offset: safePage * AUDIT_PAGE_SIZE,
+            ...getAuditRpcFilters(filters),
+          }
+        );
+
+        if (rpcError) throw rpcError;
+
+        if (!data || data.success !== true) {
+          throw new Error("Invalid audit history response.");
         }
-      );
 
-      if (rpcError) throw rpcError;
+        if (!Array.isArray(data.records)) {
+          throw new Error("Audit records are not available.");
+        }
 
-      if (!data || data.success !== true) {
-        throw new Error("Invalid audit history response.");
+        setAudit(data.records);
+        setAuditTotal(Number(data.total) || 0);
+        setAuditPage(safePage);
+      } catch (err) {
+        setAudit([]);
+        setAuditTotal(0);
+        setAuditError(err.message || "Unable to load audit history.");
+      } finally {
+        setAuditLoading(false);
       }
-
-      const records = data.records;
-
-      if (!Array.isArray(records)) {
-        throw new Error("Audit records are not available.");
-      }
-
-      setAudit(records);
-      setAuditTotal(Number(data.total) || 0);
-      setAuditPage(safePage);
-    } catch (err) {
-      setAudit([]);
-      setAuditError(
-        err.message || "Unable to load audit history."
-      );
-    } finally {
-      setAuditLoading(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     loadSettings();
-    loadAudit(0);
+    loadAudit(0, EMPTY_FILTERS);
   }, [loadSettings, loadAudit]);
 
   const updateValue = (key, value) => {
@@ -282,14 +272,13 @@ export default function AdminSettings() {
       }
 
       await loadSettings();
-      await loadAudit(0);
+      await loadAudit(0, appliedAuditFilters);
 
       setReason("");
       setSuccess("Platform settings saved successfully.");
     } catch (err) {
       await loadSettings();
-      await loadAudit(0);
-
+      await loadAudit(0, appliedAuditFilters);
       setError(err.message || "Unable to save settings.");
     } finally {
       setSaving(false);
@@ -300,17 +289,144 @@ export default function AdminSettings() {
     await loadSettings();
 
     if (showAudit) {
-      await loadAudit(auditPage);
+      await loadAudit(auditPage, appliedAuditFilters);
     }
   };
 
   const toggleAudit = () => {
     const nextState = !showAudit;
-
     setShowAudit(nextState);
 
     if (nextState) {
-      loadAudit(0);
+      loadAudit(0, appliedAuditFilters);
+    }
+  };
+
+  const updateAuditFilter = (key, value) => {
+    setAuditFilters((current) => ({
+      ...current,
+      [key]: value,
+    }));
+  };
+
+  const applyAuditFilters = async () => {
+    const actorId = auditFilters.actorId.trim();
+
+    if (actorId && !isValidUuid(actorId)) {
+      setAuditError("Please enter a valid Admin Actor UUID.");
+      return;
+    }
+
+    if (
+      auditFilters.from &&
+      auditFilters.to &&
+      auditFilters.from > auditFilters.to
+    ) {
+      setAuditError("From date cannot be later than To date.");
+      return;
+    }
+
+    setAuditError("");
+    setAppliedAuditFilters({ ...auditFilters });
+    await loadAudit(0, auditFilters);
+  };
+
+  const resetAuditFilters = async () => {
+    setAuditFilters({ ...EMPTY_FILTERS });
+    setAppliedAuditFilters({ ...EMPTY_FILTERS });
+    setAuditError("");
+    await loadAudit(0, EMPTY_FILTERS);
+  };
+
+  const exportAuditCsv = async () => {
+    setAuditExporting(true);
+    setAuditError("");
+
+    try {
+      const rows = [];
+      let offset = 0;
+      let total = 0;
+
+      do {
+        const { data, error: rpcError } = await supabase.rpc(
+          "admin_get_settings_audit",
+          {
+            p_limit: AUDIT_EXPORT_BATCH_SIZE,
+            p_offset: offset,
+            ...getAuditRpcFilters(appliedAuditFilters),
+          }
+        );
+
+        if (rpcError) throw rpcError;
+
+        if (!data || data.success !== true || !Array.isArray(data.records)) {
+          throw new Error("Unable to retrieve audit records for export.");
+        }
+
+        total = Number(data.total) || 0;
+
+        if (data.records.length === 0) break;
+
+        rows.push(...data.records);
+        offset += data.records.length;
+      } while (offset < total);
+
+      if (rows.length === 0) {
+        setAuditError("There are no audit records to export.");
+        return;
+      }
+
+      const headers = [
+        "Record ID",
+        "Admin Actor ID",
+        "Setting Key",
+        "Previous Value",
+        "New Value",
+        "Change Reason",
+        "Created At",
+      ];
+
+      const csvRows = rows.map((record) =>
+        [
+          record.id,
+          record.actor_id,
+          record.setting_key,
+          record.old_value,
+          record.new_value,
+          record.change_reason,
+          record.created_at,
+        ]
+          .map(csvCell)
+          .join(",")
+      );
+
+      const csvContent = [
+        headers.map(csvCell).join(","),
+        ...csvRows,
+      ].join("\r\n");
+
+      const blob = new Blob(["\uFEFF", csvContent], {
+        type: "text/csv;charset=utf-8;",
+      });
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = `spl-leadx-audit-${new Date()
+        .toISOString()
+        .slice(0, 10)}.csv`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      URL.revokeObjectURL(url);
+      setSuccess(`Audit CSV exported successfully (${rows.length} records).`);
+    } catch (err) {
+      setAuditError(err.message || "Unable to export audit records.");
+    } finally {
+      setAuditExporting(false);
     }
   };
 
@@ -318,9 +434,7 @@ export default function AdminSettings() {
     (item) => item.category === activeSection
   );
 
-  const totalAuditPages = Math.ceil(
-    auditTotal / AUDIT_PAGE_SIZE
-  );
+  const totalAuditPages = Math.ceil(auditTotal / AUDIT_PAGE_SIZE);
 
   if (loading) {
     return (
@@ -334,7 +448,6 @@ export default function AdminSettings() {
   return (
     <div className="min-h-screen bg-slate-950 p-4 text-white sm:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl space-y-6">
-
         {/* Header */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -382,37 +495,25 @@ export default function AdminSettings() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-400">
-                Total Settings
-              </span>
+              <span className="text-sm text-slate-400">Total Settings</span>
               <Settings className="text-blue-400" />
             </div>
             <p className="mt-3 text-3xl font-bold">10</p>
-            <p className="mt-1 text-xs text-slate-500">
-              Configured controls
-            </p>
+            <p className="mt-1 text-xs text-slate-500">Configured controls</p>
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-400">
-                Pending Changes
-              </span>
+              <span className="text-sm text-slate-400">Pending Changes</span>
               <AlertCircle className="text-amber-400" />
             </div>
-            <p className="mt-3 text-3xl font-bold">
-              {changedCount}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Unsaved modifications
-            </p>
+            <p className="mt-3 text-3xl font-bold">{changedCount}</p>
+            <p className="mt-1 text-xs text-slate-500">Unsaved modifications</p>
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex items-center justify-between">
-              <span className="text-sm text-slate-400">
-                Connection
-              </span>
+              <span className="text-sm text-slate-400">Connection</span>
               <CheckCircle2 className="text-emerald-400" />
             </div>
             <p className="mt-3 text-xl font-bold text-emerald-400">
@@ -441,7 +542,6 @@ export default function AdminSettings() {
 
         {/* Settings navigation */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[250px_1fr]">
-
           <aside className="h-fit rounded-2xl border border-slate-800 bg-slate-900 p-3">
             <p className="px-3 py-3 text-xs font-bold uppercase tracking-wider text-slate-500">
               Configuration
@@ -475,16 +575,12 @@ export default function AdminSettings() {
             <div className="mb-6 flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold">
-                  {SECTIONS.find(
-                    (s) => s.id === activeSection
-                  )?.label}
+                  {SECTIONS.find((s) => s.id === activeSection)?.label}
                 </h2>
-
                 <p className="mt-1 text-sm text-slate-400">
                   Configure {activeSection} settings.
                 </p>
               </div>
-
               <ShieldCheck className="text-blue-400" size={25} />
             </div>
 
@@ -498,10 +594,7 @@ export default function AdminSettings() {
                     className="flex flex-col justify-between gap-4 border-b border-slate-800 pb-5 last:border-0 sm:flex-row sm:items-center"
                   >
                     <div className="max-w-xl">
-                      <label className="font-semibold">
-                        {item.label}
-                      </label>
-
+                      <label className="font-semibold">{item.label}</label>
                       <p className="mt-1 text-sm text-slate-400">
                         {item.description}
                       </p>
@@ -512,10 +605,7 @@ export default function AdminSettings() {
                         <button
                           type="button"
                           onClick={() =>
-                            updateValue(
-                              item.key,
-                              !settings[item.key]
-                            )
+                            updateValue(item.key, !settings[item.key])
                           }
                           className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-sm font-medium ${
                             settings[item.key]
@@ -524,11 +614,8 @@ export default function AdminSettings() {
                           }`}
                         >
                           <span>
-                            {settings[item.key]
-                              ? "Enabled"
-                              : "Disabled"}
+                            {settings[item.key] ? "Enabled" : "Disabled"}
                           </span>
-
                           {settings[item.key] ? (
                             <ToggleRight size={24} />
                           ) : (
@@ -540,10 +627,7 @@ export default function AdminSettings() {
                           type={item.type}
                           value={settings[item.key] ?? ""}
                           onChange={(event) =>
-                            updateValue(
-                              item.key,
-                              event.target.value
-                            )
+                            updateValue(item.key, event.target.value)
                           }
                           className={inputClass}
                           placeholder={`Enter ${item.label.toLowerCase()}`}
@@ -558,10 +642,7 @@ export default function AdminSettings() {
             {/* Save area */}
             <div className="mt-7 space-y-4 rounded-xl border border-slate-800 bg-slate-950 p-4">
               <div>
-                <label className="text-sm font-semibold">
-                  Change Reason
-                </label>
-
+                <label className="text-sm font-semibold">Change Reason</label>
                 <p className="mt-1 text-xs text-slate-500">
                   Required for the settings audit trail.
                 </p>
@@ -582,22 +663,14 @@ export default function AdminSettings() {
 
                 <button
                   onClick={saveSettings}
-                  disabled={
-                    !hasChanges ||
-                    saving ||
-                    !reason.trim()
-                  }
+                  disabled={!hasChanges || saving || !reason.trim()}
                   className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {saving ? (
-                    <Loader2
-                      size={18}
-                      className="animate-spin"
-                    />
+                    <Loader2 size={18} className="animate-spin" />
                   ) : (
                     <Save size={18} />
                   )}
-
                   {saving ? "Saving..." : "Save Changes"}
                 </button>
               </div>
@@ -615,49 +688,176 @@ export default function AdminSettings() {
                 </div>
 
                 <div>
-                  <h2 className="text-xl font-bold">
-                    Settings Audit History
-                  </h2>
-
+                  <h2 className="text-xl font-bold">Settings Audit History</h2>
                   <p className="mt-1 text-sm text-slate-400">
-                    Secure history of platform configuration changes.
+                    Search, filter, review and export configuration changes.
                   </p>
                 </div>
               </div>
 
-              <button
-                onClick={() => loadAudit(auditPage)}
-                disabled={auditLoading}
-                className="flex items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 py-3 text-sm hover:bg-slate-800 disabled:opacity-50"
-              >
-                {auditLoading ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <RotateCcw size={16} />
-                )}
-                Refresh History
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={exportAuditCsv}
+                  disabled={auditExporting || auditLoading || auditTotal === 0}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/30 px-4 py-3 text-sm text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-40"
+                >
+                  {auditExporting ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <Download size={16} />
+                  )}
+                  {auditExporting ? "Exporting..." : "Export CSV"}
+                </button>
+
+                <button
+                  onClick={() => loadAudit(auditPage, appliedAuditFilters)}
+                  disabled={auditLoading}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 py-3 text-sm hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {auditLoading ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <RotateCcw size={16} />
+                  )}
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            {/* Advanced filters */}
+            <div className="mb-6 rounded-xl border border-slate-800 bg-slate-950 p-4 sm:p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <Filter size={18} className="text-blue-400" />
+                <h3 className="font-semibold">Advanced Audit Filters</h3>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-slate-400">
+                    Setting Key
+                  </label>
+                  <div className="relative">
+                    <Search
+                      size={17}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+                    />
+                    <input
+                      type="text"
+                      value={auditFilters.settingKey}
+                      onChange={(event) =>
+                        updateAuditFilter("settingKey", event.target.value)
+                      }
+                      placeholder="e.g. maintenance_mode"
+                      className={`${inputClass} pl-10`}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-slate-400">
+                    Admin Actor UUID
+                  </label>
+                  <div className="relative">
+                    <User
+                      size={17}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+                    />
+                    <input
+                      type="text"
+                      value={auditFilters.actorId}
+                      onChange={(event) =>
+                        updateAuditFilter("actorId", event.target.value)
+                      }
+                      placeholder="Enter admin UUID"
+                      className={`${inputClass} pl-10`}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-400">
+                    <CalendarDays size={14} />
+                    From Date
+                  </label>
+                  <input
+                    type="date"
+                    value={auditFilters.from}
+                    onChange={(event) =>
+                      updateAuditFilter("from", event.target.value)
+                    }
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-400">
+                    <CalendarDays size={14} />
+                    To Date
+                  </label>
+                  <input
+                    type="date"
+                    value={auditFilters.to}
+                    onChange={(event) =>
+                      updateAuditFilter("to", event.target.value)
+                    }
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="mb-2 block text-xs font-semibold text-slate-400">
+                    Sort Order
+                  </label>
+                  <select
+                    value={auditFilters.sortOrder}
+                    onChange={(event) =>
+                      updateAuditFilter("sortOrder", event.target.value)
+                    }
+                    className={inputClass}
+                  >
+                    <option value="desc">Newest First</option>
+                    <option value="asc">Oldest First</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                <button
+                  onClick={applyAuditFilters}
+                  disabled={auditLoading}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold hover:bg-blue-500 disabled:opacity-50"
+                >
+                  <Search size={17} />
+                  Apply Filters
+                </button>
+
+                <button
+                  onClick={resetAuditFilters}
+                  disabled={auditLoading}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-slate-700 px-5 py-3 text-sm hover:bg-slate-800 disabled:opacity-50"
+                >
+                  <X size={17} />
+                  Reset Filters
+                </button>
+              </div>
+
+              <p className="mt-3 text-xs text-slate-500">
+                Filters are applied when you press Apply Filters. CSV export
+                includes all records matching the applied filters.
+              </p>
             </div>
 
             {/* Audit summary */}
             <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-slate-800 bg-slate-950 p-4">
-                <p className="text-xs text-slate-500">
-                  Total Audit Records
-                </p>
-                <p className="mt-2 text-2xl font-bold">
-                  {auditTotal}
-                </p>
+                <p className="text-xs text-slate-500">Matching Audit Records</p>
+                <p className="mt-2 text-2xl font-bold">{auditTotal}</p>
               </div>
 
               <div className="rounded-xl border border-slate-800 bg-slate-950 p-4">
-                <p className="text-xs text-slate-500">
-                  Current Page
-                </p>
+                <p className="text-xs text-slate-500">Current Page</p>
                 <p className="mt-2 text-2xl font-bold">
-                  {auditTotal === 0
-                    ? 0
-                    : auditPage + 1}
+                  {auditTotal === 0 ? 0 : auditPage + 1}
                   <span className="ml-1 text-sm font-normal text-slate-500">
                     / {totalAuditPages}
                   </span>
@@ -676,25 +876,18 @@ export default function AdminSettings() {
             {/* Audit loading */}
             {auditLoading ? (
               <div className="flex min-h-48 items-center justify-center rounded-xl border border-slate-800 bg-slate-950 text-sm text-slate-400">
-                <Loader2
-                  size={21}
-                  className="mr-3 animate-spin"
-                />
+                <Loader2 size={21} className="mr-3 animate-spin" />
                 Loading audit records...
               </div>
             ) : auditError ? null : audit.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-700 bg-slate-950 p-10 text-center">
-                <History
-                  size={35}
-                  className="mx-auto mb-3 text-slate-600"
-                />
-
+                <History size={35} className="mx-auto mb-3 text-slate-600" />
                 <h3 className="font-semibold text-slate-300">
                   No Audit Records Found
                 </h3>
-
                 <p className="mt-2 text-sm text-slate-500">
-                  Settings changes will appear here after they are saved.
+                  Try changing your filters or save a platform setting to
+                  create an audit record.
                 </p>
               </div>
             ) : (
@@ -704,25 +897,18 @@ export default function AdminSettings() {
                     key={record.id}
                     className="rounded-xl border border-slate-800 bg-slate-950 p-4 sm:p-5"
                   >
-                    {/* Record heading */}
                     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                       <div className="flex items-start gap-3">
                         <div className="rounded-lg bg-blue-500/10 p-2">
-                          <Settings
-                            size={19}
-                            className="text-blue-400"
-                          />
+                          <Settings size={19} className="text-blue-400" />
                         </div>
 
                         <div>
                           <h3 className="font-semibold text-white">
                             {record.setting_key
                               ?.replaceAll("_", " ")
-                              .replace(/\b\w/g, (c) =>
-                                c.toUpperCase()
-                              )}
+                              .replace(/\b\w/g, (c) => c.toUpperCase())}
                           </h3>
-
                           <p className="mt-1 text-xs text-slate-500">
                             Record ID: {record.id}
                           </p>
@@ -735,13 +921,11 @@ export default function AdminSettings() {
                       </div>
                     </div>
 
-                    {/* Old and new values */}
                     <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
                       <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-4">
                         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-red-300">
                           Previous Value
                         </p>
-
                         <pre className="whitespace-pre-wrap break-words text-sm text-slate-300">
                           {formatAuditValue(record.old_value)}
                         </pre>
@@ -751,21 +935,18 @@ export default function AdminSettings() {
                         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-emerald-300">
                           New Value
                         </p>
-
                         <pre className="whitespace-pre-wrap break-words text-sm text-slate-300">
                           {formatAuditValue(record.new_value)}
                         </pre>
                       </div>
                     </div>
 
-                    {/* Actor and reason */}
                     <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
                       <div className="rounded-lg border border-slate-800 p-3">
                         <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-400">
                           <User size={14} />
                           Admin Actor ID
                         </div>
-
                         <p className="break-all text-xs text-slate-300">
                           {record.actor_id || "Unavailable"}
                         </p>
@@ -776,7 +957,6 @@ export default function AdminSettings() {
                           <FileText size={14} />
                           Change Reason
                         </div>
-
                         <p className="whitespace-pre-wrap break-words text-sm text-slate-300">
                           {record.change_reason || "No reason provided"}
                         </p>
@@ -791,20 +971,16 @@ export default function AdminSettings() {
             {!auditLoading && !auditError && auditTotal > 0 && (
               <div className="mt-6 flex flex-col justify-between gap-3 border-t border-slate-800 pt-5 sm:flex-row sm:items-center">
                 <p className="text-xs text-slate-500">
-                  Showing{" "}
-                  {auditPage * AUDIT_PAGE_SIZE + 1}
-                  {" - "}
-                  {Math.min(
-                    (auditPage + 1) * AUDIT_PAGE_SIZE,
-                    auditTotal
-                  )}
-                  {" of "}
+                  Showing {auditPage * AUDIT_PAGE_SIZE + 1} -{" "}
+                  {Math.min((auditPage + 1) * AUDIT_PAGE_SIZE, auditTotal)} of{" "}
                   {auditTotal} records
                 </p>
 
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => loadAudit(auditPage - 1)}
+                    onClick={() =>
+                      loadAudit(auditPage - 1, appliedAuditFilters)
+                    }
                     disabled={auditPage <= 0 || auditLoading}
                     className="flex items-center gap-2 rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
                   >
@@ -813,10 +989,11 @@ export default function AdminSettings() {
                   </button>
 
                   <button
-                    onClick={() => loadAudit(auditPage + 1)}
+                    onClick={() =>
+                      loadAudit(auditPage + 1, appliedAuditFilters)
+                    }
                     disabled={
-                      auditPage + 1 >= totalAuditPages ||
-                      auditLoading
+                      auditPage + 1 >= totalAuditPages || auditLoading
                     }
                     className="flex items-center gap-2 rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
                   >
@@ -831,14 +1008,11 @@ export default function AdminSettings() {
 
         {/* Security note */}
         <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4 text-xs leading-6 text-slate-400">
-          <ShieldCheck
-            className="mr-2 inline text-blue-400"
-            size={15}
-          />
-          Settings and audit records are accessed through protected
-          Supabase RPC functions. Direct client access to the settings
-          tables remains restricted. Maintenance and registration
-          enforcement across the application must be integrated separately.
+          <ShieldCheck className="mr-2 inline text-blue-400" size={15} />
+          Settings and audit records are accessed through protected Supabase
+          RPC functions. Direct client access to the settings tables remains
+          restricted. Maintenance and registration enforcement across the
+          application must be integrated separately.
         </div>
       </div>
     </div>
