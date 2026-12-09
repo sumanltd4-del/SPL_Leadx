@@ -78,7 +78,6 @@ async function getAccountProfile(userId) {
   return data;
 }
 
-// Verify account status using the authenticated Supabase session.
 async function verifyAccountAccess(userId) {
   if (!userId) {
     throw new Error("Account verification failed.");
@@ -95,7 +94,6 @@ async function verifyAccountAccess(userId) {
   return profile;
 }
 
-// Secure server-side login history tracking.
 async function recordLoginHistory() {
   if (!isSupabaseConfigured || !supabase) return;
 
@@ -135,6 +133,7 @@ export async function hashSixDigitPin(
   ) {
     const encoder = new TextEncoder();
     const data = encoder.encode(payload);
+
     const hashBuffer = await window.crypto.subtle.digest(
       "SHA-256",
       data
@@ -278,14 +277,15 @@ export function AuthProvider({ children }) {
     setRole(null);
     setAccountStatus(null);
     setAccountStatusLoading(false);
+
     currentUserIdRef.current = null;
     roleRequestRef.current = null;
     statusRequestRef.current = null;
     lastStatusCheckRef.current = 0;
+
     setRoleLoading(false);
   }, []);
 
-  // Check profile status. Fail closed if verification fails.
   const checkAccountStatus = useCallback(
     async (userId, options = {}) => {
       if (!userId || !supabase) {
@@ -357,7 +357,6 @@ export function AuthProvider({ children }) {
     []
   );
 
-  // Sign out a user if the account is restricted.
   const enforceAccountStatus = useCallback(
     async (userId, options = {}) => {
       const result = await checkAccountStatus(userId, {
@@ -486,7 +485,6 @@ export function AuthProvider({ children }) {
         if (currentUser) {
           currentUserIdRef.current = currentUser.id;
 
-          // Defer Supabase calls outside the auth callback.
           if (
             _event === "SIGNED_IN" ||
             _event === "TOKEN_REFRESHED" ||
@@ -527,7 +525,6 @@ export function AuthProvider({ children }) {
 
       if (!currentUserId || !mountedRef.current) return;
 
-      // Recheck every 30 seconds.
       await enforceAccountStatus(currentUserId);
     }, STATUS_CHECK_INTERVAL);
 
@@ -554,6 +551,7 @@ export function AuthProvider({ children }) {
     return { configured: true, error: null };
   }, []);
 
+  // Registration using email OTP.
   const startRegistration = useCallback(
     async ({
       name,
@@ -663,6 +661,7 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
+  // Verify 8-digit email OTP.
   const verifyEmailOtp = useCallback(
     async (email, token) => {
       const config = checkConfiguration();
@@ -696,6 +695,7 @@ export function AuthProvider({ children }) {
           setSession(data.session);
 
           const verifiedUser = data.user ?? data.session.user;
+
           setUser(verifiedUser);
           currentUserIdRef.current = verifiedUser?.id ?? null;
 
@@ -760,6 +760,7 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
+  // Email and password login.
   const login = useCallback(
     async (email, password) => {
       const config = checkConfiguration();
@@ -830,6 +831,34 @@ export function AuthProvider({ children }) {
     ]
   );
 
+  // Google OAuth login.
+  const loginWithGoogle = useCallback(async () => {
+    const config = checkConfiguration();
+
+    if (!config.configured) {
+      return { data: null, error: config.error };
+    }
+
+    try {
+      const { data, error } =
+        await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: getRedirectUrl("/app"),
+            queryParams: {
+              access_type: "offline",
+              prompt: "select_account",
+            },
+          },
+        });
+
+      return { data, error };
+    } catch (error) {
+      return { data: null, error };
+    }
+  }, [checkConfiguration]);
+
+  // Set or update the six-digit PIN.
   const setSixDigitPin = useCallback(
     async (pin, targetEmail = "") => {
       const config = checkConfiguration();
@@ -886,6 +915,7 @@ export function AuthProvider({ children }) {
     [checkConfiguration, user?.email]
   );
 
+  // PIN login. PIN alone does not create a new auth session.
   const loginWithPin = useCallback(
     async (email, pin) => {
       const config = checkConfiguration();
@@ -997,12 +1027,20 @@ export function AuthProvider({ children }) {
     ]
   );
 
+  // Send password reset email.
   const resetPassword = useCallback(
     async (email) => {
       const config = checkConfiguration();
 
       if (!config.configured) {
         return { data: null, error: config.error };
+      }
+
+      if (!email?.trim()) {
+        return {
+          data: null,
+          error: new Error("Please enter your email address."),
+        };
       }
 
       try {
@@ -1022,6 +1060,7 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
+  // Update password after reset.
   const updatePassword = useCallback(
     async (newPassword) => {
       const config = checkConfiguration();
@@ -1135,6 +1174,7 @@ export function AuthProvider({ children }) {
     roleLoading,
     accountStatus,
     accountStatusLoading,
+
     isAdmin: role === "admin" || role === "super_admin",
     isAuthenticated: Boolean(session?.user),
     isEmailVerified: Boolean(user?.email_confirmed_at),
@@ -1144,12 +1184,17 @@ export function AuthProvider({ children }) {
     register,
     verifyEmailOtp,
     resendVerificationEmail,
+
     login,
+    loginWithGoogle,
     loginWithPin,
+
     setSixDigitPin,
     logout,
+
     resetPassword,
     updatePassword,
+
     refreshSession,
     refreshRole,
     checkAccountStatus,
