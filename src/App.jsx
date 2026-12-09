@@ -1,3 +1,4 @@
+
 import { Routes, Route, Navigate, Outlet } from "react-router-dom";
 
 import { useAuth } from "./context/AuthContext";
@@ -7,6 +8,9 @@ import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
 import PartnerLoginPage from "./pages/PartnerLoginPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
+
 import LegalCenterPage from "./pages/LegalCenterPage";
 import PolicyDetailPage from "./pages/PolicyDetailPage";
 import SecurityAccountPage from "./pages/SecurityAccountPage";
@@ -28,7 +32,9 @@ function ProtectedAdminRoute({ children }) {
       <div className="min-h-screen flex items-center justify-center bg-[#040914] text-white">
         <div className="text-center">
           <div className="h-9 w-9 mx-auto mb-4 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
-          <p className="text-sm text-white/60">Verifying admin access...</p>
+          <p className="text-sm text-white/60">
+            Verifying admin access...
+          </p>
         </div>
       </div>
     );
@@ -52,6 +58,7 @@ function ProtectedAdminRoute({ children }) {
 export function App() {
   return (
     <Routes>
+      {/* Public Pages */}
       <Route path="/" element={<LandingPage />} />
 
       <Route path="/login" element={<LoginPage />} />
@@ -59,37 +66,65 @@ export function App() {
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/partner-login" element={<PartnerLoginPage />} />
 
-      {/* Legal & Policies Center + Individual Policy Routes */}
+      {/* Password Recovery */}
+      <Route
+        path="/forgot-password"
+        element={<ForgotPasswordPage />}
+      />
+      <Route
+        path="/reset-password"
+        element={<ResetPasswordPage />}
+      />
+
+      {/* Legal & Policies Center */}
       <Route path="/legal" element={<LegalCenterPage />} />
       <Route path="/legal/:slug" element={<PolicyDetailPage />} />
       <Route path="/app/legal" element={<LegalCenterPage />} />
       <Route path="/app/legal/:slug" element={<PolicyDetailPage />} />
 
-      {/* Profile Personal Info Route (Overrides legacy direct edit form) */}
+      {/* Profile Personal Info */}
       <Route
         path="/app/profile/personal"
         element={<PersonalInfoChangesPage />}
       />
 
-      {/* Security & Personal Information Routes */}
-      <Route path="/security" element={<Navigate to="/app/security" replace />} />
-      <Route path="/app/security" element={<SecurityAccountPage />} />
+      {/* Security & Personal Information */}
+      <Route
+        path="/security"
+        element={<Navigate to="/app/security" replace />}
+      />
+
+      <Route
+        path="/app/security"
+        element={<SecurityAccountPage />}
+      />
+
       <Route
         path="/app/security/personal-info"
         element={<PersonalInfoChangesPage />}
       />
+
       <Route
         path="/app/security/sessions"
-        element={<SecuritySessionsPrivacyPage initialSection="sessions" />}
+        element={
+          <SecuritySessionsPrivacyPage initialSection="sessions" />
+        }
       />
+
       <Route
         path="/app/security/alerts"
-        element={<SecuritySessionsPrivacyPage initialSection="alerts" />}
+        element={
+          <SecuritySessionsPrivacyPage initialSection="alerts" />
+        }
       />
+
       <Route
         path="/app/security/privacy"
-        element={<SecuritySessionsPrivacyPage initialSection="privacy" />}
+        element={
+          <SecuritySessionsPrivacyPage initialSection="privacy" />
+        }
       />
+
       <Route
         path="/app/security/delete-account"
         element={<DeleteAccountPage />}
@@ -98,7 +133,7 @@ export function App() {
       {/* User App Shell */}
       <Route path="/app/*" element={<UserLayout />} />
 
-      {/* Dedicated Admin Personal Info Requests Route */}
+      {/* Dedicated Admin Personal Info Requests */}
       <Route
         path="/admin/personal-info-requests"
         element={
@@ -118,9 +153,17 @@ export function App() {
       </Route>
 
       {/* Legacy Redirects */}
-      <Route path="/dashboard/*" element={<Navigate to="/app" replace />} />
-      <Route path="/home" element={<Navigate to="/app" replace />} />
+      <Route
+        path="/dashboard/*"
+        element={<Navigate to="/app" replace />}
+      />
 
+      <Route
+        path="/home"
+        element={<Navigate to="/app" replace />}
+      />
+
+      {/* Not Found */}
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
