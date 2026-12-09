@@ -47,6 +47,7 @@ import AdminSupportPage from "../pages/admin/AdminSupportPage";
 import AdminNotificationsPage from "../pages/admin/AdminNotificationsPage";
 import AnalyticsPage from "../pages/admin/AnalyticsPage";
 import WalletManagementPage from "../pages/admin/WalletManagementPage";
+import AdminSettingsPage from "../pages/AdminSettings";
 
 import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 import AdminDeletionRequests from "../components/AdminDeletionRequests";
@@ -161,7 +162,6 @@ function AdminSidebar({ closeMenu, onSignOut }) {
           <h2 className="text-lg font-black tracking-wide text-white">
             SPL <span className="text-yellow-400">LEADX</span>
           </h2>
-
           <p className="text-[9px] font-bold uppercase tracking-[2px] text-slate-500">
             Administration
           </p>
@@ -253,6 +253,57 @@ function AdminOverview() {
     { label: "Pending Withdrawals", value: "—", icon: Wallet },
   ];
 
+  const quickLinks = [
+    {
+      title: "Campaign Management",
+      desc: "Create and manage offers",
+      path: "/admin/campaigns",
+      icon: Megaphone,
+    },
+    {
+      title: "Review Leads",
+      desc: "Monitor lead submissions",
+      path: "/admin/leads",
+      icon: ClipboardList,
+    },
+    {
+      title: "Referral Management",
+      desc: "Review referrals and rewards",
+      path: "/admin/referrals",
+      icon: Gift,
+    },
+    {
+      title: "Wallet & Earnings",
+      desc: "Monitor partner wallet balances",
+      path: "/admin/wallet",
+      icon: Wallet,
+    },
+    {
+      title: "Identity Requests",
+      desc: "Review profile identity changes",
+      path: "/admin/identity-requests",
+      icon: FileCheck2,
+    },
+    {
+      title: "Deletion Requests",
+      desc: "Review user deletion requests",
+      path: "/admin/deletion-requests",
+      icon: Trash2,
+    },
+    {
+      title: "Withdrawal Requests",
+      desc: "Review payout requests",
+      path: "/admin/withdrawals",
+      icon: CreditCard,
+    },
+    {
+      title: "Platform Settings",
+      desc: "Configure system options",
+      path: "/admin/settings",
+      icon: Settings,
+    },
+  ];
+
   return (
     <div className="space-y-7">
       <section className="relative overflow-hidden rounded-3xl border border-yellow-400/15 bg-gradient-to-br from-[#1b243d] via-[#111a30] to-[#101827] p-6 sm:p-8">
@@ -306,7 +357,6 @@ function AdminOverview() {
                   <p className="text-xs font-semibold text-slate-400">
                     {item.label}
                   </p>
-
                   <div className="rounded-xl bg-white/5 p-2.5 text-yellow-300">
                     <Icon size={19} />
                   </div>
@@ -360,56 +410,7 @@ function AdminOverview() {
           </div>
 
           <div className="mt-5 space-y-2">
-            {[
-              {
-                title: "Campaign Management",
-                desc: "Create and manage offers",
-                path: "/admin/campaigns",
-                icon: Megaphone,
-              },
-              {
-                title: "Review Leads",
-                desc: "Monitor lead submissions",
-                path: "/admin/leads",
-                icon: ClipboardList,
-              },
-              {
-                title: "Referral Management",
-                desc: "Review referrals and ₹50 rewards",
-                path: "/admin/referrals",
-                icon: Gift,
-              },
-              {
-                title: "Wallet & Earnings",
-                desc: "Monitor partner wallet balances",
-                path: "/admin/wallet",
-                icon: Wallet,
-              },
-              {
-                title: "Identity Requests",
-                desc: "Approve or reject profile identity changes",
-                path: "/admin/identity-requests",
-                icon: FileCheck2,
-              },
-              {
-                title: "Deletion Requests",
-                desc: "Review user account deletion requests",
-                path: "/admin/deletion-requests",
-                icon: Trash2,
-              },
-              {
-                title: "Withdrawal Requests",
-                desc: "Review payout requests",
-                path: "/admin/withdrawals",
-                icon: CreditCard,
-              },
-              {
-                title: "Platform Settings",
-                desc: "Configure system options",
-                path: "/admin/settings",
-                icon: Settings,
-              },
-            ].map((item) => {
+            {quickLinks.map((item) => {
               const Icon = item.icon;
 
               return (
@@ -454,9 +455,10 @@ function AdminSecurityOverview() {
         </div>
 
         <p className="mt-2 text-xs leading-6 text-slate-400">
-          Protected identity fields (Account ID, Referral Code, Registration
-          Date) are locked against direct edits, and sensitive personal
-          information updates follow verification and admin review.
+          Protected identity fields (Account ID, Referral Code,
+          Registration Date) are locked against direct edits, and
+          sensitive personal information updates follow verification
+          and admin review.
         </p>
 
         <div className="mt-5 flex flex-wrap gap-3">
@@ -513,14 +515,12 @@ function AdminRoutes() {
       <Route path="leads" element={<LeadManagementPage />} />
       <Route path="referrals" element={<ReferralManagementPage />} />
 
-      {/* Connected Admin Wallet & Earnings */}
       <Route
         path="wallet"
         element={<WalletManagementPage />}
       />
 
       <Route path="withdrawals" element={<WithdrawalsPage />} />
-
       <Route path="support" element={<AdminSupportPage />} />
 
       <Route
@@ -528,10 +528,7 @@ function AdminRoutes() {
         element={<AdminNotificationsPage />}
       />
 
-      <Route
-        path="analytics"
-        element={<AnalyticsPage />}
-      />
+      <Route path="analytics" element={<AnalyticsPage />} />
 
       <Route
         path="identity-requests"
@@ -555,15 +552,10 @@ function AdminRoutes() {
         element={<AdminSecurityOverview />}
       />
 
+      {/* Connected Admin Settings Control Center */}
       <Route
         path="settings"
-        element={
-          <AdminPlaceholder
-            title="Admin Settings"
-            description="Manage platform configuration, permissions, security and operational settings."
-            icon={Settings}
-          />
-        }
+        element={<AdminSettingsPage />}
       />
 
       <Route
