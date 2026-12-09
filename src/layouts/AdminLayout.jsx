@@ -43,6 +43,7 @@ import ReferralManagementPage from "../pages/admin/ReferralManagementPage";
 import WithdrawalsPage from "../pages/admin/WithdrawalsPage";
 import AdminUsersPage from "../pages/admin/AdminUsersPage";
 import AdminSupportPage from "../pages/admin/AdminSupportPage";
+import AdminNotificationsPage from "../pages/admin/AdminNotificationsPage";
 import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 import AdminDeletionRequests from "../components/AdminDeletionRequests";
 
@@ -517,13 +518,7 @@ function AdminRoutes() {
 
       <Route
         path="notifications"
-        element={
-          <AdminPlaceholder
-            title="Notification Center"
-            description="Create and manage platform announcements and user notifications."
-            icon={Bell}
-          />
-        }
+        element={<AdminNotificationsPage />}
       />
 
       <Route
