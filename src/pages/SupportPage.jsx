@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+
+import React, { useCallback, useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Headset,
@@ -14,7 +15,13 @@ import {
   FileText,
   LifeBuoy,
   Sparkles,
+  RefreshCw,
+  ArrowLeft,
+  Ticket,
+  AlertCircle,
 } from "lucide-react";
+
+import supabase, { isSupabaseConfigured } from "../lib/supabase";
 
 const supportTopics = [
   { id: "account", label: "Account & Login", icon: UserRound },
@@ -25,10 +32,7 @@ const supportTopics = [
 
 const containerStagger = {
   hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: { staggerChildren: 0.06 },
-  },
+  show: { opacity: 1, transition: { staggerChildren: 0.06 } },
 };
 
 const itemFadeUp = {
@@ -40,30 +44,265 @@ const itemFadeUp = {
   },
 };
 
+const inputClass =
+  "w-full rounded-xl border border-sky-300/15 bg-black/35 px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-emerald-300/45";
+
+const statusLabels = {
+  open: "Open",
+  in_progress: "In Progress",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
+const statusStyles = {
+  open: "border-sky-300/25 bg-sky-400/10 text-sky-300",
+  in_progress: "border-amber-300/25 bg-amber-400/10 text-amber-300",
+  resolved: "border-emerald-300/25 bg-emerald-400/10 text-emerald-300",
+  closed: "border-slate-300/20 bg-slate-400/10 text-slate-300",
+};
+
+function formatDate(value) {
+  if (!value) return "";
+
+  return new Date(value).toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
 export default function SupportPage() {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
   const [topic, setTopic] = useState("account");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-  const [ticketSent, setTicketSent] = useState(false);
+
+  const [tickets, setTickets] = useState([]);
+  const [selectedTicket, setSelectedTicket] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [reply, setReply] = useState("");
+
+  const [loadingTickets, setLoadingTickets] = useState(false);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [sendingReply, setSendingReply] = useState(false);
+
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    setError("");
+  const loadTickets = useCallback(async (userId) => {
+    if (!supabase || !userId) return;
 
-    if (!subject.trim() || !message.trim()) {
-      setError("Please enter subject and message.");
+    setLoadingTickets(true);
+
+    const { data, error: queryError } = await supabase
+      .from("support_tickets")
+      .select(
+        "id, category, subject, status, priority, last_message_at, created_at"
+      )
+      .eq("created_by", userId)
+      .order("last_message_at", { ascending: false });
+
+    setLoadingTickets(false);
+
+    if (queryError) {
+      setError(queryError.message);
       return;
     }
 
-    // Backend ticket submission will be connected with Supabase later.
-    setTicketSent(true);
-    setSubject("");
-    setMessage("");
+    setTickets(data || []);
+  }, []);
+
+  const loadMessages = useCallback(async (ticketId) => {
+    if (!supabase || !ticketId) return;
+
+    setLoadingMessages(true);
+
+    const { data, error: queryError } = await supabase
+      .from("support_messages")
+      .select("id, ticket_id, sender_id, message, created_at")
+      .eq("ticket_id", ticketId)
+      .order("created_at", { ascending: true });
+
+    setLoadingMessages(false);
+
+    if (queryError) {
+      setError(queryError.message);
+      return;
+    }
+
+    setMessages(data || []);
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const initialize = async () => {
+      if (!isSupabaseConfigured || !supabase) {
+        setError("Supabase is not configured. Please contact support.");
+        setAuthLoading(false);
+        return;
+      }
+
+      const { data, error: authError } = await supabase.auth.getUser();
+
+      if (!mounted) return;
+
+      if (authError || !data?.user) {
+        setError("Please sign in to access Support Center.");
+        setAuthLoading(false);
+        return;
+      }
+
+      setUser(data.user);
+      setAuthLoading(false);
+
+      await loadTickets(data.user.id);
+    };
+
+    initialize();
+
+    return () => {
+      mounted = false;
+    };
+  }, [loadTickets]);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+
+    if (!user || !supabase) {
+      setError("Please sign in before submitting a support request.");
+      return;
+    }
+
+    if (subject.trim().length < 3 || !message.trim()) {
+      setError("Enter a subject of at least 3 characters and your message.");
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const { data: ticket, error: ticketError } = await supabase
+        .from("support_tickets")
+        .insert({
+          created_by: user.id,
+          category: topic,
+          subject: subject.trim(),
+        })
+        .select("id, category, subject, status, priority, last_message_at, created_at")
+        .single();
+
+      if (ticketError) throw ticketError;
+
+      const { error: messageError } = await supabase
+        .from("support_messages")
+        .insert({
+          ticket_id: ticket.id,
+          sender_id: user.id,
+          message: message.trim(),
+        });
+
+      if (messageError) {
+        await loadTickets(user.id);
+        setError(
+          "Ticket created, but the first message could not be sent. Open the ticket and try again."
+        );
+        return;
+      }
+
+      setSubject("");
+      setMessage("");
+      setTopic("account");
+
+      setSelectedTicket(ticket);
+      await Promise.all([
+        loadTickets(user.id),
+        loadMessages(ticket.id),
+      ]);
+
+      setSuccess("Your support request has been submitted successfully.");
+    } catch (err) {
+      setError(err.message || "Unable to submit your support request.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const inputClass =
-    "w-full rounded-xl border border-sky-300/15 bg-black/35 px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-emerald-300/45";
+  const openTicket = async (ticket) => {
+    setError("");
+    setSuccess("");
+    setSelectedTicket(ticket);
+    setMessages([]);
+    await loadMessages(ticket.id);
+  };
+
+  const handleReply = async (event) => {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+
+    if (!user || !supabase || !selectedTicket) return;
+
+    if (!reply.trim()) {
+      setError("Please enter a message.");
+      return;
+    }
+
+    if (["resolved", "closed"].includes(selectedTicket.status)) {
+      setError("This ticket is closed for replies.");
+      return;
+    }
+
+    setSendingReply(true);
+
+    try {
+      const { error: insertError } = await supabase
+        .from("support_messages")
+        .insert({
+          ticket_id: selectedTicket.id,
+          sender_id: user.id,
+          message: reply.trim(),
+        });
+
+      if (insertError) throw insertError;
+
+      setReply("");
+      await Promise.all([
+        loadMessages(selectedTicket.id),
+        loadTickets(user.id),
+      ]);
+
+      setSuccess("Message sent successfully.");
+    } catch (err) {
+      setError(err.message || "Unable to send message.");
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  const refreshSupport = async () => {
+    if (!user) return;
+
+    setError("");
+    await loadTickets(user.id);
+
+    if (selectedTicket) {
+      await loadMessages(selectedTicket.id);
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-300">
+        <RefreshCw className="mr-2 h-5 w-5 animate-spin" />
+        Loading Support Center...
+      </div>
+    );
+  }
 
   return (
     <motion.div
@@ -72,7 +311,7 @@ export default function SupportPage() {
       animate="show"
       className="mx-auto w-full max-w-5xl space-y-5 pb-20 text-white"
     >
-      {/* Hero Banner */}
+      {/* Hero */}
       <motion.div
         variants={itemFadeUp}
         className="relative overflow-hidden rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-[#092c27] via-[#081933] to-[#040b17] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)] sm:p-7"
@@ -92,205 +331,406 @@ export default function SupportPage() {
               </span>
             </div>
 
-            <h1 className="text-xl font-black tracking-tight text-white sm:text-3xl">
+            <h1 className="text-xl font-black tracking-tight sm:text-3xl">
               How can we <span className="text-green-400">help?</span>
             </h1>
           </div>
         </div>
 
         <p className="relative z-10 mt-3 max-w-xl text-xs leading-relaxed text-slate-300/85 sm:text-sm">
-          Need assistance with your account, tasks or payments? Send us a support
-          request and our team will assist you.
+          Send a private support request and communicate directly with our
+          authorised support team.
         </p>
 
         <div className="relative z-10 mt-4 flex flex-wrap gap-2.5">
           <div className="flex items-center gap-1.5 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-3 py-1.5 text-[11px] font-bold text-emerald-300">
             <ShieldCheck size={14} />
-            Secure Support
+            Private Support
           </div>
+
           <div className="flex items-center gap-1.5 rounded-full border border-sky-300/25 bg-sky-400/10 px-3 py-1.5 text-[11px] font-bold text-sky-200">
-            <Clock size={14} />
-            Support Requests
+            <Ticket size={14} />
+            Ticket Tracking
           </div>
         </div>
       </motion.div>
 
-      {/* Ticket Submitted Confirmation */}
+      {/* Notifications */}
       <AnimatePresence>
-        {ticketSent && (
+        {(error || success) && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-4"
+            className={`flex items-start gap-3 rounded-2xl border p-4 ${
+              error
+                ? "border-red-400/30 bg-red-400/10"
+                : "border-emerald-400/30 bg-emerald-400/10"
+            }`}
           >
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-            <div>
-              <p className="text-xs font-extrabold text-amber-200 sm:text-sm">
-                Request form completed
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Backend connection is pending. Your request has not yet been sent
-                to the support team.
-              </p>
-            </div>
+            {error ? (
+              <AlertCircle className="h-5 w-5 shrink-0 text-red-300" />
+            ) : (
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-300" />
+            )}
+
+            <p className={`text-xs leading-relaxed ${
+              error ? "text-red-200" : "text-emerald-200"
+            }`}>
+              {error || success}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => {
+                setError("");
+                setSuccess("");
+              }}
+              className="ml-auto text-xs text-slate-400"
+            >
+              ✕
+            </button>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        {/* Create Support Request Form */}
-        <motion.section
-          variants={itemFadeUp}
-          className="spl-panel rounded-3xl p-4 sm:p-6"
-        >
-          <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-300/25 bg-amber-400/10 text-amber-300">
-              <MessageCircle className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-extrabold text-white sm:text-base">
-                Create Support Request
-              </h2>
-              <p className="text-[11px] text-slate-400">
-                Tell us what you need help with
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="mb-2 block text-xs font-bold text-slate-200">
-                Select issue category
-              </label>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                {supportTopics.map((item) => {
-                  const Icon = item.icon;
-                  const active = topic === item.id;
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setTopic(item.id)}
-                      className={`flex items-center gap-2 rounded-xl border p-2.5 text-left text-xs font-bold transition ${
-                        active
-                          ? "border-amber-300/50 bg-amber-400/15 text-amber-200 shadow-[0_0_14px_rgba(245,196,81,0.14)]"
-                          : "border-sky-300/15 bg-black/25 text-slate-300 hover:border-emerald-300/30 hover:text-white"
-                      }`}
-                    >
-                      <Icon
-                        size={16}
-                        className={active ? "text-amber-300" : "text-sky-300"}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-200">
-                Subject
-              </label>
-              <input
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                placeholder="Enter your issue subject"
-                maxLength={100}
-                className={inputClass}
-              />
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-200">
-                Describe your issue
-              </label>
-              <textarea
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Explain your issue in detail..."
-                rows={4}
-                maxLength={1500}
-                className={`${inputClass} resize-none`}
-              />
-              <p className="mt-1 text-right text-[11px] text-slate-400">
-                {message.length}/1500
-              </p>
-            </div>
-
-            {error && (
-              <p className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs font-semibold text-red-300">
-                {error}
-              </p>
-            )}
-
-            <motion.button
-              whileTap={{ scale: 0.985 }}
-              type="submit"
-              className="spl-cta-emerald flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-black"
+      {!user ? (
+        <div className="spl-panel rounded-3xl p-6 text-center">
+          <ShieldCheck className="mx-auto h-10 w-10 text-amber-300" />
+          <h2 className="mt-3 font-bold">Login Required</h2>
+          <p className="mt-2 text-xs text-slate-400">
+            Please sign in to create or view your support requests.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Ticket conversation */}
+          {selectedTicket && (
+            <motion.section
+              variants={itemFadeUp}
+              className="spl-panel rounded-3xl p-4 sm:p-6"
             >
-              Submit Request
-              <Send size={16} />
-            </motion.button>
-          </form>
-        </motion.section>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTicket(null);
+                      setMessages([]);
+                      setError("");
+                      setSuccess("");
+                    }}
+                    className="rounded-xl border border-sky-300/20 bg-black/30 p-2 text-sky-200"
+                    aria-label="Back to support tickets"
+                  >
+                    <ArrowLeft size={18} />
+                  </button>
 
-        {/* Live Support Chat + Guidelines */}
-        <div className="space-y-5">
-          <motion.section
-            variants={itemFadeUp}
-            className="spl-panel rounded-3xl p-4 sm:p-6"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-300/25 bg-sky-400/10 text-sky-300">
-                <LifeBuoy className="h-5 w-5" />
+                  <div>
+                    <h2 className="text-sm font-extrabold">
+                      Support Conversation
+                    </h2>
+                    <p className="text-[10px] text-slate-400">
+                      Ticket #{selectedTicket.id.slice(0, 8)}
+                    </p>
+                  </div>
+                </div>
+
+                <span
+                  className={`rounded-full border px-3 py-1 text-[10px] font-bold ${
+                    statusStyles[selectedTicket.status] || statusStyles.open
+                  }`}
+                >
+                  {statusLabels[selectedTicket.status] || selectedTicket.status}
+                </span>
               </div>
-              <div>
-                <h2 className="text-sm font-extrabold text-white sm:text-base">
-                  Live Support Chat
-                </h2>
-                <p className="text-[11px] text-slate-400">
-                  Chat directly with the SPL LEADX team
+
+              <div className="mb-4 rounded-xl border border-sky-300/15 bg-black/25 p-3">
+                <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                  Subject
+                </p>
+                <p className="mt-1 text-sm font-bold">
+                  {selectedTicket.subject}
+                </p>
+                <p className="mt-1 text-[10px] text-slate-400">
+                  Created {formatDate(selectedTicket.created_at)}
                 </p>
               </div>
-            </div>
 
-            <div className="mt-4 rounded-2xl border border-sky-300/15 bg-black/30 p-4 text-center sm:p-5">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-sky-300/25 bg-sky-400/10 text-sky-300">
-                <MessageCircle className="h-6 w-6" />
+              <div className="max-h-[430px] min-h-[180px] space-y-3 overflow-y-auto rounded-2xl border border-sky-300/10 bg-black/20 p-3">
+                {loadingMessages ? (
+                  <p className="py-8 text-center text-xs text-slate-400">
+                    Loading conversation...
+                  </p>
+                ) : messages.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-slate-400">
+                    No messages yet.
+                  </p>
+                ) : (
+                  messages.map((item) => {
+                    const ownMessage = item.sender_id === user.id;
+
+                    return (
+                      <div
+                        key={item.id}
+                        className={`flex ${
+                          ownMessage ? "justify-end" : "justify-start"
+                        }`}
+                      >
+                        <div
+                          className={`max-w-[85%] rounded-2xl border p-3 ${
+                            ownMessage
+                              ? "border-emerald-300/20 bg-emerald-400/10"
+                              : "border-sky-300/20 bg-sky-400/10"
+                          }`}
+                        >
+                          <p className="mb-1 text-[10px] font-bold text-slate-300">
+                            {ownMessage ? "You" : "SPL LEADX Support"}
+                          </p>
+                          <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-white">
+                            {item.message}
+                          </p>
+                          <p className="mt-2 text-right text-[9px] text-slate-500">
+                            {formatDate(item.created_at)}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
 
-              <h3 className="mt-3 text-sm font-extrabold text-white">
-                One-to-One Support
-              </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                Get help through a private conversation between you and an
-                authorised support administrator.
-              </p>
+              {["resolved", "closed"].includes(selectedTicket.status) ? (
+                <p className="mt-4 rounded-xl border border-slate-300/15 bg-slate-400/5 p-3 text-center text-xs text-slate-400">
+                  This ticket is {selectedTicket.status}. Replies are disabled.
+                </p>
+              ) : (
+                <form onSubmit={handleReply} className="mt-4 space-y-2">
+                  <textarea
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                    rows={3}
+                    maxLength={5000}
+                    placeholder="Write your reply..."
+                    className={`${inputClass} resize-none`}
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={sendingReply || !reply.trim()}
+                    className="spl-cta-emerald flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-black disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {sendingReply ? "Sending..." : "Send Message"}
+                    <Send size={16} />
+                  </button>
+                </form>
+              )}
 
               <button
                 type="button"
-                disabled
-                className="mt-4 flex w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-xl border border-sky-300/20 bg-sky-400/10 px-4 py-3 text-xs font-bold text-sky-200 opacity-65"
+                onClick={refreshSupport}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-sky-300/15 bg-black/20 py-2.5 text-xs font-bold text-sky-200"
               >
-                Chat Coming Soon
-                <ChevronRight size={16} />
+                <RefreshCw size={14} />
+                Refresh Conversation
               </button>
-            </div>
-          </motion.section>
+            </motion.section>
+          )}
 
+          <div className="grid gap-5 lg:grid-cols-2">
+            {/* Create ticket */}
+            {!selectedTicket && (
+              <motion.section
+                variants={itemFadeUp}
+                className="spl-panel rounded-3xl p-4 sm:p-6"
+              >
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-300/25 bg-amber-400/10 text-amber-300">
+                    <MessageCircle className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-extrabold sm:text-base">
+                      Create Support Request
+                    </h2>
+                    <p className="text-[11px] text-slate-400">
+                      Tell us what you need help with
+                    </p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <label className="mb-2 block text-xs font-bold text-slate-200">
+                      Select issue category
+                    </label>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {supportTopics.map((item) => {
+                        const Icon = item.icon;
+                        const active = topic === item.id;
+
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setTopic(item.id)}
+                            className={`flex items-center gap-2 rounded-xl border p-2.5 text-left text-xs font-bold transition ${
+                              active
+                                ? "border-amber-300/50 bg-amber-400/15 text-amber-200"
+                                : "border-sky-300/15 bg-black/25 text-slate-300"
+                            }`}
+                          >
+                            <Icon size={16} />
+                            <span className="truncate">{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold text-slate-200">
+                      Subject
+                    </label>
+                    <input
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                      placeholder="Enter your issue subject"
+                      maxLength={100}
+                      minLength={3}
+                      required
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold text-slate-200">
+                      Describe your issue
+                    </label>
+                    <textarea
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      placeholder="Explain your issue in detail..."
+                      rows={4}
+                      maxLength={5000}
+                      required
+                      className={`${inputClass} resize-none`}
+                    />
+                    <p className="mt-1 text-right text-[11px] text-slate-400">
+                      {message.length}/5000
+                    </p>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="spl-cta-emerald flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-black disabled:opacity-50"
+                  >
+                    {submitting ? "Submitting..." : "Submit Request"}
+                    <Send size={16} />
+                  </button>
+                </form>
+              </motion.section>
+            )}
+
+            {/* My tickets */}
+            <motion.section
+              variants={itemFadeUp}
+              className="spl-panel rounded-3xl p-4 sm:p-6"
+            >
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-sky-300/25 bg-sky-400/10 text-sky-300">
+                    <LifeBuoy className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-extrabold sm:text-base">
+                      My Support Tickets
+                    </h2>
+                    <p className="text-[11px] text-slate-400">
+                      Your private conversations
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={refreshSupport}
+                  disabled={loadingTickets}
+                  className="rounded-xl border border-sky-300/20 bg-black/25 p-2 text-sky-200 disabled:opacity-50"
+                  aria-label="Refresh tickets"
+                >
+                  <RefreshCw
+                    size={16}
+                    className={loadingTickets ? "animate-spin" : ""}
+                  />
+                </button>
+              </div>
+
+              {loadingTickets ? (
+                <p className="py-8 text-center text-xs text-slate-400">
+                  Loading your tickets...
+                </p>
+              ) : tickets.length === 0 ? (
+                <div className="rounded-2xl border border-sky-300/15 bg-black/25 p-6 text-center">
+                  <Ticket className="mx-auto h-9 w-9 text-slate-500" />
+                  <p className="mt-3 text-sm font-bold text-slate-200">
+                    No support tickets yet
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Your submitted requests will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="max-h-[420px] space-y-2 overflow-y-auto">
+                  {tickets.map((ticket) => (
+                    <button
+                      type="button"
+                      key={ticket.id}
+                      onClick={() => openTicket(ticket)}
+                      className="flex w-full items-center gap-3 rounded-2xl border border-sky-300/15 bg-black/25 p-3 text-left transition hover:border-emerald-300/30"
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-400/10 text-sky-300">
+                        <MessageCircle size={18} />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-bold text-white">
+                          {ticket.subject}
+                        </p>
+                        <p className="mt-1 text-[10px] text-slate-400">
+                          {ticket.category} • {formatDate(ticket.last_message_at)}
+                        </p>
+                        <span
+                          className={`mt-2 inline-flex rounded-full border px-2 py-0.5 text-[9px] font-bold ${
+                            statusStyles[ticket.status] || statusStyles.open
+                          }`}
+                        >
+                          {statusLabels[ticket.status] || ticket.status}
+                        </span>
+                      </div>
+
+                      <ChevronRight
+                        size={17}
+                        className="shrink-0 text-slate-500"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </motion.section>
+          </div>
+
+          {/* Guidelines */}
           <motion.section
             variants={itemFadeUp}
             className="spl-panel rounded-3xl p-4 sm:p-6"
           >
-            <h2 className="text-sm font-extrabold text-white sm:text-base">
+            <h2 className="text-sm font-extrabold sm:text-base">
               Before contacting support
             </h2>
 
-            <div className="mt-3.5 space-y-3">
+            <div className="mt-3.5 grid gap-3 sm:grid-cols-3">
               {[
                 "Never share your password or OTP.",
                 "For payment issues, keep your transaction reference ready.",
@@ -305,8 +745,8 @@ export default function SupportPage() {
               ))}
             </div>
           </motion.section>
-        </div>
-      </div>
+        </>
+      )}
     </motion.div>
   );
 }
