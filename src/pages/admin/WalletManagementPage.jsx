@@ -2,16 +2,21 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Wallet,
-  Coins,
-  ArrowDownLeft,
-  ArrowUpRight,
+  TrendingUp,
+  TrendingDown,
   Users,
   Search,
   RefreshCw,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Clock,
   ChevronLeft,
   ChevronRight,
+  History,
   AlertCircle,
-  UserRound,
+  Loader2,
+  IndianRupee,
+  LayoutDashboard,
 } from "lucide-react";
 
 import {
@@ -19,7 +24,7 @@ import {
   isSupabaseConfigured,
 } from "../../lib/supabase";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 50;
 
 const formatINR = (value) =>
   new Intl.NumberFormat("en-IN", {
@@ -31,398 +36,725 @@ const formatINR = (value) =>
 const formatDate = (value) => {
   if (!value) return "—";
 
-  return new Date(value).toLocaleDateString("en-IN", {
+  return new Date(value).toLocaleString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 };
 
-function SummaryCard({ title, value, icon: Icon, description }) {
-  return (
-    <div className="rounded-2xl border border-white/10 bg-[#111827] p-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-sm text-gray-400">{title}</p>
-          <h2 className="mt-2 text-2xl font-bold text-white">
-            {formatINR(value)}
-          </h2>
-        </div>
+const statusStyle = (status) => {
+  switch (String(status || "").toLowerCase()) {
+    case "completed":
+      return "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
+    case "pending":
+      return "bg-amber-500/10 text-amber-400 border-amber-500/20";
+    case "failed":
+      return "bg-red-500/10 text-red-400 border-red-500/20";
+    default:
+      return "bg-slate-500/10 text-slate-400 border-slate-500/20";
+  }
+};
 
-        <div className="rounded-xl bg-blue-500/10 p-3">
-          <Icon size={23} className="text-blue-400" />
-        </div>
+const StatCard = ({ title, value, icon: Icon, description }) => (
+  <div className="rounded-2xl border border-white/10 bg-[#111827] p-5">
+    <div className="flex items-center justify-between gap-3">
+      <div>
+        <p className="text-sm text-slate-400">{title}</p>
+        <h3 className="mt-2 text-xl font-bold text-white sm:text-2xl">
+          {value}
+        </h3>
       </div>
 
-      <p className="mt-3 text-xs text-gray-500">{description}</p>
+      <div className="rounded-xl bg-indigo-500/10 p-3">
+        <Icon size={22} className="text-indigo-400" />
+      </div>
     </div>
-  );
-}
+
+    {description && (
+      <p className="mt-3 text-xs text-slate-500">{description}</p>
+    )}
+  </div>
+);
+
+const EmptyState = ({ message }) => (
+  <div className="flex flex-col items-center justify-center py-14 text-center">
+    <History size={34} className="mb-3 text-slate-600" />
+    <p className="text-sm text-slate-400">{message}</p>
+  </div>
+);
+
+const ErrorState = ({ message, onRetry }) => (
+  <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-5">
+    <div className="flex items-center gap-2 text-red-400">
+      <AlertCircle size={18} />
+      <span className="font-semibold">Unable to load data</span>
+    </div>
+
+    <p className="mt-2 break-words text-sm text-slate-400">{message}</p>
+
+    <button
+      onClick={onRetry}
+      className="mt-4 rounded-lg bg-red-500/10 px-4 py-2 text-sm font-medium text-red-300 hover:bg-red-500/20"
+    >
+      Try Again
+    </button>
+  </div>
+);
 
 export default function WalletManagementPage() {
-  const [overview, setOverview] = useState(null);
-  const [accounts, setAccounts] = useState([]);
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [activeTab, setActiveTab] = useState("overview");
 
-  const fetchWalletOverview = useCallback(async () => {
+  const [overview, setOverview] = useState(null);
+  const [transactions, setTransactions] = useState([]);
+
+  const [accountSearch, setAccountSearch] = useState("");
+  const [transactionSearch, setTransactionSearch] = useState("");
+
+  const [accountPage, setAccountPage] = useState(0);
+  const [transactionPage, setTransactionPage] = useState(0);
+
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [transactionLoading, setTransactionLoading] = useState(false);
+
+  const [overviewError, setOverviewError] = useState("");
+  const [transactionError, setTransactionError] = useState("");
+
+  const [transactionCount, setTransactionCount] = useState(0);
+
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchOverview = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
-      setError("Supabase configuration is missing. Please check environment variables.");
-      setLoading(false);
+      setOverviewError("Supabase is not configured.");
+      setOverviewLoading(false);
       return;
     }
 
-    setLoading(true);
-    setError("");
+    setOverviewLoading(true);
+    setOverviewError("");
 
     try {
-      const { data, error: rpcError } = await supabase.rpc(
+      const { data, error } = await supabase.rpc(
         "admin_get_wallet_overview",
         {
-          p_search: search.trim() || null,
+          p_search: accountSearch.trim() || null,
           p_limit: PAGE_SIZE,
-          p_offset: page * PAGE_SIZE,
+          p_offset: accountPage * PAGE_SIZE,
         }
       );
 
-      if (rpcError) throw rpcError;
+      if (error) throw error;
 
-      if (!data || typeof data !== "object") {
-        throw new Error("Invalid wallet overview response.");
-      }
+      setOverview(data || null);
+    } catch (error) {
+      setOverviewError(error.message || "Failed to load wallet overview.");
+    } finally {
+      setOverviewLoading(false);
+    }
+  }, [accountSearch, accountPage]);
 
-      setOverview(data);
-      setAccounts(Array.isArray(data.accounts) ? data.accounts : []);
-    } catch (err) {
-      console.error("Admin wallet overview error:", err);
-      setError(
-        err?.message ||
-          "Unable to load wallet information. Please try again."
+  const fetchTransactions = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) {
+      setTransactionError("Supabase is not configured.");
+      setTransactionLoading(false);
+      return;
+    }
+
+    setTransactionLoading(true);
+    setTransactionError("");
+
+    try {
+      const { data, error } = await supabase.rpc(
+        "admin_get_wallet_transactions",
+        {
+          p_search: transactionSearch.trim() || null,
+          p_limit: PAGE_SIZE,
+          p_offset: transactionPage * PAGE_SIZE,
+        }
+      );
+
+      if (error) throw error;
+
+      setTransactions(data?.transactions || []);
+      setTransactionCount(Number(data?.total_count || 0));
+    } catch (error) {
+      setTransactionError(
+        error.message || "Failed to load transaction history."
       );
     } finally {
-      setLoading(false);
+      setTransactionLoading(false);
     }
-  }, [search, page]);
+  }, [transactionSearch, transactionPage]);
 
   useEffect(() => {
-    fetchWalletOverview();
-  }, [fetchWalletOverview]);
+    fetchOverview();
+  }, [fetchOverview]);
 
-  const totalCount = Number(overview?.total_count || 0);
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  useEffect(() => {
+    fetchTransactions();
+  }, [fetchTransactions]);
 
-  const handleSearch = (value) => {
-    setSearch(value);
-    setPage(0);
+  const refreshAll = async () => {
+    setRefreshing(true);
+
+    await Promise.all([
+      fetchOverview(),
+      fetchTransactions(),
+    ]);
+
+    setRefreshing(false);
   };
 
+  const accounts = overview?.accounts || [];
+
+  const accountCount = Number(
+    overview?.total_count || 0
+  );
+
+  const transactionTotalPages = Math.max(
+    1,
+    Math.ceil(transactionCount / PAGE_SIZE)
+  );
+
+  const accountTotalPages = Math.max(
+    1,
+    Math.ceil(accountCount / PAGE_SIZE)
+  );
+
+  const tabs = [
+    {
+      id: "overview",
+      label: "Wallet Overview",
+      icon: LayoutDashboard,
+    },
+    {
+      id: "transactions",
+      label: "Transaction History",
+      icon: History,
+    },
+  ];
+
   return (
-    <div className="min-h-screen space-y-6 bg-[#0b1120] p-4 text-white sm:p-6">
-      {/* Header */}
+    <div className="min-h-screen space-y-6 bg-[#080d18] p-4 text-white sm:p-6 lg:p-8">
+
+      {/* HEADER */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-blue-500/10 p-3">
-              <Wallet className="text-blue-400" size={26} />
-            </div>
-
-            <div>
-              <h1 className="text-2xl font-bold">
-                Wallet & Earnings
-              </h1>
-              <p className="mt-1 text-sm text-gray-400">
-                Monitor partner balances, earnings and withdrawals.
-              </p>
-            </div>
+          <div className="flex items-center gap-2">
+            <Wallet className="text-indigo-400" size={25} />
+            <h1 className="text-2xl font-bold sm:text-3xl">
+              Wallet & Earnings
+            </h1>
           </div>
+
+          <p className="mt-2 text-sm text-slate-400">
+            Monitor partner wallets, earnings and transactions.
+          </p>
         </div>
 
         <button
-          type="button"
-          onClick={fetchWalletOverview}
-          disabled={loading}
-          className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-medium transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={refreshAll}
+          disabled={refreshing}
+          className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-medium hover:bg-white/10 disabled:opacity-50"
         >
           <RefreshCw
             size={16}
-            className={loading ? "animate-spin" : ""}
+            className={refreshing ? "animate-spin" : ""}
           />
-          Refresh
+          Refresh Data
         </button>
       </div>
 
-      {/* Error */}
-      {error && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">
-          <AlertCircle size={19} className="mt-0.5 shrink-0" />
-          <div>
-            <p className="font-semibold">Wallet data unavailable</p>
-            <p className="mt-1 break-words">{error}</p>
+      {/* SUMMARY CARDS */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+        <StatCard
+          title="Total Wallet Balance"
+          value={formatINR(overview?.total_balance)}
+          icon={Wallet}
+          description="Current balance across all wallet accounts"
+        />
+
+        <StatCard
+          title="Total Earnings"
+          value={formatINR(overview?.total_earned)}
+          icon={TrendingUp}
+          description="Total earned by partners"
+        />
+
+        <StatCard
+          title="Total Withdrawn"
+          value={formatINR(overview?.total_withdrawn)}
+          icon={TrendingDown}
+          description="Total recorded withdrawals"
+        />
+
+        <StatCard
+          title="Wallet Accounts"
+          value={Number(overview?.total_accounts || 0).toLocaleString("en-IN")}
+          icon={Users}
+          description="Total wallet accounts"
+        />
+
+      </div>
+
+      {/* TABS */}
+      <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium transition ${
+                active
+                  ? "bg-indigo-500 text-white"
+                  : "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              <Icon size={17} />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* WALLET OVERVIEW */}
+      {activeTab === "overview" && (
+        <section className="space-y-4">
+
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-lg font-semibold">
+                Partner Wallet Accounts
+              </h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Search and monitor partner wallet balances.
+              </p>
+            </div>
+
+            <div className="relative w-full sm:max-w-sm">
+              <Search
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+              />
+
+              <input
+                type="search"
+                value={accountSearch}
+                onChange={(e) => {
+                  setAccountSearch(e.target.value);
+                  setAccountPage(0);
+                }}
+                placeholder="Search name or account ID..."
+                className="w-full rounded-xl border border-white/10 bg-[#111827] py-3 pl-10 pr-4 text-sm text-white outline-none focus:border-indigo-500"
+              />
+            </div>
           </div>
-        </div>
+
+          {overviewError ? (
+            <ErrorState
+              message={overviewError}
+              onRetry={fetchOverview}
+            />
+          ) : overviewLoading ? (
+            <div className="flex items-center justify-center gap-3 py-16 text-slate-400">
+              <Loader2 className="animate-spin" size={22} />
+              Loading wallet accounts...
+            </div>
+          ) : accounts.length === 0 ? (
+            <EmptyState message="No wallet accounts found." />
+          ) : (
+            <>
+              {/* DESKTOP TABLE */}
+              <div className="hidden overflow-hidden rounded-2xl border border-white/10 bg-[#111827] md:block">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-white/10 bg-white/[0.03] text-xs uppercase text-slate-400">
+                      <tr>
+                        <th className="px-5 py-4">Partner</th>
+                        <th className="px-5 py-4">Account ID</th>
+                        <th className="px-5 py-4">Balance</th>
+                        <th className="px-5 py-4">Total Earned</th>
+                        <th className="px-5 py-4">Withdrawn</th>
+                        <th className="px-5 py-4">Status</th>
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-white/5">
+                      {accounts.map((account) => (
+                        <tr
+                          key={account.user_id}
+                          className="hover:bg-white/[0.025]"
+                        >
+                          <td className="px-5 py-4">
+                            <p className="font-medium text-white">
+                              {account.full_name || "Unknown Partner"}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {account.user_id}
+                            </p>
+                          </td>
+
+                          <td className="px-5 py-4 text-slate-300">
+                            {account.account_id || "—"}
+                          </td>
+
+                          <td className="px-5 py-4 font-semibold text-emerald-400">
+                            {formatINR(account.balance)}
+                          </td>
+
+                          <td className="px-5 py-4 text-slate-300">
+                            {formatINR(account.total_earned)}
+                          </td>
+
+                          <td className="px-5 py-4 text-slate-300">
+                            {formatINR(account.total_withdrawn)}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-300">
+                              {account.account_status || "Unknown"}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* MOBILE CARDS */}
+              <div className="grid gap-3 md:hidden">
+                {accounts.map((account) => (
+                  <div
+                    key={account.user_id}
+                    className="rounded-2xl border border-white/10 bg-[#111827] p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-semibold">
+                          {account.full_name || "Unknown Partner"}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {account.account_id || "No Account ID"}
+                        </p>
+                      </div>
+
+                      <span className="rounded-full bg-white/5 px-2 py-1 text-xs text-slate-400">
+                        {account.account_status || "Unknown"}
+                      </span>
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-2 gap-3">
+                      <div>
+                        <p className="text-xs text-slate-500">Balance</p>
+                        <p className="mt-1 font-bold text-emerald-400">
+                          {formatINR(account.balance)}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-xs text-slate-500">Total Earned</p>
+                        <p className="mt-1 font-semibold">
+                          {formatINR(account.total_earned)}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-xs text-slate-500">Withdrawn</p>
+                        <p className="mt-1 font-semibold">
+                          {formatINR(account.total_withdrawn)}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-xs text-slate-500">Updated</p>
+                        <p className="mt-1 text-xs text-slate-300">
+                          {formatDate(account.updated_at)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* ACCOUNT PAGINATION */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-500">
+                  Showing {accountPage * PAGE_SIZE + 1}–
+                  {Math.min((accountPage + 1) * PAGE_SIZE, accountCount)}
+                  {" "}of {accountCount} accounts
+                </p>
+
+                <div className="flex gap-2">
+                  <button
+                    disabled={accountPage === 0}
+                    onClick={() => setAccountPage((p) => Math.max(0, p - 1))}
+                    className="rounded-lg border border-white/10 p-2 disabled:opacity-30"
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+
+                  <span className="flex items-center px-2 text-sm text-slate-400">
+                    {accountPage + 1} / {accountTotalPages}
+                  </span>
+
+                  <button
+                    disabled={accountPage + 1 >= accountTotalPages}
+                    onClick={() => setAccountPage((p) => p + 1)}
+                    className="rounded-lg border border-white/10 p-2 disabled:opacity-30"
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
       )}
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard
-          title="Total Wallet Balance"
-          value={overview?.total_balance}
-          icon={Wallet}
-          description="Combined current partner balances"
-        />
+      {/* TRANSACTION HISTORY */}
+      {activeTab === "transactions" && (
+        <section className="space-y-4">
 
-        <SummaryCard
-          title="Total Earnings"
-          value={overview?.total_earned}
-          icon={Coins}
-          description="Total rewards credited"
-        />
-
-        <SummaryCard
-          title="Total Withdrawn"
-          value={overview?.total_withdrawn}
-          icon={ArrowUpRight}
-          description="Total completed withdrawals"
-        />
-
-        <div className="rounded-2xl border border-white/10 bg-[#111827] p-5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
-              <p className="text-sm text-gray-400">Wallet Accounts</p>
-              <h2 className="mt-2 text-2xl font-bold text-white">
-                {overview?.total_accounts ?? 0}
+              <h2 className="text-lg font-semibold">
+                All Wallet Transactions
               </h2>
-            </div>
-
-            <div className="rounded-xl bg-purple-500/10 p-3">
-              <Users size={23} className="text-purple-400" />
-            </div>
-          </div>
-
-          <p className="mt-3 text-xs text-gray-500">
-            Total accounts with wallet records
-          </p>
-        </div>
-      </div>
-
-      {/* Account List */}
-      <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#111827]">
-        <div className="flex flex-col justify-between gap-4 border-b border-white/10 p-5 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="text-lg font-semibold">
-              Partner Wallet Accounts
-            </h2>
-            <p className="mt-1 text-xs text-gray-400">
-              Search by partner name or account ID.
-            </p>
-          </div>
-
-          <div className="relative w-full sm:max-w-xs">
-            <Search
-              size={17}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500"
-            />
-
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => handleSearch(e.target.value)}
-              placeholder="Search partners..."
-              className="w-full rounded-xl border border-white/10 bg-[#0b1120] py-3 pl-10 pr-4 text-sm text-white outline-none placeholder:text-gray-500 focus:border-blue-500"
-            />
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="flex min-h-52 flex-col items-center justify-center gap-3 text-gray-400">
-            <RefreshCw size={25} className="animate-spin text-blue-400" />
-            <p className="text-sm">Loading wallet accounts...</p>
-          </div>
-        ) : error ? (
-          <div className="p-10 text-center text-sm text-gray-400">
-            Wallet accounts could not be loaded.
-          </div>
-        ) : accounts.length === 0 ? (
-          <div className="flex min-h-52 flex-col items-center justify-center gap-3 text-gray-400">
-            <Wallet size={30} />
-            <p className="text-sm">No wallet accounts found.</p>
-          </div>
-        ) : (
-          <>
-            {/* Desktop Table */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-white/[0.03] text-xs uppercase text-gray-400">
-                  <tr>
-                    <th className="px-5 py-4 font-medium">Partner</th>
-                    <th className="px-5 py-4 font-medium">Balance</th>
-                    <th className="px-5 py-4 font-medium">Total Earned</th>
-                    <th className="px-5 py-4 font-medium">Withdrawn</th>
-                    <th className="px-5 py-4 font-medium">Status</th>
-                    <th className="px-5 py-4 font-medium">Updated</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-white/5">
-                  {accounts.map((account) => (
-                    <tr
-                      key={account.user_id}
-                      className="transition hover:bg-white/[0.025]"
-                    >
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-500/10">
-                            <UserRound
-                              size={18}
-                              className="text-blue-400"
-                            />
-                          </div>
-
-                          <div className="min-w-0">
-                            <p className="font-medium text-white">
-                              {account.full_name || "Unnamed Partner"}
-                            </p>
-                            <p className="mt-1 text-xs text-gray-500">
-                              {account.account_id || "No account ID"}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="whitespace-nowrap px-5 py-4 font-semibold text-emerald-400">
-                        {formatINR(account.balance)}
-                      </td>
-
-                      <td className="whitespace-nowrap px-5 py-4 text-gray-300">
-                        {formatINR(account.total_earned)}
-                      </td>
-
-                      <td className="whitespace-nowrap px-5 py-4 text-gray-300">
-                        {formatINR(account.total_withdrawn)}
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-gray-300">
-                          {account.account_status || "Unknown"}
-                        </span>
-                      </td>
-
-                      <td className="whitespace-nowrap px-5 py-4 text-gray-400">
-                        {formatDate(account.updated_at)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Cards */}
-            <div className="space-y-3 p-4 md:hidden">
-              {accounts.map((account) => (
-                <div
-                  key={account.user_id}
-                  className="rounded-xl border border-white/10 bg-[#0b1120] p-4"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="rounded-full bg-blue-500/10 p-3">
-                      <UserRound size={19} className="text-blue-400" />
-                    </div>
-
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">
-                        {account.full_name || "Unnamed Partner"}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        {account.account_id || "No account ID"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-xs text-gray-500">Balance</p>
-                      <p className="mt-1 font-semibold text-emerald-400">
-                        {formatINR(account.balance)}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-xs text-gray-500">Total Earned</p>
-                      <p className="mt-1 font-medium">
-                        {formatINR(account.total_earned)}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-xs text-gray-500">Withdrawn</p>
-                      <p className="mt-1 font-medium">
-                        {formatINR(account.total_withdrawn)}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-xs text-gray-500">Status</p>
-                      <p className="mt-1 text-sm">
-                        {account.account_status || "Unknown"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <p className="mt-4 border-t border-white/5 pt-3 text-xs text-gray-500">
-                    Updated: {formatDate(account.updated_at)}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {/* Pagination */}
-            <div className="flex flex-col gap-3 border-t border-white/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-gray-400">
-                Showing {page * PAGE_SIZE + 1}–
-                {Math.min((page + 1) * PAGE_SIZE, totalCount)} of{" "}
-                {totalCount} accounts
+              <p className="mt-1 text-sm text-slate-400">
+                Review partner credits, debits and withdrawal records.
               </p>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={page === 0}
-                  onClick={() => setPage((current) => Math.max(0, current - 1))}
-                  className="flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs text-gray-300 transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  <ChevronLeft size={15} />
-                  Previous
-                </button>
-
-                <span className="px-2 text-xs text-gray-400">
-                  {page + 1} / {totalPages}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={page + 1 >= totalPages}
-                  onClick={() =>
-                    setPage((current) =>
-                      Math.min(totalPages - 1, current + 1)
-                    )
-                  }
-                  className="flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs text-gray-300 transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  Next
-                  <ChevronRight size={15} />
-                </button>
-              </div>
             </div>
-          </>
-        )}
-      </div>
 
-      <p className="text-xs text-gray-500">
-        This page currently provides read-only wallet monitoring. No partner
-        balance or transaction is modified from this screen.
-      </p>
+            <div className="relative w-full sm:max-w-sm">
+              <Search
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+              />
+
+              <input
+                type="search"
+                value={transactionSearch}
+                onChange={(e) => {
+                  setTransactionSearch(e.target.value);
+                  setTransactionPage(0);
+                }}
+                placeholder="Search partner, type or status..."
+                className="w-full rounded-xl border border-white/10 bg-[#111827] py-3 pl-10 pr-4 text-sm text-white outline-none focus:border-indigo-500"
+              />
+            </div>
+          </div>
+
+          {transactionError ? (
+            <ErrorState
+              message={transactionError}
+              onRetry={fetchTransactions}
+            />
+          ) : transactionLoading ? (
+            <div className="flex items-center justify-center gap-3 py-16 text-slate-400">
+              <Loader2 className="animate-spin" size={22} />
+              Loading transactions...
+            </div>
+          ) : transactions.length === 0 ? (
+            <EmptyState message="No transactions found." />
+          ) : (
+            <>
+              {/* DESKTOP TABLE */}
+              <div className="hidden overflow-hidden rounded-2xl border border-white/10 bg-[#111827] md:block">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-white/10 bg-white/[0.03] text-xs uppercase text-slate-400">
+                      <tr>
+                        <th className="px-5 py-4">Partner</th>
+                        <th className="px-5 py-4">Transaction</th>
+                        <th className="px-5 py-4">Category</th>
+                        <th className="px-5 py-4">Amount</th>
+                        <th className="px-5 py-4">Status</th>
+                        <th className="px-5 py-4">Date</th>
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-white/5">
+                      {transactions.map((tx) => {
+                        const isCredit = tx.transaction_type === "credit";
+
+                        return (
+                          <tr key={tx.id} className="hover:bg-white/[0.025]">
+                            <td className="px-5 py-4">
+                              <p className="font-medium">
+                                {tx.full_name || "Unknown Partner"}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                {tx.account_id || "No Account ID"}
+                              </p>
+                            </td>
+
+                            <td className="px-5 py-4">
+                              <div className="flex items-center gap-2">
+                                {isCredit ? (
+                                  <ArrowDownLeft
+                                    size={17}
+                                    className="text-emerald-400"
+                                  />
+                                ) : (
+                                  <ArrowUpRight
+                                    size={17}
+                                    className="text-red-400"
+                                  />
+                                )}
+
+                                <span className="capitalize">
+                                  {tx.transaction_type}
+                                </span>
+                              </div>
+                            </td>
+
+                            <td className="px-5 py-4 text-slate-300">
+                              {String(tx.category || "—").replaceAll("_", " ")}
+                            </td>
+
+                            <td
+                              className={`px-5 py-4 font-semibold ${
+                                isCredit
+                                  ? "text-emerald-400"
+                                  : "text-red-400"
+                              }`}
+                            >
+                              {isCredit ? "+" : "-"}
+                              {formatINR(tx.amount)}
+                            </td>
+
+                            <td className="px-5 py-4">
+                              <span
+                                className={`rounded-full border px-3 py-1 text-xs capitalize ${statusStyle(tx.status)}`}
+                              >
+                                {tx.status}
+                              </span>
+                            </td>
+
+                            <td className="px-5 py-4 text-xs text-slate-400">
+                              {formatDate(tx.created_at)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* MOBILE TRANSACTION CARDS */}
+              <div className="grid gap-3 md:hidden">
+                {transactions.map((tx) => {
+                  const isCredit = tx.transaction_type === "credit";
+
+                  return (
+                    <div
+                      key={tx.id}
+                      className="rounded-2xl border border-white/10 bg-[#111827] p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-semibold">
+                            {tx.full_name || "Unknown Partner"}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {tx.account_id || "No Account ID"}
+                          </p>
+                        </div>
+
+                        <span
+                          className={`rounded-full border px-2 py-1 text-xs capitalize ${statusStyle(tx.status)}`}
+                        >
+                          {tx.status}
+                        </span>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs capitalize text-slate-400">
+                            {tx.transaction_type} · {String(tx.category || "—").replaceAll("_", " ")}
+                          </p>
+
+                          <p
+                            className={`mt-1 text-lg font-bold ${
+                              isCredit ? "text-emerald-400" : "text-red-400"
+                            }`}
+                          >
+                            {isCredit ? "+" : "-"}
+                            {formatINR(tx.amount)}
+                          </p>
+                        </div>
+
+                        <div className="text-right">
+                          <Clock
+                            size={15}
+                            className="ml-auto text-slate-500"
+                          />
+                          <p className="mt-1 text-xs text-slate-400">
+                            {formatDate(tx.created_at)}
+                          </p>
+                        </div>
+                      </div>
+
+                      {tx.description && (
+                        <p className="mt-3 border-t border-white/5 pt-3 text-xs text-slate-400">
+                          {tx.description}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* TRANSACTION PAGINATION */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-500">
+                  Showing {transactionPage * PAGE_SIZE + 1}–
+                  {Math.min((transactionPage + 1) * PAGE_SIZE, transactionCount)}
+                  {" "}of {transactionCount} transactions
+                </p>
+
+                <div className="flex gap-2">
+                  <button
+                    disabled={transactionPage === 0}
+                    onClick={() =>
+                      setTransactionPage((p) => Math.max(0, p - 1))
+                    }
+                    className="rounded-lg border border-white/10 p-2 disabled:opacity-30"
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+
+                  <span className="flex items-center px-2 text-sm text-slate-400">
+                    {transactionPage + 1} / {transactionTotalPages}
+                  </span>
+
+                  <button
+                    disabled={transactionPage + 1 >= transactionTotalPages}
+                    onClick={() => setTransactionPage((p) => p + 1)}
+                    className="rounded-lg border border-white/10 p-2 disabled:opacity-30"
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {/* FOOTER */}
+      <div className="border-t border-white/10 pt-4 text-xs text-slate-500">
+        SPL LeadX Admin Wallet · Read-only transaction monitoring
+      </div>
     </div>
   );
 }
