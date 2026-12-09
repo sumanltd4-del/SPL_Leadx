@@ -46,6 +46,7 @@ import AdminUsersPage from "../pages/admin/AdminUsersPage";
 import AdminSupportPage from "../pages/admin/AdminSupportPage";
 import AdminNotificationsPage from "../pages/admin/AdminNotificationsPage";
 import AnalyticsPage from "../pages/admin/AnalyticsPage";
+import WalletManagementPage from "../pages/admin/WalletManagementPage";
 
 import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 import AdminDeletionRequests from "../components/AdminDeletionRequests";
@@ -379,6 +380,12 @@ function AdminOverview() {
                 icon: Gift,
               },
               {
+                title: "Wallet & Earnings",
+                desc: "Monitor partner wallet balances",
+                path: "/admin/wallet",
+                icon: Wallet,
+              },
+              {
                 title: "Identity Requests",
                 desc: "Approve or reject profile identity changes",
                 path: "/admin/identity-requests",
@@ -506,15 +513,10 @@ function AdminRoutes() {
       <Route path="leads" element={<LeadManagementPage />} />
       <Route path="referrals" element={<ReferralManagementPage />} />
 
+      {/* Connected Admin Wallet & Earnings */}
       <Route
         path="wallet"
-        element={
-          <AdminPlaceholder
-            title="Wallet & Earnings"
-            description="Monitor partner earnings, reward credits, adjustments and transaction history."
-            icon={Wallet}
-          />
-        }
+        element={<WalletManagementPage />}
       />
 
       <Route path="withdrawals" element={<WithdrawalsPage />} />
@@ -526,7 +528,6 @@ function AdminRoutes() {
         element={<AdminNotificationsPage />}
       />
 
-      {/* Live Analytics Dashboard */}
       <Route
         path="analytics"
         element={<AnalyticsPage />}
@@ -576,7 +577,10 @@ function AdminRoutes() {
         }
       />
 
-      <Route path="*" element={<Navigate to="/admin" replace />} />
+      <Route
+        path="*"
+        element={<Navigate to="/admin" replace />}
+      />
     </Routes>
   );
 }
