@@ -1,5 +1,10 @@
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { motion } from "framer-motion";
 import {
   Wallet,
@@ -20,6 +25,8 @@ import {
   Loader2,
   ArrowRight,
   History,
+  Building2,
+  Landmark,
 } from "lucide-react";
 
 import { supabase } from "../../lib/supabase";
@@ -50,24 +57,40 @@ function getMethodName(method) {
     google_play: "Google Play Redeem Code",
   };
 
-  return methods[String(method || "").toLowerCase()] || method || "Unknown";
+  return (
+    methods[String(method || "").toLowerCase()] ||
+    method ||
+    "Unknown"
+  );
 }
 
 function getStatusStyle(status) {
   const styles = {
-    pending: "border-amber-400/25 bg-amber-400/10 text-amber-300",
-    processing: "border-sky-400/25 bg-sky-400/10 text-sky-300",
-    paid: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300",
-    rejected: "border-rose-400/25 bg-rose-400/10 text-rose-300",
-    failed: "border-red-400/25 bg-red-400/10 text-red-300",
+    pending:
+      "border-amber-400/25 bg-amber-400/10 text-amber-300",
+    processing:
+      "border-sky-400/25 bg-sky-400/10 text-sky-300",
+    paid:
+      "border-emerald-400/25 bg-emerald-400/10 text-emerald-300",
+    rejected:
+      "border-rose-400/25 bg-rose-400/10 text-rose-300",
+    failed:
+      "border-red-400/25 bg-red-400/10 text-red-300",
   };
 
-  return styles[String(status || "").toLowerCase()] || "border-white/10 bg-white/5 text-slate-300";
+  return (
+    styles[String(status || "").toLowerCase()] ||
+    "border-white/10 bg-white/5 text-slate-300"
+  );
 }
 
 function StatusBadge({ status }) {
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-bold capitalize ${getStatusStyle(status)}`}>
+    <span
+      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-bold capitalize ${getStatusStyle(
+        status
+      )}`}
+    >
       {status || "Unknown"}
     </span>
   );
@@ -89,7 +112,9 @@ function DetailRow({ label, value, copyable = false }) {
 
   return (
     <div className="flex items-start justify-between gap-3 border-b border-white/5 py-3 last:border-0">
-      <span className="text-xs text-slate-500">{label}</span>
+      <span className="text-xs text-slate-500">
+        {label}
+      </span>
 
       <div className="flex max-w-[65%] items-center gap-2 text-right">
         <span className="break-all text-xs font-semibold text-slate-200">
@@ -124,7 +149,9 @@ function SummaryCard({ title, value, icon: Icon, color }) {
         </div>
       </div>
 
-      <p className="mt-3 text-2xl font-black text-white">{value}</p>
+      <p className="mt-3 text-2xl font-black text-white">
+        {value}
+      </p>
     </div>
   );
 }
@@ -144,36 +171,51 @@ export default function WithdrawalsPage() {
   const [adminNote, setAdminNote] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
 
-  const fetchRequests = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+  // Secure bank payout details
+  const [bankPayoutDetails, setBankPayoutDetails] =
+    useState(null);
+  const [bankDetailsLoading, setBankDetailsLoading] =
+    useState(false);
+  const [bankDetailsError, setBankDetailsError] =
+    useState("");
 
-    setError("");
+  const fetchRequests = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-    try {
-      const { data, error: fetchError } = await supabase
-        .from("withdrawal_requests")
-        .select(
-          "id, user_id, amount, payout_method, payout_details, status, payout_reference, admin_note, created_at, updated_at, paid_at, refunded_at"
-        )
-        .order("created_at", { ascending: false });
+      setError("");
 
-      if (fetchError) throw fetchError;
+      try {
+        const { data, error: fetchError } = await supabase
+          .from("withdrawal_requests")
+          .select(
+            "id, user_id, amount, payout_method, payout_details, status, payout_reference, admin_note, created_at, updated_at, paid_at, refunded_at"
+          )
+          .order("created_at", { ascending: false });
 
-      setRequests(data || []);
-    } catch (err) {
-      console.error("Withdrawal requests loading error:", err);
-      setError(
-        err.message || "Unable to load withdrawal requests."
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+        if (fetchError) throw fetchError;
+
+        setRequests(data || []);
+      } catch (err) {
+        console.error(
+          "Withdrawal requests loading error:",
+          err
+        );
+
+        setError(
+          err.message || "Unable to load withdrawal requests."
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     fetchRequests();
@@ -201,7 +243,9 @@ export default function WithdrawalsPage() {
 
   const visibleRequests = useMemo(() => {
     const source =
-      activeTab === "new" ? newRequests : processedRequests;
+      activeTab === "new"
+        ? newRequests
+        : processedRequests;
 
     const query = searchTerm.trim().toLowerCase();
 
@@ -222,25 +266,90 @@ export default function WithdrawalsPage() {
 
       return searchable.includes(query);
     });
-  }, [activeTab, newRequests, processedRequests, searchTerm]);
+  }, [
+    activeTab,
+    newRequests,
+    processedRequests,
+    searchTerm,
+  ]);
 
   const counts = useMemo(
     () => ({
-      pending: requests.filter((item) => item.status === "pending").length,
-      processing: requests.filter((item) => item.status === "processing").length,
-      paid: requests.filter((item) => item.status === "paid").length,
-      rejected: requests.filter((item) => item.status === "rejected").length,
-      failed: requests.filter((item) => item.status === "failed").length,
+      pending: requests.filter(
+        (item) => item.status === "pending"
+      ).length,
+      processing: requests.filter(
+        (item) => item.status === "processing"
+      ).length,
+      paid: requests.filter(
+        (item) => item.status === "paid"
+      ).length,
+      rejected: requests.filter(
+        (item) => item.status === "rejected"
+      ).length,
+      failed: requests.filter(
+        (item) => item.status === "failed"
+      ).length,
     }),
     [requests]
   );
 
-  const openRequest = (request) => {
+  // Open request and securely fetch full bank details
+  const openRequest = async (request) => {
     setSelectedRequest(request);
     setPayoutReference(request.payout_reference || "");
     setAdminNote(request.admin_note || "");
+
+    setBankPayoutDetails(null);
+    setBankDetailsError("");
+    setBankDetailsLoading(false);
+
     setError("");
     setSuccess("");
+
+    if (
+      String(request.payout_method).toLowerCase() !==
+      "bank_transfer"
+    ) {
+      return;
+    }
+
+    setBankDetailsLoading(true);
+
+    try {
+      const { data, error: rpcError } = await supabase.rpc(
+        "admin_get_withdrawal_bank_details",
+        {
+          p_request_id: request.id,
+        }
+      );
+
+      if (rpcError) throw rpcError;
+
+      const bankDetails = Array.isArray(data)
+        ? data[0]
+        : data;
+
+      if (!bankDetails) {
+        throw new Error(
+          "No approved bank account details were returned."
+        );
+      }
+
+      setBankPayoutDetails(bankDetails);
+    } catch (err) {
+      console.error(
+        "Bank payout details error:",
+        err
+      );
+
+      setBankDetailsError(
+        err.message ||
+          "Unable to load verified bank details."
+      );
+    } finally {
+      setBankDetailsLoading(false);
+    }
   };
 
   const closeRequest = () => {
@@ -249,30 +358,62 @@ export default function WithdrawalsPage() {
     setSelectedRequest(null);
     setPayoutReference("");
     setAdminNote("");
+
+    setBankPayoutDetails(null);
+    setBankDetailsError("");
+    setBankDetailsLoading(false);
   };
 
   const updateRequest = async (newStatus) => {
     if (!selectedRequest || actionLoading) return;
 
-    if (!["processing", "paid", "rejected", "failed"].includes(newStatus)) {
+    if (
+      ![
+        "processing",
+        "paid",
+        "rejected",
+        "failed",
+      ].includes(newStatus)
+    ) {
       return;
     }
 
-    if (newStatus === "paid" && !payoutReference.trim()) {
-      setError("Please enter the payout reference before marking as Paid.");
+    if (
+      newStatus === "paid" &&
+      !payoutReference.trim()
+    ) {
+      setError(
+        "Please enter the payout reference before marking as Paid."
+      );
+      return;
+    }
+
+    if (
+      String(selectedRequest.payout_method).toLowerCase() ===
+        "bank_transfer" &&
+      ["processing", "paid"].includes(newStatus) &&
+      !bankPayoutDetails
+    ) {
+      setError(
+        "Verified bank details must load successfully before processing this bank withdrawal."
+      );
       return;
     }
 
     const actionLabels = {
       processing: "move this request to Processing",
       paid: "mark this request as Paid",
-      rejected: "reject this request and refund the wallet",
-      failed: "mark this request as Failed and refund the wallet",
+      rejected:
+        "reject this request and refund the wallet",
+      failed:
+        "mark this request as Failed and refund the wallet",
     };
 
     if (
       ["paid", "rejected", "failed"].includes(newStatus) &&
-      !window.confirm(`Are you sure you want to ${actionLabels[newStatus]}?`)
+      !window.confirm(
+        `Are you sure you want to ${actionLabels[newStatus]}?`
+      )
     ) {
       return;
     }
@@ -289,17 +430,23 @@ export default function WithdrawalsPage() {
           p_status: newStatus,
           p_admin_note: adminNote.trim() || null,
           p_payout_reference:
-            newStatus === "paid" ? payoutReference.trim() : null,
+            newStatus === "paid"
+              ? payoutReference.trim()
+              : null,
         }
       );
 
       if (rpcError) throw rpcError;
 
       const messages = {
-        processing: "Request moved to Processing.",
-        paid: "Withdrawal marked as Paid successfully.",
-        rejected: "Request rejected. Refund has been processed by the backend.",
-        failed: "Request marked as Failed. Refund has been processed by the backend.",
+        processing:
+          "Request moved to Processing.",
+        paid:
+          "Withdrawal marked as Paid successfully.",
+        rejected:
+          "Request rejected. Refund has been processed by the backend.",
+        failed:
+          "Request marked as Failed. Refund has been processed by the backend.",
       };
 
       setSuccess(messages[newStatus]);
@@ -308,11 +455,19 @@ export default function WithdrawalsPage() {
       setPayoutReference("");
       setAdminNote("");
 
+      setBankPayoutDetails(null);
+      setBankDetailsError("");
+
       await fetchRequests(true);
     } catch (err) {
-      console.error("Withdrawal update error:", err);
+      console.error(
+        "Withdrawal update error:",
+        err
+      );
+
       setError(
-        err.message || "Unable to update withdrawal request."
+        err.message ||
+          "Unable to update withdrawal request."
       );
     } finally {
       setActionLoading(false);
@@ -320,6 +475,10 @@ export default function WithdrawalsPage() {
   };
 
   const details = selectedRequest?.payout_details || {};
+
+  const isBankTransfer =
+    String(selectedRequest?.payout_method || "").toLowerCase() ===
+    "bank_transfer";
 
   return (
     <motion.div
@@ -337,7 +496,10 @@ export default function WithdrawalsPage() {
           </div>
 
           <h1 className="text-2xl font-black text-white sm:text-3xl">
-            Withdrawal <span className="text-yellow-400">Management</span>
+            Withdrawal{" "}
+            <span className="text-yellow-400">
+              Management
+            </span>
           </h1>
 
           <p className="mt-1 max-w-xl text-xs leading-5 text-slate-400 sm:text-sm">
@@ -362,8 +524,12 @@ export default function WithdrawalsPage() {
       {/* Alerts */}
       {error && (
         <div className="flex items-start gap-2 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-xs text-rose-200">
-          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <AlertCircle
+            size={16}
+            className="mt-0.5 shrink-0"
+          />
           <span className="flex-1">{error}</span>
+
           <button
             type="button"
             onClick={() => setError("")}
@@ -376,8 +542,12 @@ export default function WithdrawalsPage() {
 
       {success && (
         <div className="flex items-start gap-2 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-xs text-emerald-200">
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+          <CheckCircle2
+            size={16}
+            className="mt-0.5 shrink-0"
+          />
           <span className="flex-1">{success}</span>
+
           <button
             type="button"
             onClick={() => setSuccess("")}
@@ -396,24 +566,28 @@ export default function WithdrawalsPage() {
           icon={Clock3}
           color="border-amber-400/20 bg-amber-400/10 text-amber-300"
         />
+
         <SummaryCard
           title="Processing"
           value={counts.processing}
           icon={RefreshCw}
           color="border-sky-400/20 bg-sky-400/10 text-sky-300"
         />
+
         <SummaryCard
           title="Paid"
           value={counts.paid}
           icon={CheckCircle2}
           color="border-emerald-400/20 bg-emerald-400/10 text-emerald-300"
         />
+
         <SummaryCard
           title="Rejected"
           value={counts.rejected}
           icon={XCircle}
           color="border-rose-400/20 bg-rose-400/10 text-rose-300"
         />
+
         <SummaryCard
           title="Failed"
           value={counts.failed}
@@ -430,6 +604,7 @@ export default function WithdrawalsPage() {
               <h2 className="text-base font-extrabold text-white">
                 Withdrawal Requests
               </h2>
+
               <p className="mt-1 text-[11px] text-slate-500">
                 Active requests and completed request history
               </p>
@@ -440,9 +615,12 @@ export default function WithdrawalsPage() {
                 size={15}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
               />
+
               <input
                 value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
+                onChange={(event) =>
+                  setSearchTerm(event.target.value)
+                }
                 placeholder="Search user ID or request ID..."
                 className="w-full rounded-xl border border-white/10 bg-black/20 py-2.5 pl-9 pr-3 text-xs text-white outline-none placeholder:text-slate-600 focus:border-yellow-400/40"
               />
@@ -462,6 +640,7 @@ export default function WithdrawalsPage() {
             >
               <Clock3 size={14} />
               New Requests
+
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px]">
                 {newRequests.length}
               </span>
@@ -478,6 +657,7 @@ export default function WithdrawalsPage() {
             >
               <History size={14} />
               Processed Requests
+
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px]">
                 {processedRequests.length}
               </span>
@@ -489,8 +669,14 @@ export default function WithdrawalsPage() {
         <div className="space-y-3 p-4 sm:p-5">
           {loading ? (
             <div className="flex min-h-48 items-center justify-center text-slate-400">
-              <Loader2 size={20} className="animate-spin text-yellow-300" />
-              <span className="ml-2 text-xs">Loading withdrawal requests...</span>
+              <Loader2
+                size={20}
+                className="animate-spin text-yellow-300"
+              />
+
+              <span className="ml-2 text-xs">
+                Loading withdrawal requests...
+              </span>
             </div>
           ) : visibleRequests.length === 0 ? (
             <div className="flex min-h-56 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-black/10 px-5 text-center">
@@ -531,6 +717,7 @@ export default function WithdrawalsPage() {
                         <p className="text-sm font-extrabold text-white">
                           ₹{formatAmount(request.amount)}
                         </p>
+
                         <StatusBadge status={request.status} />
                       </div>
 
@@ -553,11 +740,16 @@ export default function WithdrawalsPage() {
 
                 <div className="mt-4 grid grid-cols-1 gap-3 border-t border-white/5 pt-4 sm:grid-cols-3">
                   <div className="flex items-center gap-2">
-                    <User size={14} className="shrink-0 text-slate-500" />
+                    <User
+                      size={14}
+                      className="shrink-0 text-slate-500"
+                    />
+
                     <div className="min-w-0">
                       <p className="text-[9px] uppercase tracking-wider text-slate-600">
                         User ID
                       </p>
+
                       <p className="truncate text-[11px] font-semibold text-slate-300">
                         {request.user_id}
                       </p>
@@ -565,11 +757,16 @@ export default function WithdrawalsPage() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <CreditCard size={14} className="shrink-0 text-slate-500" />
+                    <CreditCard
+                      size={14}
+                      className="shrink-0 text-slate-500"
+                    />
+
                     <div>
                       <p className="text-[9px] uppercase tracking-wider text-slate-600">
                         Payment Method
                       </p>
+
                       <p className="text-[11px] font-semibold text-slate-300">
                         {getMethodName(request.payout_method)}
                       </p>
@@ -577,11 +774,16 @@ export default function WithdrawalsPage() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <CalendarDays size={14} className="shrink-0 text-slate-500" />
+                    <CalendarDays
+                      size={14}
+                      className="shrink-0 text-slate-500"
+                    />
+
                     <div>
                       <p className="text-[9px] uppercase tracking-wider text-slate-600">
                         Request Date
                       </p>
+
                       <p className="text-[11px] font-semibold text-slate-300">
                         {formatDate(request.created_at)}
                       </p>
@@ -598,8 +800,16 @@ export default function WithdrawalsPage() {
       {selectedRequest && (
         <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
           <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
+            initial={{
+              opacity: 0,
+              y: 20,
+              scale: 0.98,
+            }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              scale: 1,
+            }}
             className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-white/10 bg-[#0d1729] shadow-2xl sm:rounded-3xl"
           >
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-[#0d1729]/95 p-4 backdrop-blur-xl sm:p-5">
@@ -607,6 +817,7 @@ export default function WithdrawalsPage() {
                 <h3 className="text-base font-extrabold text-white">
                   Withdrawal Details
                 </h3>
+
                 <p className="mt-1 text-[10px] text-slate-500">
                   Verify payment information before taking action
                 </p>
@@ -623,26 +834,35 @@ export default function WithdrawalsPage() {
             </div>
 
             <div className="space-y-5 p-4 sm:p-5">
+              {/* Amount */}
               <div className="rounded-2xl border border-yellow-400/20 bg-gradient-to-br from-yellow-400/10 to-transparent p-4">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-yellow-300">
                   Withdrawal Amount
                 </p>
 
                 <div className="mt-2 flex items-center gap-1">
-                  <IndianRupee size={25} className="text-yellow-300" />
+                  <IndianRupee
+                    size={25}
+                    className="text-yellow-300"
+                  />
+
                   <span className="text-3xl font-black text-white">
                     {formatAmount(selectedRequest.amount)}
                   </span>
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <StatusBadge status={selectedRequest.status} />
+                  <StatusBadge
+                    status={selectedRequest.status}
+                  />
+
                   <span className="text-[10px] text-slate-500">
                     {formatDate(selectedRequest.created_at)}
                   </span>
                 </div>
               </div>
 
+              {/* Request information */}
               <section>
                 <h4 className="mb-1 text-xs font-extrabold uppercase tracking-wider text-slate-400">
                   Request Information
@@ -654,52 +874,123 @@ export default function WithdrawalsPage() {
                     value={selectedRequest.id}
                     copyable
                   />
+
                   <DetailRow
                     label="User ID"
                     value={selectedRequest.user_id}
                     copyable
                   />
+
                   <DetailRow
                     label="Payment Method"
-                    value={getMethodName(selectedRequest.payout_method)}
+                    value={getMethodName(
+                      selectedRequest.payout_method
+                    )}
                   />
+
                   <DetailRow
                     label="Request Date"
-                    value={formatDate(selectedRequest.created_at)}
+                    value={formatDate(
+                      selectedRequest.created_at
+                    )}
                   />
                 </div>
               </section>
 
+              {/* Payout details */}
               <section>
-                <h4 className="mb-1 text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                <h4 className="mb-2 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                  <ShieldCheck size={14} />
                   Private Payout Details
                 </h4>
 
                 <div className="rounded-xl border border-sky-400/15 bg-sky-400/[0.04] px-3">
-                  {String(selectedRequest.payout_method).toLowerCase() === "upi" ? (
+                  {isBankTransfer ? (
+                    <>
+                      {bankDetailsLoading ? (
+                        <div className="flex items-center justify-center gap-2 py-8 text-xs text-sky-300">
+                          <Loader2
+                            size={17}
+                            className="animate-spin"
+                          />
+                          Loading verified bank details...
+                        </div>
+                      ) : bankDetailsError ? (
+                        <div className="flex items-start gap-2 py-4 text-xs leading-5 text-rose-300">
+                          <AlertCircle
+                            size={16}
+                            className="mt-0.5 shrink-0"
+                          />
+
+                          <span>
+                            {bankDetailsError}
+                          </span>
+                        </div>
+                      ) : bankPayoutDetails ? (
+                        <>
+                          <div className="flex items-center gap-2 border-b border-white/5 py-3">
+                            <Landmark
+                              size={17}
+                              className="text-emerald-300"
+                            />
+
+                            <div>
+                              <p className="text-xs font-bold text-emerald-300">
+                                Verified Bank Account
+                              </p>
+
+                              <p className="text-[10px] text-slate-500">
+                                Retrieved securely from the approved bank record
+                              </p>
+                            </div>
+                          </div>
+
+                          <DetailRow
+                            label="Account Holder"
+                            value={
+                              bankPayoutDetails.account_holder_name
+                            }
+                            copyable
+                          />
+
+                          <DetailRow
+                            label="Account Number"
+                            value={
+                              bankPayoutDetails.account_number
+                            }
+                            copyable
+                          />
+
+                          <DetailRow
+                            label="IFSC Code"
+                            value={bankPayoutDetails.ifsc}
+                            copyable
+                          />
+
+                          <DetailRow
+                            label="Bank Name"
+                            value={bankPayoutDetails.bank_name}
+                          />
+
+                          <DetailRow
+                            label="Branch"
+                            value={bankPayoutDetails.branch_name}
+                          />
+                        </>
+                      ) : (
+                        <div className="py-5 text-center text-xs text-slate-500">
+                          Bank details are not available.
+                        </div>
+                      )}
+                    </>
+                  ) : String(
+                      selectedRequest.payout_method
+                    ).toLowerCase() === "upi" ? (
                     <DetailRow
                       label="UPI ID"
                       value={details.upi_id}
                       copyable
                     />
-                  ) : String(selectedRequest.payout_method).toLowerCase() === "bank_transfer" ? (
-                    <>
-                      <DetailRow
-                        label="Account Holder"
-                        value={details.account_holder_name}
-                        copyable
-                      />
-                      <DetailRow
-                        label="Account Number"
-                        value={details.account_number}
-                        copyable
-                      />
-                      <DetailRow
-                        label="IFSC Code"
-                        value={details.ifsc}
-                        copyable
-                      />
-                    </>
                   ) : (
                     <DetailRow
                       label="Recipient Email"
@@ -710,11 +1001,16 @@ export default function WithdrawalsPage() {
                 </div>
 
                 <p className="mt-2 flex items-start gap-1.5 text-[10px] leading-4 text-amber-300/80">
-                  <ShieldCheck size={13} className="mt-0.5 shrink-0" />
+                  <ShieldCheck
+                    size={13}
+                    className="mt-0.5 shrink-0"
+                  />
+
                   Payout information is sensitive. Use it only to process this withdrawal.
                 </p>
               </section>
 
+              {/* Existing payout reference */}
               {selectedRequest.payout_reference && (
                 <div className="rounded-xl border border-emerald-400/15 bg-emerald-400/[0.05] px-3">
                   <DetailRow
@@ -725,12 +1021,15 @@ export default function WithdrawalsPage() {
                 </div>
               )}
 
+              {/* Refund information */}
               {selectedRequest.refunded_at && (
                 <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-3 text-xs text-emerald-200">
-                  Refund recorded at {formatDate(selectedRequest.refunded_at)}
+                  Refund recorded at{" "}
+                  {formatDate(selectedRequest.refunded_at)}
                 </div>
               )}
 
+              {/* Admin actions */}
               {["pending", "processing"].includes(
                 String(selectedRequest.status).toLowerCase()
               ) && (
@@ -742,7 +1041,9 @@ export default function WithdrawalsPage() {
 
                     <textarea
                       value={adminNote}
-                      onChange={(event) => setAdminNote(event.target.value)}
+                      onChange={(event) =>
+                        setAdminNote(event.target.value)
+                      }
                       rows={2}
                       maxLength={500}
                       placeholder="Add an internal note..."
@@ -759,15 +1060,26 @@ export default function WithdrawalsPage() {
                   {selectedRequest.status === "pending" && (
                     <button
                       type="button"
-                      disabled={actionLoading}
-                      onClick={() => updateRequest("processing")}
+                      disabled={
+                        actionLoading ||
+                        (isBankTransfer &&
+                          (bankDetailsLoading ||
+                            !bankPayoutDetails))
+                      }
+                      onClick={() =>
+                        updateRequest("processing")
+                      }
                       className="flex w-full items-center justify-center gap-2 rounded-xl border border-sky-400/25 bg-sky-400/10 px-4 py-3 text-xs font-extrabold text-sky-300 transition hover:bg-sky-400/15 disabled:opacity-50"
                     >
                       {actionLoading ? (
-                        <Loader2 size={15} className="animate-spin" />
+                        <Loader2
+                          size={15}
+                          className="animate-spin"
+                        />
                       ) : (
                         <Clock3 size={15} />
                       )}
+
                       Mark as Processing
                     </button>
                   )}
@@ -779,11 +1091,14 @@ export default function WithdrawalsPage() {
 
                     <input
                       value={payoutReference}
-                      onChange={(event) => setPayoutReference(event.target.value)}
+                      onChange={(event) =>
+                        setPayoutReference(event.target.value)
+                      }
                       maxLength={200}
                       placeholder="Enter UTR / transaction reference"
                       className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-3 text-xs text-white outline-none placeholder:text-slate-600 focus:border-emerald-400/40"
                     />
+
                     <p className="mt-1 text-[10px] text-slate-600">
                       Required before marking this request as Paid.
                     </p>
@@ -791,15 +1106,24 @@ export default function WithdrawalsPage() {
 
                   <button
                     type="button"
-                    disabled={actionLoading}
+                    disabled={
+                      actionLoading ||
+                      (isBankTransfer &&
+                        (bankDetailsLoading ||
+                          !bankPayoutDetails))
+                    }
                     onClick={() => updateRequest("paid")}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-green-500 px-4 py-3 text-xs font-black text-[#052016] transition hover:brightness-110 disabled:opacity-50"
                   >
                     {actionLoading ? (
-                      <Loader2 size={15} className="animate-spin" />
+                      <Loader2
+                        size={15}
+                        className="animate-spin"
+                      />
                     ) : (
                       <CheckCircle2 size={15} />
                     )}
+
                     Mark as Paid
                   </button>
 
@@ -807,7 +1131,9 @@ export default function WithdrawalsPage() {
                     <button
                       type="button"
                       disabled={actionLoading}
-                      onClick={() => updateRequest("rejected")}
+                      onClick={() =>
+                        updateRequest("rejected")
+                      }
                       className="flex items-center justify-center gap-2 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3 py-3 text-xs font-bold text-rose-300 transition hover:bg-rose-500/15 disabled:opacity-50"
                     >
                       <XCircle size={14} />
@@ -817,7 +1143,9 @@ export default function WithdrawalsPage() {
                     <button
                       type="button"
                       disabled={actionLoading}
-                      onClick={() => updateRequest("failed")}
+                      onClick={() =>
+                        updateRequest("failed")
+                      }
                       className="flex items-center justify-center gap-2 rounded-xl border border-red-400/25 bg-red-500/10 px-3 py-3 text-xs font-bold text-red-300 transition hover:bg-red-500/15 disabled:opacity-50"
                     >
                       <AlertCircle size={14} />
@@ -831,6 +1159,7 @@ export default function WithdrawalsPage() {
                 </section>
               )}
 
+              {/* Completed request */}
               {["paid", "rejected", "failed"].includes(
                 String(selectedRequest.status).toLowerCase()
               ) && (
@@ -838,14 +1167,17 @@ export default function WithdrawalsPage() {
                   <p className="text-xs font-bold text-slate-300">
                     This request has been processed.
                   </p>
+
                   {selectedRequest.admin_note && (
                     <p className="mt-2 text-xs leading-5 text-slate-400">
                       Admin note: {selectedRequest.admin_note}
                     </p>
                   )}
+
                   {selectedRequest.paid_at && (
                     <p className="mt-2 text-[10px] text-slate-500">
-                      Paid at: {formatDate(selectedRequest.paid_at)}
+                      Paid at:{" "}
+                      {formatDate(selectedRequest.paid_at)}
                     </p>
                   )}
                 </div>
