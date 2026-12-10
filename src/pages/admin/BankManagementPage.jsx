@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Landmark, ShieldCheck, RefreshCw, Search, CheckCircle2,
   XCircle, Clock, History, AlertCircle, Loader2,
-  ArrowRightLeft, Building2, User, Eye, X
+  ArrowRightLeft, Building2, Eye, X
 } from "lucide-react";
 
 import { supabase, isSupabaseConfigured } from "../../lib/supabase";
@@ -111,14 +111,14 @@ function BankManagementPage() {
     let note = null;
 
     if (decision === "reject") {
-      note = window.prompt(
-        "Enter rejection reason (required):"
-      );
+      note = window.prompt("Enter rejection reason (required):");
 
       if (!note || note.trim().length < 3) {
         window.alert("Please enter a valid rejection reason.");
         return;
       }
+
+      note = note.trim();
     } else {
       const confirmed = window.confirm(
         "Are you sure you want to approve this bank request?"
@@ -133,17 +133,22 @@ function BankManagementPage() {
       let result;
 
       if (request.request_type === "new_bank") {
+        // Existing new-bank RPC decision format preserved.
         result = await supabase.rpc("admin_review_bank_account", {
           p_bank_account_id: request.request_id,
           p_decision: decision,
           p_rejection_reason: note,
         });
       } else {
+        // Bank-change SQL function expects approved/rejected.
+        const sqlDecision =
+          decision === "approve" ? "approved" : "rejected";
+
         result = await supabase.rpc(
           "admin_review_bank_change_request",
           {
             p_request_id: request.request_id,
-            p_decision: decision,
+            p_decision: sqlDecision,
             p_admin_note: note,
           }
         );
@@ -239,7 +244,6 @@ function BankManagementPage() {
 
   return (
     <div className="min-h-screen space-y-6 bg-[#080d18] p-4 text-white sm:p-6 lg:p-8">
-
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="flex items-center gap-2">
@@ -328,10 +332,7 @@ function BankManagementPage() {
             <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-5 text-sm text-red-300">
               <AlertCircle className="mb-2" />
               {error}
-              <button
-                onClick={loadRequests}
-                className="ml-3 underline"
-              >
+              <button onClick={loadRequests} className="ml-3 underline">
                 Try again
               </button>
             </div>
