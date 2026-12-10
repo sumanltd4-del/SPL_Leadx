@@ -94,29 +94,53 @@ async function verifyAccountAccess(userId) {
   return profile;
 }
 
-async function recordLoginHistory() {
+async function recordLoginHistory(activeSession) {
   if (!isSupabaseConfigured || !supabase) return;
 
+  const accessToken = activeSession?.access_token;
+
+  if (!accessToken || !activeSession?.user?.id) {
+    console.error(
+      "SPL LEADX Login Tracking: Missing authenticated session."
+    );
+    return;
+  }
+
   try {
-    const {
-      data: { session: activeSession },
-      error: sessionError,
-    } = await supabase.auth.getSession();
-
-    if (sessionError) throw sessionError;
-
-    if (!activeSession?.access_token) return;
-
-    const { error } = await supabase.functions.invoke(
+    const { data, error } = await supabase.functions.invoke(
       "bright-responder",
-      { body: {} }
+      {
+        body: {},
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      }
     );
 
     if (error) {
-      console.error("SPL LEADX Login Tracking Error:", error);
+      console.error(
+        "SPL LEADX Login Tracking Error:",
+        error
+      );
+      return;
     }
+
+    if (!data?.success) {
+      console.error(
+        "SPL LEADX Login Tracking Failed:",
+        data
+      );
+      return;
+    }
+
+    console.info(
+      "SPL LEADX Login Tracking Successful."
+    );
   } catch (error) {
-    console.error("SPL LEADX Login Tracking Error:", error);
+    console.error(
+      "SPL LEADX Login Tracking Error:",
+      error
+    );
   }
 }
 
@@ -198,6 +222,9 @@ export function AuthProvider({ children }) {
   const statusRequestRef = useRef(null);
   const lastStatusCheckRef = useRef(0);
 
+  // Prevent duplicate tracking for the same sign-in session.
+  const trackedSessionsRef = useRef(new Set());
+
   const fetchUserRole = useCallback(
     async (userId, force = false) => {
       if (!isSupabaseConfigured || !supabase || !userId) {
@@ -244,7 +271,10 @@ export function AuthProvider({ children }) {
 
           return { role: userRole, error: null };
         } catch (error) {
-          console.error("SPL LEADX Role Verification Error:", error);
+          console.error(
+            "SPL LEADX Role Verification Error:",
+            error
+          );
 
           if (
             mountedRef.current &&
@@ -325,15 +355,16 @@ export function AuthProvider({ children }) {
             error: null,
           };
         } catch (error) {
-          console.error("SPL LEADX Account Status Error:", error);
+          console.error(
+            "SPL LEADX Account Status Error:",
+            error
+          );
 
           if (
             mountedRef.current &&
             currentUserIdRef.current === userId
           ) {
-            setAccountStatus(
-              error?.message || "restricted"
-            );
+            setAccountStatus(error?.message || "restricted");
             setAccountStatusLoading(false);
           }
 
@@ -382,6 +413,36 @@ export function AuthProvider({ children }) {
       };
     },
     [checkAccountStatus, clearLocalAuth]
+  );
+
+  // Track each successful authentication event.
+  const handleSuccessfulSignIn = useCallback(
+    (activeSession) => {
+      if (!activeSession?.user?.id) return;
+
+      const sessionKey = [
+        activeSession.user.id,
+        activeSession.refresh_token || activeSession.access_token,
+      ].join(":");
+
+      if (trackedSessionsRef.current.has(sessionKey)) {
+        return;
+      }
+
+      trackedSessionsRef.current.add(sessionKey);
+
+      // Keep the deduplication cache bounded.
+      if (trackedSessionsRef.current.size > 20) {
+        const oldestKey =
+          trackedSessionsRef.current.values().next().value;
+
+        trackedSessionsRef.current.delete(oldestKey);
+      }
+
+      // Do not await Supabase calls inside onAuthStateChange.
+      void recordLoginHistory(activeSession);
+    },
+    []
   );
 
   useEffect(() => {
@@ -445,7 +506,10 @@ export function AuthProvider({ children }) {
           setAccountStatusLoading(false);
         }
       } catch (error) {
-        console.error("SPL LEADX Auth Initialization Error:", error);
+        console.error(
+          "SPL LEADX Auth Initialization Error:",
+          error
+        );
 
         if (mountedRef.current) {
           await supabase.auth.signOut();
@@ -461,7 +525,7 @@ export function AuthProvider({ children }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(
-      (_event, newSession) => {
+      (event, newSession) => {
         if (!mountedRef.current) return;
 
         latestAuthSession = newSession ?? null;
@@ -485,10 +549,14 @@ export function AuthProvider({ children }) {
         if (currentUser) {
           currentUserIdRef.current = currentUser.id;
 
+          if (event === "SIGNED_IN") {
+            handleSuccessfulSignIn(currentSession);
+          }
+
           if (
-            _event === "SIGNED_IN" ||
-            _event === "TOKEN_REFRESHED" ||
-            _event === "USER_UPDATED"
+            event === "SIGNED_IN" ||
+            event === "TOKEN_REFRESHED" ||
+            event === "USER_UPDATED"
           ) {
             setTimeout(() => {
               if (!mountedRef.current) return;
@@ -538,6 +606,7 @@ export function AuthProvider({ children }) {
     fetchUserRole,
     enforceAccountStatus,
     clearLocalAuth,
+    handleSuccessfulSignIn,
   ]);
 
   const checkConfiguration = useCallback(() => {
@@ -712,7 +781,7 @@ export function AuthProvider({ children }) {
             }
 
             await fetchUserRole(verifiedUser.id);
-            await recordLoginHistory();
+            handleSuccessfulSignIn(data.session);
           }
         }
 
@@ -725,6 +794,7 @@ export function AuthProvider({ children }) {
       checkConfiguration,
       fetchUserRole,
       enforceAccountStatus,
+      handleSuccessfulSignIn,
     ]
   );
 
@@ -815,7 +885,7 @@ export function AuthProvider({ children }) {
             };
           }
 
-          await recordLoginHistory();
+          handleSuccessfulSignIn(data.session);
         }
 
         return { data, error: null };
@@ -828,6 +898,7 @@ export function AuthProvider({ children }) {
       enforceAccountStatus,
       fetchUserRole,
       clearLocalAuth,
+      handleSuccessfulSignIn,
     ]
   );
 
