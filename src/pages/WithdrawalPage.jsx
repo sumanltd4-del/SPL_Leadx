@@ -9,14 +9,13 @@ import {
   Smartphone,
   Landmark,
   Gift,
-  Clock,
   CheckCircle2,
-  XCircle,
   RefreshCw,
   AlertCircle,
   Info,
   LockKeyhole,
   History,
+  Check,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
@@ -64,20 +63,17 @@ export default function WithdrawalPage() {
   const [method, setMethod] = useState("upi");
   const [amount, setAmount] = useState("");
   const [upiId, setUpiId] = useState("");
-  const [holderName, setHolderName] = useState("");
-  const [accountNumber, setAccountNumber] = useState("");
-  const [confirmAccount, setConfirmAccount] = useState("");
-  const [ifsc, setIfsc] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
 
+  const [approvedBank, setApprovedBank] = useState(null);
   const [requests, setRequests] = useState([]);
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Reuse the same key if the exact same request is retried.
   const requestKeyRef = useRef(null);
 
   const fetchData = useCallback(async (refresh = false) => {
@@ -92,31 +88,45 @@ export default function WithdrawalPage() {
     setError("");
 
     try {
-      const [walletResult, requestResult] = await Promise.all([
-        supabase
-          .from("wallet_accounts")
-          .select("balance")
-          .eq("user_id", user.id)
-          .maybeSingle(),
+      const [walletResult, requestResult, bankResult] =
+        await Promise.all([
+          supabase
+            .from("wallet_accounts")
+            .select("balance")
+            .eq("user_id", user.id)
+            .maybeSingle(),
 
-        supabase
-          .from("withdrawal_requests")
-          .select(
-            "id, amount, payout_method, status, created_at, admin_note, payout_reference, refunded_at"
-          )
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(30),
-      ]);
+          supabase
+            .from("withdrawal_requests")
+            .select(
+              "id, amount, payout_method, status, created_at, admin_note, payout_reference, refunded_at"
+            )
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false })
+            .limit(30),
+
+          supabase.rpc("get_my_bank_accounts"),
+        ]);
 
       if (walletResult.error) throw walletResult.error;
       if (requestResult.error) throw requestResult.error;
+      if (bankResult.error) throw bankResult.error;
 
       setBalance(Number(walletResult.data?.balance || 0));
       setRequests(requestResult.data || []);
+
+      const bankAccounts = bankResult.data || [];
+      const activeApprovedBank = bankAccounts.find(
+        (bank) => bank.status === "approved"
+      );
+
+      setApprovedBank(activeApprovedBank || null);
     } catch (err) {
       console.error("Withdrawal loading error:", err);
-      setError(err.message || "Unable to load withdrawal information.");
+      setError(
+        err.message || "Unable to load withdrawal information."
+      );
+      setApprovedBank(null);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -133,11 +143,9 @@ export default function WithdrawalPage() {
     }
 
     if (method === "bank_transfer") {
-      return {
-        account_holder_name: holderName.trim(),
-        account_number: accountNumber.trim(),
-        ifsc: ifsc.trim().toUpperCase(),
-      };
+      // Bank details are loaded securely from the approved bank RPC.
+      // The backend independently selects the approved bank.
+      return {};
     }
 
     return {
@@ -158,7 +166,10 @@ export default function WithdrawalPage() {
 
     const numericAmount = Number(amount);
 
-    if (!Number.isFinite(numericAmount) || numericAmount < MIN_WITHDRAWAL) {
+    if (
+      !Number.isFinite(numericAmount) ||
+      numericAmount < MIN_WITHDRAWAL
+    ) {
       setError("Minimum withdrawal amount is ₹50.");
       return;
     }
@@ -168,26 +179,19 @@ export default function WithdrawalPage() {
       return;
     }
 
-    if (method === "upi" && !/^[\w.-]+@[\w.-]+$/.test(upiId.trim())) {
+    if (
+      method === "upi" &&
+      !/^[\w.-]+@[\w.-]+$/.test(upiId.trim())
+    ) {
       setError("Please enter a valid UPI ID.");
       return;
     }
 
-    if (method === "bank_transfer") {
-      if (!holderName.trim() || !accountNumber.trim() || !ifsc.trim()) {
-        setError("Please complete all bank details.");
-        return;
-      }
-
-      if (accountNumber.trim() !== confirmAccount.trim()) {
-        setError("Bank account numbers do not match.");
-        return;
-      }
-
-      if (!/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test(ifsc.trim())) {
-        setError("Please enter a valid IFSC code.");
-        return;
-      }
+    if (method === "bank_transfer" && !approvedBank) {
+      setError(
+        "No approved bank account found. Please add your bank details and wait for admin approval."
+      );
+      return;
     }
 
     if (
@@ -204,6 +208,8 @@ export default function WithdrawalPage() {
       amount: numericAmount,
       method,
       payoutDetails,
+      bankAccountId:
+        method === "bank_transfer" ? approvedBank?.id : null,
     });
 
     if (
@@ -237,10 +243,6 @@ export default function WithdrawalPage() {
 
       setAmount("");
       setUpiId("");
-      setHolderName("");
-      setAccountNumber("");
-      setConfirmAccount("");
-      setIfsc("");
       setRecipientEmail("");
       requestKeyRef.current = null;
 
@@ -250,7 +252,8 @@ export default function WithdrawalPage() {
     } catch (err) {
       console.error("Withdrawal submission error:", err);
       setError(
-        err.message || "Unable to submit withdrawal request. Please retry."
+        err.message ||
+          "Unable to submit withdrawal request. Please retry."
       );
     } finally {
       setSubmitting(false);
@@ -267,7 +270,7 @@ export default function WithdrawalPage() {
     {
       id: "bank_transfer",
       name: "Bank Transfer",
-      description: "Direct bank account transfer",
+      description: "Use your admin-approved bank",
       icon: Landmark,
     },
     {
@@ -312,7 +315,7 @@ export default function WithdrawalPage() {
         </div>
       </div>
 
-      {/* Balance card */}
+      {/* Balance */}
       <div className="relative overflow-hidden rounded-3xl border border-sky-300/20 bg-gradient-to-br from-[#12375b] via-[#091a31] to-[#06241e] p-5 shadow-lg">
         <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-green-400/10 blur-2xl" />
 
@@ -368,7 +371,9 @@ export default function WithdrawalPage() {
         className="spl-panel space-y-5 rounded-3xl p-4 sm:p-6"
       >
         <div>
-          <h2 className="text-base font-extrabold">Withdrawal Details</h2>
+          <h2 className="text-base font-extrabold">
+            Withdrawal Details
+          </h2>
           <p className="mt-1 text-xs text-slate-400">
             Choose your preferred payout method
           </p>
@@ -388,6 +393,7 @@ export default function WithdrawalPage() {
                   setMethod(item.id);
                   setError("");
                   setSuccess("");
+                  requestKeyRef.current = null;
                 }}
                 className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition ${
                   selected
@@ -449,6 +455,7 @@ export default function WithdrawalPage() {
                 ₹{value}
               </button>
             ))}
+
             <button
               type="button"
               disabled={balance < 50}
@@ -460,12 +467,13 @@ export default function WithdrawalPage() {
           </div>
         </div>
 
-        {/* UPI fields */}
+        {/* UPI */}
         {method === "upi" && (
           <div>
             <label className="mb-2 block text-xs font-bold text-slate-300">
               UPI ID
             </label>
+
             <input
               type="text"
               autoComplete="off"
@@ -478,88 +486,149 @@ export default function WithdrawalPage() {
           </div>
         )}
 
-        {/* Bank fields */}
+        {/* Approved bank */}
         {method === "bank_transfer" && (
           <div className="space-y-3">
-            <div>
-              <label className="mb-2 block text-xs font-bold text-slate-300">
-                Account Holder Name
-              </label>
-              <input
-                value={holderName}
-                onChange={(event) => setHolderName(event.target.value)}
-                autoComplete="name"
-                placeholder="Name as per bank account"
-                required
-                className="w-full rounded-xl border border-sky-300/20 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-green-400/50"
-              />
-            </div>
+            {loading || refreshing ? (
+              <div className="rounded-2xl border border-sky-300/20 bg-black/20 p-4">
+                <div className="flex items-center gap-2 text-xs text-slate-300">
+                  <RefreshCw size={15} className="animate-spin" />
+                  Loading approved bank details...
+                </div>
+              </div>
+            ) : approvedBank ? (
+              <div className="rounded-2xl border border-green-300/25 bg-green-400/5 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="rounded-xl bg-green-400/10 p-2 text-green-300">
+                      <Landmark size={19} />
+                    </div>
 
-            <div>
-              <label className="mb-2 block text-xs font-bold text-slate-300">
-                Account Number
-              </label>
-              <input
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                value={accountNumber}
-                onChange={(event) => setAccountNumber(event.target.value.replace(/\D/g, ""))}
-                placeholder="Enter bank account number"
-                required
-                className="w-full rounded-xl border border-sky-300/20 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-green-400/50"
-              />
-            </div>
+                    <div>
+                      <p className="text-xs font-extrabold text-white">
+                        Approved Bank Account
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-green-300">
+                        Verified by SPL LEADX admin
+                      </p>
+                    </div>
+                  </div>
 
-            <div>
-              <label className="mb-2 block text-xs font-bold text-slate-300">
-                Confirm Account Number
-              </label>
-              <input
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                value={confirmAccount}
-                onChange={(event) => setConfirmAccount(event.target.value.replace(/\D/g, ""))}
-                placeholder="Re-enter account number"
-                required
-                className="w-full rounded-xl border border-sky-300/20 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-green-400/50"
-              />
-            </div>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-green-300/20 bg-green-400/10 px-2 py-1 text-[9px] font-bold text-green-300">
+                    <Check size={11} />
+                    APPROVED
+                  </span>
+                </div>
 
-            <div>
-              <label className="mb-2 block text-xs font-bold text-slate-300">
-                IFSC Code
-              </label>
-              <input
-                value={ifsc}
-                onChange={(event) => setIfsc(event.target.value.toUpperCase().replace(/\s/g, ""))}
-                placeholder="Example: SBIN0001234"
-                maxLength={11}
-                required
-                className="w-full rounded-xl border border-sky-300/20 bg-black/30 px-4 py-3 text-sm uppercase text-white outline-none focus:border-green-400/50"
-              />
-            </div>
+                <div className="mt-4 space-y-3">
+                  <div>
+                    <p className="text-[10px] text-slate-500">
+                      Account Holder Name
+                    </p>
+                    <p className="mt-1 text-sm font-bold text-white">
+                      {approvedBank.account_holder_name}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <p className="text-[10px] text-slate-500">
+                        Account Number
+                      </p>
+                      <p className="mt-1 text-sm font-bold tracking-wider text-white">
+                        {approvedBank.masked_account_number}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="text-[10px] text-slate-500">
+                        IFSC Code
+                      </p>
+                      <p className="mt-1 text-sm font-bold uppercase text-white">
+                        {approvedBank.ifsc}
+                      </p>
+                    </div>
+                  </div>
+
+                  {(approvedBank.bank_name ||
+                    approvedBank.branch_name) && (
+                    <div className="border-t border-white/10 pt-3">
+                      {approvedBank.bank_name && (
+                        <p className="text-xs font-semibold text-slate-200">
+                          {approvedBank.bank_name}
+                        </p>
+                      )}
+
+                      {approvedBank.branch_name && (
+                        <p className="mt-1 text-[10px] text-slate-400">
+                          {approvedBank.branch_name}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex items-start gap-2 rounded-xl border border-green-300/10 bg-black/20 p-3">
+                  <ShieldCheck
+                    size={14}
+                    className="mt-0.5 shrink-0 text-green-300"
+                  />
+                  <p className="text-[10px] leading-5 text-slate-300">
+                    Your withdrawal will be linked to this approved
+                    bank account. Bank details cannot be changed
+                    during withdrawal submission.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-amber-300/20 bg-amber-400/5 p-4">
+                <div className="flex items-center gap-2 text-amber-300">
+                  <AlertCircle size={18} />
+                  <p className="text-sm font-extrabold">
+                    No Approved Bank Account
+                  </p>
+                </div>
+
+                <p className="mt-2 text-xs leading-5 text-slate-300">
+                  Your bank account has not been approved yet.
+                  Submit your bank details from your Profile and
+                  wait for SPL LEADX admin verification.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => navigate("/app/profile")}
+                  className="mt-3 rounded-xl border border-amber-300/20 bg-amber-400/10 px-4 py-2 text-xs font-bold text-amber-200"
+                >
+                  Go to Profile
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Google Play fields */}
+        {/* Google Play */}
         {method === "google_play" && (
           <div>
             <label className="mb-2 block text-xs font-bold text-slate-300">
               Google Play Recipient Email
             </label>
+
             <input
               type="email"
               autoComplete="email"
               value={recipientEmail}
-              onChange={(event) => setRecipientEmail(event.target.value)}
+              onChange={(event) =>
+                setRecipientEmail(event.target.value)
+              }
               placeholder="your@email.com"
               required
               className="w-full rounded-xl border border-sky-300/20 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-green-400/50"
             />
+
             <p className="mt-2 text-[11px] text-slate-400">
-              Redeem code delivery will be handled manually by the SPL LEADX admin.
+              Redeem code delivery will be handled manually by
+              the SPL LEADX admin.
             </p>
           </div>
         )}
@@ -568,21 +637,33 @@ export default function WithdrawalPage() {
         <div className="flex items-start gap-2 rounded-xl border border-amber-300/20 bg-amber-400/10 p-3">
           <Info size={16} className="mt-0.5 shrink-0 text-amber-300" />
           <p className="text-[11px] leading-5 text-amber-100/90">
-            After submitting, your requested amount will be immediately
-            deducted from your available wallet balance. If the request
-            fails or is rejected, the amount will be refunded automatically.
+            After submitting, your requested amount will be
+            immediately deducted from your available wallet balance.
+            If the request fails or is rejected, the amount will be
+            refunded automatically.
           </p>
         </div>
 
         <button
           type="submit"
-          disabled={submitting || loading || balance < MIN_WITHDRAWAL}
+          disabled={
+            submitting ||
+            loading ||
+            refreshing ||
+            balance < MIN_WITHDRAWAL ||
+            (method === "bank_transfer" && !approvedBank)
+          }
           className="spl-cta-emerald flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-50"
         >
           {submitting ? (
             <>
               <RefreshCw size={17} className="animate-spin" />
               Submitting Request...
+            </>
+          ) : method === "bank_transfer" && !approvedBank ? (
+            <>
+              <LockKeyhole size={17} />
+              Bank Approval Required
             </>
           ) : (
             <>
@@ -628,7 +709,9 @@ export default function WithdrawalPage() {
           ) : requests.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-sky-300/20 bg-black/20 px-4 py-8 text-center">
               <History size={24} className="mx-auto text-slate-500" />
-              <p className="mt-3 text-sm font-bold">No withdrawals yet</p>
+              <p className="mt-3 text-sm font-bold">
+                No withdrawals yet
+              </p>
               <p className="mt-1 text-xs text-slate-400">
                 Your withdrawal requests will appear here.
               </p>
@@ -668,7 +751,8 @@ export default function WithdrawalPage() {
                   </p>
                 ) : null}
 
-                {request.status === "paid" && request.payout_reference ? (
+                {request.status === "paid" &&
+                request.payout_reference ? (
                   <p className="mt-2 break-all text-[10px] text-green-300">
                     Payment reference: {request.payout_reference}
                   </p>
@@ -687,9 +771,13 @@ export default function WithdrawalPage() {
 
       {/* Security note */}
       <div className="flex items-start gap-2 rounded-2xl border border-green-300/15 bg-green-400/5 p-3 text-[11px] leading-5 text-slate-400">
-        <LockKeyhole size={15} className="mt-0.5 shrink-0 text-green-300" />
-        Your withdrawal request is protected by secure wallet processing.
-        Payments are manually verified by the SPL LEADX admin.
+        <LockKeyhole
+          size={15}
+          className="mt-0.5 shrink-0 text-green-300"
+        />
+        Your withdrawal request is protected by secure wallet
+        processing. Payments are manually verified by the SPL LEADX
+        admin.
       </div>
     </motion.div>
   );
