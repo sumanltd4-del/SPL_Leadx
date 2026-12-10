@@ -132,15 +132,18 @@ function BankManagementPage() {
     try {
       let result;
 
+      // NEW BANK APPROVAL
       if (request.request_type === "new_bank") {
-        // Existing new-bank RPC decision format preserved.
+        const sqlDecision =
+          decision === "approve" ? "approved" : "rejected";
+
         result = await supabase.rpc("admin_review_bank_account", {
           p_bank_account_id: request.request_id,
-          p_decision: decision,
+          p_decision: sqlDecision,
           p_rejection_reason: note,
         });
       } else {
-        // Bank-change SQL function expects approved/rejected.
+        // BANK CHANGE APPROVAL
         const sqlDecision =
           decision === "approve" ? "approved" : "rejected";
 
