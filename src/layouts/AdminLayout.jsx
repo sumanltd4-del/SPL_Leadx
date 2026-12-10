@@ -34,6 +34,7 @@ import {
   Lock,
   Trash2,
   Gift,
+  Landmark,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
@@ -42,6 +43,7 @@ import CampaignsPage from "../pages/CampaignsPage";
 import LeadManagementPage from "../pages/admin/LeadManagementPage";
 import ReferralManagementPage from "../pages/admin/ReferralManagementPage";
 import WithdrawalsPage from "../pages/admin/WithdrawalsPage";
+import BankManagementPage from "../pages/admin/BankManagementPage";
 import AdminUsersPage from "../pages/admin/AdminUsersPage";
 import AdminSupportPage from "../pages/admin/AdminSupportPage";
 import AdminNotificationsPage from "../pages/admin/AdminNotificationsPage";
@@ -94,6 +96,12 @@ const adminNavigation = [
     label: "Withdrawals",
     path: "/admin/withdrawals",
     icon: CreditCard,
+    group: "FINANCE",
+  },
+  {
+    label: "Bank Management",
+    path: "/admin/banks",
+    icon: Landmark,
     group: "FINANCE",
   },
   {
@@ -277,6 +285,12 @@ function AdminOverview() {
       desc: "Monitor partner wallet balances",
       path: "/admin/wallet",
       icon: Wallet,
+    },
+    {
+      title: "Bank Management",
+      desc: "Approve bank accounts and changes",
+      path: "/admin/banks",
+      icon: Landmark,
     },
     {
       title: "Identity Requests",
@@ -521,6 +535,9 @@ function AdminRoutes() {
       />
 
       <Route path="withdrawals" element={<WithdrawalsPage />} />
+
+      <Route path="banks" element={<BankManagementPage />} />
+
       <Route path="support" element={<AdminSupportPage />} />
 
       <Route
@@ -552,7 +569,6 @@ function AdminRoutes() {
         element={<AdminSecurityOverview />}
       />
 
-      {/* Connected Admin Settings Control Center */}
       <Route
         path="settings"
         element={<AdminSettingsPage />}
