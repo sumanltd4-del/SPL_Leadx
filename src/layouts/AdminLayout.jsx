@@ -617,7 +617,7 @@ export default function AdminLayout() {
     ) || adminNavigation[0];
 
   return (
-    <div className="min-h-screen bg-[#080d19] text-white">
+    <div className="spl-admin-shell min-h-screen bg-[#080d19] text-white">
       {menuOpen && (
         <button
           className="fixed inset-0 z-40 bg-black/70 lg:hidden"
