@@ -77,15 +77,15 @@ export function App() {
       />
 
       {/* Legal & Policies Center */}
-      <Route path="/legal" element={<LegalCenterPage />} />
-      <Route path="/legal/:slug" element={<PolicyDetailPage />} />
+      <Route path="/legal" element={<div className="spl-app-shell min-h-screen"><LegalCenterPage /></div>} />
+      <Route path="/legal/:slug" element={<div className="spl-app-shell min-h-screen"><PolicyDetailPage /></div>} />
       <Route path="/app/legal" element={<LegalCenterPage />} />
       <Route path="/app/legal/:slug" element={<PolicyDetailPage />} />
 
       {/* Profile Personal Info */}
       <Route
         path="/app/profile/personal"
-        element={<PersonalInfoChangesPage />}
+        element={<div className="spl-app-shell min-h-screen"><PersonalInfoChangesPage /></div>}
       />
 
       {/* Security & Personal Information */}
@@ -96,7 +96,7 @@ export function App() {
 
       <Route
         path="/app/security"
-        element={<SecurityAccountPage />}
+        element={<div className="spl-app-shell min-h-screen"><SecurityAccountPage /></div>}
       />
 
       <Route
@@ -107,27 +107,27 @@ export function App() {
       <Route
         path="/app/security/sessions"
         element={
-          <SecuritySessionsPrivacyPage initialSection="sessions" />
+          <div className="spl-app-shell min-h-screen"><SecuritySessionsPrivacyPage initialSection="sessions" /></div>
         }
       />
 
       <Route
         path="/app/security/alerts"
         element={
-          <SecuritySessionsPrivacyPage initialSection="alerts" />
+          <div className="spl-app-shell min-h-screen"><SecuritySessionsPrivacyPage initialSection="alerts" /></div>
         }
       />
 
       <Route
         path="/app/security/privacy"
         element={
-          <SecuritySessionsPrivacyPage initialSection="privacy" />
+          <div className="spl-app-shell min-h-screen"><SecuritySessionsPrivacyPage initialSection="privacy" /></div>
         }
       />
 
       <Route
         path="/app/security/delete-account"
-        element={<DeleteAccountPage />}
+        element={<div className="spl-app-shell min-h-screen"><DeleteAccountPage /></div>}
       />
 
       {/* User App Shell */}
