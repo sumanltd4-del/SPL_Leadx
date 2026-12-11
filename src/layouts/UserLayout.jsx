@@ -222,11 +222,11 @@ function UserLayout() {
   const avatarLetter = displayName.charAt(0).toUpperCase();
 
   return (
-    <div className="spl-app-shell min-h-screen bg-[#040914] text-white">
+    <div className="spl-app-shell min-h-screen">
       <style>{`
         .spl-sidebar {
-          background: linear-gradient(180deg, #091728 0%, #050d18 100%);
-          border-right: 1px solid rgba(125, 211, 252, 0.14);
+          background: linear-gradient(160deg, rgba(255,255,255,.96), rgba(241,247,255,.94));
+          border-right: 1px solid rgba(83,112,170,.14);
         }
 
         .spl-brand-mark {
@@ -236,22 +236,22 @@ function UserLayout() {
           align-items: center;
           justify-content: center;
           overflow: hidden;
-          color: #dff8ff;
+          color: #2864e8;
           font-weight: 950;
           font-style: italic;
           background:
-            radial-gradient(circle at 25% 15%, rgba(125, 211, 252, 0.35), transparent 48%),
-            linear-gradient(145deg, #133956, #061320 72%);
-          border: 1px solid rgba(125, 211, 252, 0.35);
+            radial-gradient(circle at 25% 15%, rgba(255,255,255,.9), transparent 48%),
+            linear-gradient(145deg, #edf5ff, #dceaff 72%);
+          border: 1px solid rgba(53,109,255,.2);
           box-shadow:
             inset 0 1px 0 rgba(255, 255, 255, 0.16),
-            0 0 18px rgba(14, 165, 233, 0.12);
+            0 8px 20px rgba(53,109,255,.15);
         }
 
         .spl-brand-mark > span:first-of-type {
           position: relative;
           z-index: 2;
-          background: linear-gradient(145deg, #ffffff, #7dd3fc 48%, #4ade80);
+          background: linear-gradient(145deg, #2864e8, #16b8d4 58%, #28c99a);
           -webkit-background-clip: text;
           background-clip: text;
           color: transparent;
@@ -261,7 +261,7 @@ function UserLayout() {
           position: absolute;
           width: 145%;
           height: 55%;
-          border: 1px solid rgba(74, 222, 128, 0.48);
+          border: 1px solid rgba(53,109,255,.38);
           border-radius: 50%;
           transform: rotate(-35deg);
         }
@@ -273,28 +273,28 @@ function UserLayout() {
           width: 5px;
           height: 5px;
           border-radius: 50%;
-          background: #fde047;
+          background: #28c99a;
         }
 
         .spl-header-glass {
-          background: rgba(4, 9, 20, 0.97);
-          border-bottom: 1px solid rgba(125, 211, 252, 0.14);
+          background: rgba(255,255,255,.92);
+          border-bottom: 1px solid rgba(83,112,170,.14);
         }
 
         .spl-bottom-nav {
-          background: #07111f;
-          border-top: 1px solid rgba(125, 211, 252, 0.16);
-          box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.3);
+          background: rgba(255,255,255,.94);
+          border-top: 1px solid rgba(83,112,170,.14);
+          box-shadow: 0 -8px 28px rgba(54,88,151,.10);
         }
 
         .spl-bottom-active {
-          color: #86efac;
-          text-shadow: 0 0 10px rgba(74, 222, 128, 0.35);
+          color: #2864e8;
+          text-shadow: none;
         }
 
         .spl-avatar {
-          background: linear-gradient(145deg, rgba(14, 165, 233, 0.24), rgba(34, 197, 94, 0.18));
-          border: 1px solid rgba(125, 211, 252, 0.28);
+          background: linear-gradient(145deg, rgba(53,109,255,.12), rgba(22,199,223,.14));
+          border: 1px solid rgba(83,112,170,.2);
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -425,7 +425,7 @@ function UserLayout() {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.12 }}
-                className="fixed inset-0 z-50 bg-black/75 lg:hidden"
+                className="fixed inset-0 z-50 bg-slate-900/25 backdrop-blur-sm lg:hidden"
                 onClick={closeMenu}
               >
                 <motion.aside
