@@ -315,3 +315,172 @@ h4 {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* =========================================================
+   SPL LEADX — PEARL LIQUID DESIGN SYSTEM
+   Scoped to authenticated user/admin workspaces.
+   Public pages and the registration experience are untouched.
+========================================================= */
+:root {
+  --spl-page: #f5f8ff;
+  --spl-surface: rgba(255,255,255,.82);
+  --spl-surface-strong: #ffffff;
+  --spl-ink: #17233f;
+  --spl-muted: #71809b;
+  --spl-blue: #356dff;
+  --spl-cyan: #16c7df;
+  --spl-violet: #8b5cf6;
+  --spl-mint: #28c99a;
+  --spl-line: rgba(83,112,170,.14);
+  --spl-shadow: 0 14px 38px rgba(48,77,132,.09);
+}
+.spl-app-shell,
+.spl-admin-shell {
+  color: var(--spl-ink) !important;
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(72,135,255,.13), transparent 34%),
+    radial-gradient(ellipse at 94% 8%, rgba(30,211,211,.12), transparent 30%),
+    radial-gradient(ellipse at 55% 100%, rgba(156,120,255,.08), transparent 38%),
+    linear-gradient(145deg,#fbfdff 0%,#f1f6ff 55%,#f8fbff 100%) !important;
+}
+.spl-app-shell *,
+.spl-admin-shell * {
+  scrollbar-color: rgba(67,112,205,.28) transparent;
+}
+.spl-app-shell [class~="text-white"],
+.spl-admin-shell [class~="text-white"],
+.spl-app-shell [class*="text-slate-"],
+.spl-admin-shell [class*="text-slate-"] {
+  color: var(--spl-ink) !important;
+}
+.spl-app-shell [class*="bg-[#040914]"],
+.spl-app-shell [class*="bg-[#080d19]"],
+.spl-app-shell [class*="bg-[#090e1b]"],
+.spl-app-shell [class*="bg-[#07111f]"],
+.spl-app-shell [class*="bg-[#091728]"],
+.spl-admin-shell [class*="bg-[#040914]"],
+.spl-admin-shell [class*="bg-[#080d19]"],
+.spl-admin-shell [class*="bg-[#090e1b]"] {
+  background: rgba(255,255,255,.88) !important;
+}
+.spl-app-shell .spl-sidebar,
+.spl-app-shell .spl-header-glass,
+.spl-app-shell .spl-bottom-nav,
+.spl-admin-shell aside,
+.spl-admin-shell header {
+  background: rgba(255,255,255,.84) !important;
+  border-color: var(--spl-line) !important;
+  box-shadow: 0 8px 30px rgba(54,88,151,.07);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+}
+.spl-app-shell [class*="border-white/"],
+.spl-admin-shell [class*="border-white/"],
+.spl-app-shell [class*="border-sky-"],
+.spl-admin-shell [class*="border-yellow-"] {
+  border-color: var(--spl-line) !important;
+}
+.spl-app-shell [class*="bg-white/[0.0"],
+.spl-admin-shell [class*="bg-white/[0.0"],
+.spl-app-shell [class*="bg-white/[0.02]"],
+.spl-app-shell [class*="bg-white/[0.03]"],
+.spl-app-shell [class*="bg-white/[0.04]"],
+.spl-admin-shell [class*="bg-white/[0.02]"],
+.spl-admin-shell [class*="bg-white/[0.03]"],
+.spl-admin-shell [class*="bg-white/[0.04]"] {
+  background: rgba(255,255,255,.78) !important;
+}
+.spl-app-shell [class*="rounded-2xl"][class*="border"],
+.spl-app-shell [class*="rounded-3xl"][class*="border"],
+.spl-admin-shell [class*="rounded-2xl"][class*="border"],
+.spl-admin-shell [class*="rounded-3xl"][class*="border"] {
+  border-color: var(--spl-line) !important;
+  box-shadow: var(--spl-shadow);
+}
+.spl-app-shell button,
+.spl-admin-shell button,
+.spl-app-shell a,
+.spl-admin-shell a {
+  -webkit-tap-highlight-color: transparent;
+}
+.spl-app-shell button:not(:disabled),
+.spl-admin-shell button:not(:disabled),
+.spl-app-shell a[class*="rounded-xl"],
+.spl-admin-shell a[class*="rounded-xl"] {
+  transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease, filter .22s ease, background .22s ease !important;
+}
+.spl-app-shell button:not(:disabled):active,
+.spl-admin-shell button:not(:disabled):active {
+  transform: translateY(1px) scale(.985);
+}
+.spl-app-shell button[class*="bg-gradient-to-"],
+.spl-admin-shell button[class*="bg-gradient-to-"],
+.spl-app-shell a[class*="bg-gradient-to-"],
+.spl-admin-shell a[class*="bg-gradient-to-"] {
+  color: #fff !important;
+  background-image: linear-gradient(115deg,#3268f5 0%,#398cff 48%,#19c6d8 100%) !important;
+  border: 1px solid rgba(255,255,255,.72);
+  box-shadow: 0 10px 24px rgba(53,109,255,.22), inset 0 1px 0 rgba(255,255,255,.48);
+  position: relative;
+  overflow: hidden;
+}
+.spl-app-shell button[class*="bg-gradient-to-"]::after,
+.spl-admin-shell button[class*="bg-gradient-to-"]::after,
+.spl-app-shell a[class*="bg-gradient-to-"]::after,
+.spl-admin-shell a[class*="bg-gradient-to-"]::after {
+  content: "";
+  position: absolute;
+  inset: -40% auto -40% -55%;
+  width: 38%;
+  transform: skewX(-20deg);
+  background: linear-gradient(90deg,transparent,rgba(255,255,255,.42),transparent);
+  animation: splLiquidShine 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+.spl-app-shell .spl-brand-mark {
+  background: linear-gradient(145deg,#3268f5,#18c8d8) !important;
+  border-color: rgba(255,255,255,.8) !important;
+  box-shadow: 0 10px 25px rgba(53,109,255,.24) !important;
+}
+.spl-app-shell .spl-sidebar a[aria-current="page"],
+.spl-app-shell .spl-bottom-active,
+.spl-admin-shell a[aria-current="page"] {
+  color: #2864e8 !important;
+  background: linear-gradient(110deg,rgba(53,109,255,.11),rgba(22,199,223,.10)) !important;
+  border-color: rgba(53,109,255,.17) !important;
+  text-shadow: none !important;
+}
+.spl-app-shell input,
+.spl-app-shell textarea,
+.spl-app-shell select,
+.spl-admin-shell input,
+.spl-admin-shell textarea,
+.spl-admin-shell select {
+  color: #17233f !important;
+  background: rgba(255,255,255,.92) !important;
+  border-color: rgba(83,112,170,.22) !important;
+}
+.spl-app-shell input::placeholder,
+.spl-app-shell textarea::placeholder,
+.spl-admin-shell input::placeholder,
+.spl-admin-shell textarea::placeholder {
+  color: #8996ad !important;
+}
+.spl-app-shell :focus-visible,
+.spl-admin-shell :focus-visible {
+  outline: 3px solid rgba(53,109,255,.25);
+  outline-offset: 2px;
+}
+@keyframes splLiquidShine {
+  0%,58% { left:-55%; }
+  100% { left:135%; }
+}
+@media (max-width: 640px) {
+  .spl-app-shell main,
+  .spl-admin-shell main { padding-left: 14px; padding-right: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spl-app-shell *,
+  .spl-admin-shell * { animation: none !important; transition: none !important; }
+}
