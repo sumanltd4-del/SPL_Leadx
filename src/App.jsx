@@ -79,8 +79,8 @@ export function App() {
       {/* Legal & Policies Center */}
       <Route path="/legal" element={<div className="spl-app-shell min-h-screen"><LegalCenterPage /></div>} />
       <Route path="/legal/:slug" element={<div className="spl-app-shell min-h-screen"><PolicyDetailPage /></div>} />
-      <Route path="/app/legal" element={<LegalCenterPage />} />
-      <Route path="/app/legal/:slug" element={<PolicyDetailPage />} />
+      <Route path="/app/legal" element={<div className="spl-app-shell min-h-screen"><LegalCenterPage /></div>} />
+      <Route path="/app/legal/:slug" element={<div className="spl-app-shell min-h-screen"><PolicyDetailPage /></div>} />
 
       {/* Profile Personal Info */}
       <Route
@@ -101,7 +101,7 @@ export function App() {
 
       <Route
         path="/app/security/personal-info"
-        element={<PersonalInfoChangesPage />}
+        element={<div className="spl-app-shell min-h-screen"><PersonalInfoChangesPage /></div>}
       />
 
       <Route
@@ -138,7 +138,7 @@ export function App() {
         path="/admin/personal-info-requests"
         element={
           <ProtectedAdminRoute>
-            <div className="min-h-screen bg-[#040914] p-4 sm:p-6">
+            <div className="spl-admin-shell min-h-screen bg-[#040914] p-4 sm:p-6">
               <div className="mx-auto max-w-6xl">
                 <AdminPersonalInfoRequests />
               </div>
