@@ -78,6 +78,38 @@ const EMPTY_KYC = {
 ========================================= */
 
 function maskEmail(email) {
+  if (typeof email !== "string") {
+    return "Email unavailable";
+  }
+
+  const parts = email.trim().split("@");
+
+  const [name, domain] = parts;
+
+  if (
+    parts.length !== 2 ||
+    !name ||
+    !domain
+  ) {
+    return "Email unavailable";
+  }
+
+  if (name.length <= 2) {
+    return `xxx@${domain}`;
+  }
+
+  if (name.length <= 4) {
+    return `${name[0]}xxx@${domain}`;
+  }
+
+  return (
+    name.slice(0, 2) +
+    "xxx" +
+    name.slice(-2) +
+    "@" +
+    domain
+  );
+}
   if (!email || typeof email !== "string") {
     return "Not available";
   }
