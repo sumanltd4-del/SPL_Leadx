@@ -1099,265 +1099,17 @@ function PersonalProfile({ user }) {
             PREMIUM IDENTITY CARD
         ================================= */}
 
-        <section
-          className="
-            relative overflow-hidden
-            rounded-[28px]
-            border border-emerald-400/15
-            bg-gradient-to-br
-            from-[#07302e]
-            via-[#081b30]
-            to-[#071222]
-            px-5 py-7
-            text-center
-            shadow-[0_16px_50px_rgba(0,0,0,0.25)]
-          "
-        >
-          <div
-            aria-hidden="true"
-            className="
-              absolute inset-x-0 top-0
-              h-px bg-gradient-to-r
-              from-transparent
-              via-emerald-300/60
-              to-transparent
-            "
-          />
-
-          <div
-            aria-hidden="true"
-            className="
-              absolute -right-16 -top-16
-              h-48 w-48 rounded-full
-              bg-cyan-400/10 blur-3xl
-            "
-          />
-
-          <div className="relative">
-            <div
-              className="
-                inline-flex items-center
-                gap-1.5 rounded-full
-                border border-amber-300/20
-                bg-amber-300/[0.06]
-                px-3 py-1.5
-                text-[10px] font-bold
-                uppercase tracking-[0.2em]
-                text-amber-200
-              "
-            >
-              <Sparkles size={12} />
-              SPL LEADX MEMBER
-            </div>
-
-            {/* Profile photo */}
-
-            <div
-              className="
-                relative mx-auto mt-6
-                h-[112px] w-[112px]
-              "
-            >
-              <div
-                className={`
-                  h-full w-full
-                  rounded-full p-[3px]
-                  ${
-                    completeKyc
-                      ? "bg-gradient-to-br from-emerald-300 via-teal-400 to-cyan-400"
-                      : "bg-gradient-to-br from-amber-200 via-yellow-400 to-orange-500"
-                  }
-                `}
-              >
-                <div
-                  className="
-                    h-full w-full
-                    rounded-full
-                    bg-[#081727] p-1
-                  "
-                >
-                  {verifiedPhoto && completeKyc ? (
-                    <img
-                      src={verifiedPhoto}
-                      alt="Verified profile"
-                      referrerPolicy="no-referrer"
-                      className="
-                        h-full w-full
-                        rounded-full object-cover
-                      "
-                    />
-                  ) : (
-                    <div
-                      className="
-                        flex h-full w-full
-                        items-center justify-center
-                        rounded-full
-                        bg-gradient-to-br
-                        from-amber-200
-                        via-yellow-400
-                        to-orange-500
-                        text-3xl font-extrabold
-                        text-[#141007]
-                      "
-                    >
-                      {getInitials(fullName)}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div
-                className="
-                  absolute bottom-0 right-0
-                  flex h-9 w-9
-                  items-center justify-center
-                  rounded-full
-                  border-[3px]
-                  border-[#081727]
-                  bg-[#102b39]
-                "
-              >
-                {completeKyc ? (
-                  <BadgeCheck
-                    size={21}
-                    className="text-emerald-300"
-                  />
-                ) : (
-                  <LockKeyhole
-                    size={16}
-                    className="text-amber-300"
-                  />
-                )}
-              </div>
-            </div>
-
-            {/* Name */}
-
-            <h2
-              className="
-                mt-5 break-words
-                text-[24px] font-bold
-                tracking-tight text-white
-              "
-            >
-              {fullName}
-            </h2>
-
-            {/* Masked email */}
-
-            <p
-              className="
-                mt-1.5 break-all
-                text-sm text-slate-300
-              "
-            >
-              {maskEmail(email)}
-            </p>
-
-            <div className="mt-4">
-              {kycLoading ? (
-                <span className="text-xs text-slate-400">
-                  Checking KYC status...
-                </span>
-              ) : (
-                <StatusBadge
-                  verified={completeKyc}
-                  label={
-                    completeKyc
-                      ? "KYC Verified"
-                      : kyc.pan === "unavailable"
-                        ? "KYC Unavailable"
-                        : "KYC Incomplete"
-                  }
-                />
-              )}
-            </div>
-
-            {/* Public UID */}
-
-            <div
-              className="
-                mx-auto mt-6
-                flex max-w-sm
-                items-center justify-between
-                gap-3 rounded-2xl
-                border border-white/[0.08]
-                bg-black/20
-                px-4 py-3 text-left
-              "
-            >
-              <div className="min-w-0">
-                <p
-                  className="
-                    flex items-center gap-1.5
-                    text-[10px] font-semibold
-                    uppercase tracking-[0.16em]
-                    text-slate-400
-                  "
-                >
-                  <Fingerprint size={13} />
-                  Public UID
-                </p>
-
-                <p
-                  className="
-                    mt-1.5 select-all
-                    break-all font-mono
-                    text-[13px] font-semibold
-                    text-cyan-200
-                  "
-                >
-                  {profile.public_uid ||
-                    "Unavailable"}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={copyPublicUid}
-                disabled={!profile.public_uid}
-                aria-label="Copy public UID"
-                className="
-                  flex h-11 w-11 shrink-0
-                  items-center justify-center
-                  rounded-xl
-                  border border-emerald-400/20
-                  bg-emerald-400/10
-                  text-emerald-300
-                  transition-all
-                  active:scale-95
-                  disabled:opacity-40
-                "
-              >
-                {copyStatus === "Copied" ? (
-                  <Check size={19} />
-                ) : (
-                  <Copy size={18} />
-                )}
-              </button>
-            </div>
-
-            <p
-              role="status"
-              className="
-                mt-2 text-xs
-                text-emerald-300
-              "
-            >
-              {copyStatus}
-            </p>
-
-            <p
-              className="
-                mt-3 text-[11px]
-                leading-5 text-slate-400
-              "
-            >
-              Profile photos are managed through
-              identity verification.
-            </p>
-          </div>
-        </section>
+        <MemberCard
+          name={fullName}
+          email={email}
+          uid={profile.public_uid}
+          photo={verifiedPhoto}
+          complete={completeKyc}
+          loading={kycLoading}
+          unavailable={kyc.pan === "unavailable"}
+          copy={copyPublicUid}
+          feedback={copyStatus}
+        />
 
         {/* =================================
             PERSONAL DETAILS
@@ -1748,6 +1500,135 @@ export default function PersonalInfoChangesPage() {
     />
   );
 }
+
+function MemberCard({ name, email, uid, photo, complete, loading, unavailable, copy, feedback }) {
+  const copied = feedback === "Copied";
+  const status = loading ? "Checking KYC…" : complete ? "KYC verified" :
+    unavailable ? "KYC unavailable" : "KYC incomplete";
+  const confirmed = !loading && complete;
+  return (
+    <section aria-label="SPL LEADX member profile" className="spl-member">
+      <style>{memberCardStyles}</style>
+      <div className="spl-member__body">
+        <svg aria-hidden="true" className="spl-member__art" viewBox="0 0 600 220"
+          preserveAspectRatio="none" fill="none" stroke="currentColor" strokeWidth=".9">
+          {Array.from({ length: 16 }, (_, i) => (
+            <path key={i} d={`M-20 ${50 + i * 7} C145 ${30 + i * 5},65 ${245 - i * 6},295 182 S480 ${-12 + i * 8},620 ${30 + i * 7}`} />
+          ))}
+        </svg>
+        <div className="spl-member__brand">
+          <Sparkles size={15} aria-hidden="true" /> SPL LEADX
+          <span>Member</span>
+        </div>
+        <div className="spl-member__identity">
+          <div className="spl-member__portrait" data-confirmed={confirmed} aria-hidden="true">
+            {photo && confirmed ? (
+              <img src={photo} alt="" referrerPolicy="no-referrer" />
+            ) : <span>{getInitials(name)}</span>}
+            <div>{confirmed ? <BadgeCheck size={18} /> : <LockKeyhole size={14} />}</div>
+          </div>
+          <div className="spl-member__details">
+            <h2 dir="auto">{name}</h2>
+            <p dir="ltr">{maskEmail(email)}</p>
+            <span className="spl-member__kyc" role="status" data-confirmed={confirmed} data-loading={loading}>
+              {confirmed ? <BadgeCheck size={14} aria-hidden="true" /> :
+                <AlertCircle size={14} aria-hidden="true" />}
+              {status}
+            </span>
+          </div>
+        </div>
+        <div className="spl-member__uid">
+          <div>
+            <span><Fingerprint size={14} aria-hidden="true" /> Public UID</span>
+            <code dir="ltr">{uid || "Unavailable"}</code>
+          </div>
+          <button type="button" onClick={copy} disabled={!uid} aria-label="Copy public UID"
+            title={copied ? "Copied" : "Copy public UID"}>
+            {copied ? <Check size={17} /> : <Copy size={17} />}
+            <span>{copied ? "Copied" : "Copy"}</span>
+          </button>
+        </div>
+        <p className="spl-member__note" role="status">
+          {feedback || "Profile photos are managed through identity verification."}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+const memberCardStyles = `
+.spl-member { container-type:inline-size; min-width:0; color:#f8fafc; }
+.spl-member__body {
+  position:relative; isolation:isolate; overflow:hidden; text-align:center;
+  border:1px solid #297a784f; border-radius:24px; padding:20px 16px 14px;
+  background:radial-gradient(ellipse at 5% 0%,#08524a99,transparent 65%),
+    linear-gradient(140deg,#062936,#091d34 55%,#071426);
+  box-shadow:inset 0 1px 0 #9dfcff13,0 14px 34px #0003;
+}
+.spl-member__art { position:absolute; top:0; left:0; width:100%; height:210px;
+  color:#5ce6dc; opacity:.15; pointer-events:none; z-index:-1;
+  mask-image:linear-gradient(90deg,#000,transparent 39%,transparent 61%,#000); }
+.spl-member :is(p,h2) { margin:0; }
+.spl-member svg { flex-shrink:0; }
+.spl-member__brand, .spl-member__kyc, .spl-member__uid span, .spl-member__uid button {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; max-width:100%;
+}
+.spl-member__brand { font-size:.6875rem; line-height:1.4; color:#ffdc86; letter-spacing:.14em;
+  font-weight:800; text-transform:uppercase; flex-wrap:wrap; }
+.spl-member__brand span { border-left:1px solid #ffdc865c; padding-left:10px; margin-left:4px;
+  font-weight:600; color:#d3e7eb; letter-spacing:.12em; font-size:.625rem; }
+.spl-member__identity { margin:18px 0 20px; display:flex; align-items:center; flex-direction:column; gap:14px; }
+.spl-member__portrait {
+  position:relative; flex:none; width:88px; width:clamp(76px,24cqi,98px); aspect-ratio:1;
+  border-radius:50%; padding:6px; border:2px solid #f7c457; background:#081c2b;
+  box-shadow:0 0 0 5px #ffd9800a,0 8px 22px #0209105c; color:#ffe09a;
+}
+.spl-member__portrait > :is(span,img) { display:grid; place-items:center; width:100%; height:100%;
+  border-radius:50%; object-fit:cover; color:#251b09; font:800 1.65rem/1 Outfit,sans-serif;
+  background:linear-gradient(145deg,#fff1bf,#ffcf58 52%,#e99620); }
+.spl-member__portrait > div { display:grid; place-items:center; position:absolute; bottom:-3px; right:-4px;
+  width:30px; height:30px; border-radius:50%; border:3px solid #082033; background:#123949; }
+.spl-member__portrait[data-confirmed=true] { border-color:#55eac4; color:#65f7ce; }
+.spl-member__details { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.spl-member__details h2 { font-size:1.45rem; font-size:clamp(1.3rem,6.6cqi,1.75rem);
+  font-weight:700; letter-spacing:-.025em; line-height:1.22; text-wrap:balance; }
+.spl-member__details p { font-size:.875rem; line-height:1.5; color:#c0d3e1; margin-top:4px; }
+.spl-member__kyc { margin-top:11px; padding:5px 10px; border-radius:99px; line-height:1.35;
+  font-size:.6875rem; font-weight:700; color:#ffda80; border:1px solid #ffcd5c40; background:#fbbf2410; }
+.spl-member__kyc[data-confirmed=true] { color:#67f3ce; background:#11db9814; border-color:#2dd4bf40; }
+.spl-member__kyc[data-loading=true] { color:#cde5ef; border-color:#b0cfd333; background:#ffffff08; }
+.spl-member__uid { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  gap:8px; padding:12px 10px 12px 14px; text-align:left;
+  background:#020e1c80; border:1px solid #80cfd22b; border-radius:16px; }
+.spl-member__uid > div > span { color:#a7c3d4; font-size:.625rem; line-height:1.4; font-weight:700;
+  text-transform:uppercase; letter-spacing:.14em; vertical-align:top; }
+.spl-member__uid code { display:block; overflow-wrap:anywhere; user-select:all; color:#9debf1;
+  font:600 .8125rem/1.5 ui-monospace,monospace; }
+.spl-member__uid button { min-width:44px; min-height:44px; border-radius:12px; color:#60efd1;
+  background:#0c3339; border:1px solid #37cdbf42; font-weight:700; font-size:.75rem; }
+.spl-member__uid button span { display:none; }
+.spl-member__uid button:hover { background:#10464b; }
+.spl-member__uid button:focus-visible { outline:2px solid #6cf3db; outline-offset:3px; }
+.spl-member__body .spl-member__note { margin-top:11px; font-size:.6875rem; line-height:1.5;
+  color:#a3bacb; overflow-wrap:anywhere; text-align:center; }
+@container (min-width: 23rem) {
+  .spl-member__body { padding:22px 22px 16px; }
+  .spl-member__uid button { min-width:92px; }
+  .spl-member__uid button span { display:inline; }
+}
+@container (min-width: 30rem) {
+  .spl-member__body { padding:24px 28px 18px; text-align:left; }
+  .spl-member__art { mask-image:linear-gradient(90deg,transparent 40%, #000); height:100%; }
+  .spl-member__identity { flex-direction:row; gap:22px; margin:22px 0; }
+  .spl-member__uid { padding:12px 14px 12px 18px; }
+  .spl-member__uid code { font-size:.9rem; }
+}
+@container (max-width: 18rem) {
+  .spl-member__body { padding:16px 12px 12px; border-radius:20px; }
+  .spl-member__uid { padding:10px 8px 10px 11px; }
+  .spl-member__uid code { font-size:.75rem; }
+}
+`;
 
 function MobileOtp({ registered, verified, onVerified }) {
   const [mobile, setMobile] = useState("");
