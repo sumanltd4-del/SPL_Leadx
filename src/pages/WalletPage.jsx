@@ -22,8 +22,18 @@ import {
   AlertCircle,
 } from "lucide-react";
 
+import TransactionDialog from "../components/TransactionDialog";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+
+function walletRow(item) {
+  return {
+    id:item.id, type:item.transaction_type,
+    title:item.description || item.category?.replace(/_/g," ") || "Wallet transaction",
+    subtitle:(item.category?.replace(/_/g," ") || "Transaction")+" • "+formatDate(item.created_at),
+    amount:Number(item.amount || 0), status:item.status, category:item.category, createdAt:item.created_at
+  };
+}
 
 function formatAmount(amount) {
   return Number(amount || 0).toLocaleString("en-IN", {
@@ -41,6 +51,7 @@ function formatDate(value) {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "Asia/Kolkata",
   });
 }
 
@@ -175,7 +186,19 @@ function AnimatedCoinVault3D() {
 
 export default function WalletPage() {
   const { user } = useAuth();
+  return <MemberWallet key={user?.id} user={user} />;
+}
+
+function MemberWallet({user}) {
   const navigate = useNavigate();
+  const [selectedId,setSelectedId] = useState(null);
+  const [hasMore,setHasMore] = useState(false);
+  const [pageError,setPageError] = useState(false);
+  const [paging,setPaging] = useState(false);
+  const walletQuery = useCallback(() => supabase.from("wallet_transactions")
+    .select("id, transaction_type, category, amount, status, description, reference_id, created_at")
+    .eq("user_id",user.id)
+    .order("created_at",{ascending:false}).order("id",{ascending:false}),[user?.id]);
 
   const [activeFilter, setActiveFilter] = useState("All");
 
@@ -216,14 +239,7 @@ export default function WalletPage() {
             .eq("user_id", user.id)
             .maybeSingle(),
 
-          supabase
-            .from("wallet_transactions")
-            .select(
-              "id, transaction_type, category, amount, status, description, reference_id, created_at"
-            )
-            .eq("user_id", user.id)
-            .order("created_at", { ascending: false })
-            .limit(50),
+          walletQuery().limit(51),
 
           supabase
             .from("referral_relationships")
@@ -262,23 +278,9 @@ export default function WalletPage() {
           pendingTransactionAmount + eligibleReferralAmount
         );
 
-        const formattedTransactions = (
-          transactionResult.data || []
-        ).map((item) => ({
-          id: item.id,
-          type: item.transaction_type,
-          title:
-            item.description ||
-            item.category?.replace(/_/g, " ") ||
-            "Wallet transaction",
-          subtitle: `${item.category?.replace(/_/g, " ") || "Transaction"} • ${formatDate(item.created_at)}`,
-          amount: Number(item.amount || 0),
-          status: item.status,
-          category: item.category,
-          createdAt: item.created_at,
-        }));
-
-        setTransactions(formattedTransactions);
+        setPageError(false);
+        setHasMore(transactionResult.data.length>50);
+        setTransactions(transactionResult.data.slice(0,50).map(walletRow));
       } catch (err) {
         console.error("Wallet loading error:", err);
         setError(
@@ -289,12 +291,27 @@ export default function WalletPage() {
         setRefreshing(false);
       }
     },
-    [user?.id]
+    [user?.id,walletQuery]
   );
 
   useEffect(() => {
     fetchWalletData();
   }, [fetchWalletData]);
+
+  async function loadOlder(){
+    if(paging || refreshing || loading || !transactions.length) return;
+    const last=transactions[transactions.length-1];
+    setPaging(true);
+    setPageError(false);
+    try {
+      const {data,error}=await walletQuery()
+        .or("created_at.lt."+last.createdAt+",and(created_at.eq."+last.createdAt+",id.lt."+last.id+")").limit(51);
+      if(error || !Array.isArray(data)) throw Error();
+      setTransactions(prev=>prev.concat(data.slice(0,50).map(walletRow)));
+      setHasMore(data.length>50);
+    } catch { setPageError(true); }
+    finally { setPaging(false); }
+  }
 
   const filteredTransactions = transactions.filter((item) => {
     if (activeFilter === "All") return true;
@@ -368,7 +385,7 @@ export default function WalletPage() {
             <button
               type="button"
               onClick={() => fetchWalletData(true)}
-              disabled={refreshing}
+              disabled={refreshing || paging || loading}
               aria-label="Refresh wallet"
               className="rounded-lg border border-white/10 p-1.5 text-slate-300 transition hover:bg-white/10 disabled:opacity-50"
             >
@@ -461,7 +478,7 @@ export default function WalletPage() {
             </h2>
 
             <p className="mt-0.5 text-xs text-slate-400">
-              Track your wallet activity
+              Tap an entry for details and timing
             </p>
           </div>
 
@@ -497,9 +514,9 @@ export default function WalletPage() {
             </div>
           ) : filteredTransactions.length > 0 ? (
             filteredTransactions.map((item) => (
-              <div
+              <button type="button" aria-haspopup="dialog" onClick={()=>setSelectedId(item.id)}
                 key={item.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-sky-300/15 bg-black/30 p-3.5"
+                className="flex w-full items-center justify-between gap-2 rounded-2xl border border-sky-300/15 bg-black/30 p-3 text-left transition hover:border-emerald-300/40 hover:bg-white/5 focus-visible:outline focus-visible:outline-emerald-300 sm:p-3.5"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <div
@@ -527,7 +544,7 @@ export default function WalletPage() {
                   </div>
                 </div>
 
-                <div className="shrink-0 text-right">
+                <div className="ml-auto shrink-0 text-right">
                   <p
                     className={`text-sm font-black ${
                       item.type === "credit"
@@ -540,10 +557,11 @@ export default function WalletPage() {
                   </p>
 
                   <p className="text-[10px] capitalize text-slate-400">
-                    {item.status}
+                    {item.category==="withdrawal" && item.status==="completed" ? "Debited" : item.status}
                   </p>
                 </div>
-              </div>
+                <ChevronRight size={15} aria-hidden="true" className="shrink-0 text-slate-400"/>
+              </button>
             ))
           ) : (
             <div className="rounded-2xl border border-dashed border-sky-300/20 bg-black/25 px-4 py-8 text-center">
@@ -552,7 +570,7 @@ export default function WalletPage() {
               </div>
 
               <h3 className="mt-3 text-sm font-bold text-white">
-                No transactions yet
+                {hasMore ? "No matches in loaded transactions" : "No transactions found"}
               </h3>
 
               <p className="mx-auto mt-1 max-w-xs text-xs text-slate-400">
@@ -561,7 +579,12 @@ export default function WalletPage() {
             </div>
           )}
         </div>
+        {pageError && <p role="alert" className="mt-4 text-xs text-rose-300">Could not load older transactions. Please retry.</p>}
+        {hasMore && <button type="button" disabled={paging || refreshing || loading} onClick={loadOlder} className="mt-4 w-full rounded-xl border border-white/10 p-3 text-xs font-bold text-sky-200 disabled:opacity-50">
+          {paging ? "Loading…" : "Load older transactions"}
+        </button>}
       </section>
+      {selectedId && <TransactionDialog key={selectedId} id={selectedId} onClose={()=>setSelectedId(null)} onRelated={setSelectedId} />}
 
       {/* Withdrawal Information */}
       <section className="spl-panel rounded-3xl p-4 sm:p-6">
