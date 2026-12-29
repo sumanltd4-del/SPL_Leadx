@@ -144,7 +144,7 @@ export default function AdminPersonalInfoRequests() {
   }
 
   return (
-    <section className="rounded-3xl border border-sky-400/25 bg-[#07152c]/95 p-5 sm:p-7 space-y-5">
+    <section className="min-w-0 [overflow-wrap:anywhere] rounded-3xl border border-sky-400/25 bg-[#07152c]/95 p-5 sm:p-7 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
         <div className="flex items-center gap-2.5">
           <ShieldCheck size={20} className="text-emerald-300" />
@@ -289,11 +289,13 @@ export default function AdminPersonalInfoRequests() {
                       type="button"
                       disabled={Boolean(busyId)}
                       onClick={() => handleOpenDocument(req.supporting_doc_path)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-400/10 px-3 py-1.5 text-[11px] font-bold text-sky-200 hover:bg-sky-400/20"
+                      className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-400/10 px-3 py-1.5 text-[11px] font-bold text-sky-200 hover:bg-sky-400/20"
                     >
-                      <FileCheck2 size={14} />
-                      View Document ({req.supporting_doc_name || "Attachment"})
-                      <ExternalLink size={12} />
+                      <FileCheck2 size={14} className="shrink-0" />
+                      <span className="min-w-0 text-left [overflow-wrap:anywhere]">
+                        View Document ({req.supporting_doc_name || "Attachment"})
+                      </span>
+                      <ExternalLink size={12} className="shrink-0" />
                     </button>
                   </div>
                 )}
@@ -306,6 +308,7 @@ export default function AdminPersonalInfoRequests() {
                     onChange={(e) =>
                       setNotesById((prev) => ({ ...prev, [req.id]: e.target.value }))
                     }
+                    aria-label="Admin note or rejection reason"
                     placeholder="Admin note / reason (required if rejecting)..."
                     className="w-full rounded-xl border border-white/15 bg-[#07152c] px-3.5 py-2.5 text-xs text-white outline-none focus:border-emerald-400"
                   />
