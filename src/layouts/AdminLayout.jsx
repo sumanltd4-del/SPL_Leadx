@@ -1,5 +1,6 @@
 
-import { useState } from "react";
+import { supabase } from "../lib/supabase";
+import { useEffect, useState } from "react";
 import {
   NavLink,
   Navigate,
@@ -499,23 +500,104 @@ function AdminSecurityOverview() {
   );
 }
 
-function AdminPlaceholder({ title, description, icon: Icon }) {
+const logSources = [
+  { name: "Identity", table: "personal_identity_audit_logs", event: "action_type", detail: "actor_role" },
+  { name: "Security", table: "security_audit_logs", event: "event_type", detail: "status" },
+  { name: "Bank accounts", table: "bank_account_audit_logs", event: "action" },
+];
+const logPageSize = 20;
+const logDate = new Intl.DateTimeFormat("en-IN", {
+  dateStyle: "medium", timeStyle: "medium", timeZone: "Asia/Kolkata",
+});
+
+function ActivityResults({ source, page, onPage }) {
+  const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function readPage() {
+      try {
+        const start = page * logPageSize;
+        const columns = ["id", "created_at", source.event, source.detail].filter(Boolean);
+        const { data, error } = await supabase
+          .from(source.table)
+          .select(columns.join(","))
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(start, start + logPageSize)
+          .abortSignal(controller.signal);
+        if (error || !Array.isArray(data)) throw new Error("Read failed");
+        if (!controller.signal.aborted) setResult({ rows: data });
+      } catch {
+        if (!controller.signal.aborted) setResult({ failed: true });
+      }
+    }
+    readPage();
+    return () => controller.abort();
+  }, [source, page]);
+
+  if (!result) return <p role="status" className="py-8 text-slate-300">Loading activity…</p>;
+  if (result.failed) return <p role="alert" className="py-8 text-rose-300">Could not load activity. Check your access and try Refresh.</p>;
+
+  const { rows } = result;
+  const button = "rounded-xl border border-white/15 px-4 py-3 text-sm disabled:opacity-40";
   return (
-    <div className="flex min-h-[55vh] flex-col items-center justify-center rounded-3xl border border-white/10 bg-white/[0.02] px-6 text-center">
-      <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-yellow-400/20 bg-yellow-400/10 text-yellow-300">
-        <Icon size={28} />
+    <>
+      {!rows.length && <p role="status" className="py-8 text-slate-300">No visible events on this page.</p>}
+      <ul className="divide-y divide-white/10">
+        {rows.slice(0, logPageSize).map((row) => (
+          <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-4">
+            <div className="min-w-0">
+              <p className="break-words font-semibold capitalize">{String(row[source.event] || "Event").replaceAll("_", " ")}</p>
+              {source.detail && row[source.detail] && (
+                <p className="text-xs text-emerald-300">
+                  {source.detail === "status" ? "Status" : "Actor role"} · {row[source.detail]}
+                </p>
+              )}
+            </div>
+            <time className="text-xs text-slate-300" dateTime={row.created_at}>
+              {row.created_at && Number.isFinite(Date.parse(row.created_at))
+                ? logDate.format(new Date(row.created_at)) + " IST" : "Time unavailable"}
+            </time>
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-4">
+        <button className={button} disabled={!page} onClick={() => onPage(page - 1)}>Previous</button>
+        <span className="text-xs text-slate-300">Page {page + 1}</span>
+        <button className={button} disabled={rows.length <= logPageSize} onClick={() => onPage(page + 1)}>Next</button>
       </div>
+    </>
+  );
+}
 
-      <h2 className="text-xl font-bold text-white">{title}</h2>
-
-      <p className="mt-2 max-w-md text-sm leading-6 text-slate-400">
-        {description}
-      </p>
-
-      <span className="mt-5 rounded-full border border-blue-400/20 bg-blue-400/10 px-4 py-2 text-xs font-semibold text-blue-300">
-        Module structure ready • Backend pending
-      </span>
-    </div>
+function AdminActivityLogs() {
+  const [source, setSource] = useState(logSources[0]);
+  const [page, setPage] = useState(0);
+  const [revision, setRevision] = useState(0);
+  return (
+    <section className="space-y-5 rounded-3xl border border-white/10 bg-[#07152c] p-4 text-white sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold">Activity Logs</h2>
+          <p className="mt-1 text-sm text-slate-300">Read-only history · Newest first · India time</p>
+        </div>
+        <button className="rounded-xl border border-white/15 px-4 py-3 text-sm" onClick={() => {
+          setPage(0);
+          setRevision((n) => n + 1);
+        }}>Refresh</button>
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Activity category">
+        {logSources.map((item) => (
+          <button key={item.table} aria-pressed={source === item}
+            className="rounded-xl bg-white/5 px-4 py-3 text-sm font-bold aria-pressed:bg-emerald-400 aria-pressed:text-slate-950"
+            onClick={() => { setSource(item); setPage(0); }}>
+            {item.name}
+          </button>
+        ))}
+      </div>
+      <ActivityResults key={[source.table, page, revision].join("-")} source={source} page={page} onPage={setPage} />
+    </section>
   );
 }
 
@@ -574,16 +656,7 @@ function AdminRoutes() {
         element={<AdminSettingsPage />}
       />
 
-      <Route
-        path="logs"
-        element={
-          <AdminPlaceholder
-            title="Activity Logs"
-            description="Track administrative actions and important system events."
-            icon={FileText}
-          />
-        }
-      />
+      <Route path="logs" element={<AdminActivityLogs />} />
 
       <Route
         path="*"
