@@ -1449,28 +1449,8 @@ function PersonalProfile({ user }) {
               }
             />
 
-            <InformationRow
-              icon={Phone}
-              label="Mobile Number"
-              value={formatMobile(mobile)}
-              badge={
-                <StatusBadge
-                  verified={mobileVerified}
-                  label={
-                    mobileVerified
-                      ? "Verified"
-                      : mobile
-                        ? "Unverified"
-                        : "Not added"
-                  }
-                />
-              }
-            >
-              {!mobileVerified && (
-                <MobileOtp key={user.id} hasMobile={Boolean(mobile)}
-                  onVerified={() => setReload(value => value + 1)} />
-              )}
-            </InformationRow>
+            <MobileOtp key={user.id} registered={mobile} verified={mobileVerified}
+              onVerified={() => setReload(value => value + 1)} />
           </div>
         </section>
 
@@ -1769,91 +1749,171 @@ export default function PersonalInfoChangesPage() {
   );
 }
 
-function MobileOtp({ hasMobile, onVerified }) {
+function MobileOtp({ registered, verified, onVerified }) {
   const [mobile, setMobile] = useState("");
-  const [requestId, setId] = useState("");
   const [otp, setOtp] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [challenge, setChallenge] = useState(null);
+  const [now, setNow] = useState(Date.now);
+  const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
-  const [until, setUntil] = useState(0);
-  const [retryAt, setRetryAt] = useState(0);
-  const [remaining, setRemaining] = useState(0);
-  const [seconds, setSeconds] = useState(0);
+  const [errorText, setError] = useState("");
+  const lock = useRef(false);
+  const field = useRef(null);
+  const active = Boolean(challenge);
+  const number = registered || mobile;
+  const seconds = Math.max(0, Math.ceil(((challenge?.expires || 0) - now) / 1000));
+  const cooldown = Math.max(0, Math.ceil(((challenge?.retryAt || 0) - now) / 1000));
+  const ready = active ? otp.length === 6 : Boolean(registered) || /^[6-9]\d{9}$/.test(mobile);
+  const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
+  const clock = minutes + ":" + String(seconds % 60).padStart(2, "0");
+
+  function expire() {
+    setChallenge(null);
+    setOtp("");
+    setNotice("");
+    setError("This code has expired. Request a new code.");
+  }
+
   useEffect(() => {
-    if (!requestId || !retryAt) return;
-    const tick = () => setSeconds(Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)));
-    tick();
+    if (!challenge || verified) return;
+    const tick = () => {
+      const time = Date.now();
+      setNow(time);
+      if (!lock.current && time >= challenge.expires) expire();
+    };
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [requestId, retryAt]);
-  const active = Boolean(requestId);
+  }, [challenge, verified]);
+
   useEffect(() => {
-    if (!requestId) return;
-    const timer = setTimeout(() => {
-      setId(""); setOtp(""); setNotice("Code expired. Request a new code.");
-    }, Math.max(0, until - Date.now()));
-    return () => clearTimeout(timer);
-  }, [requestId, until]);
+    if (active && !busy) field.current?.focus({ preventScroll: true });
+  }, [active, busy]);
+
   async function submit(retry = false) {
-    if (busy || (retry && (!requestId || remaining < 1 || Date.now() < retryAt))) return;
-    if (requestId && Date.now() >= until) {
-      setId(""); setOtp(""); setNotice("Code expired. Request a new code."); return;
-    }
-    setBusy(true);
+    if (lock.current || verified) return;
+    const start = Date.now();
+    if (challenge && start >= challenge.expires) return expire();
+    if (retry ? !challenge?.remaining || start < challenge.retryAt : !ready) return;
+    const action = retry ? "retry" : active ? "verify" : "send";
+    lock.current = true;
+    setBusy(action);
+    setError("");
     setNotice("");
     try {
-      const { data, error } = await supabase.functions.invoke("mobile-otp", {
-        body: retry ? { action: "retry", requestId } : active ? { action: "verify", requestId, otp } : { action: "send", mobile }
-      });
+      const body = active ? { action, requestId: challenge.id } : { action, mobile };
+      if (action === "verify") body.otp = otp;
+      const { data, error } = await supabase.functions.invoke("mobile-otp", { body });
       if (error) {
         const result = await error.context?.json?.().catch(() => null);
-        if (error.context?.status === 409) setId("");
-        setNotice(result?.error || "Verification unavailable. Please try later.");
+        if (error.context?.status === 409) setChallenge(null);
+        if (retry) setChallenge(old => old && ({ ...old, retryAt: Date.now() + 60000 }));
+        setError(result?.error || "We could not confirm your request. Please try again.");
+      } else if (action === "send" && data?.requestId) {
+        const time = Date.now();
+        setNow(time);
+        setChallenge({ id: data.requestId, expires: start + 900000, retryAt: time + 60000, remaining: 2 });
+        setNotice("SMS requested. Use the latest code you receive.");
       } else if (retry && data?.resent) {
-        setRemaining(data.remaining);
-        setSeconds(60); setRetryAt(Date.now() + 60000);
-        setNotice("New SMS requested. Enter the latest code.");
-      } else if (!active && data?.requestId) {
-        setRemaining(2);
-        setSeconds(60); setRetryAt(Date.now() + 60000);
-        setId(data.requestId);
-        setUntil(Date.now() + 900000);
-        setNotice("SMS requested. Enter the six-digit code within 15 minutes.");
-      } else if (active && data?.verified === true) {
+        const time = Date.now();
+        setNow(time);
+        setChallenge({ ...challenge, retryAt: time + 60000, remaining: data.remaining });
+        setNotice("New SMS requested. Use the latest code.");
+      } else if (action === "verify" && data?.verified === true) {
+        setChallenge(null);
         onVerified();
       } else {
-        setNotice("Unable to confirm verification.");
+        setError("Verification could not be confirmed. Please try again.");
       }
     } catch {
-      setNotice("Check your connection and try again.");
+      setError("Check your connection and try again.");
     } finally {
-      setBusy(false); setOtp("");
+      lock.current = false;
+      setBusy("");
+      setOtp("");
     }
   }
+
   return (
-    <div className="mt-3 space-y-2">
-      {(active || !hasMobile) && (
-        <input key={active ? "otp" : "mobile"} type="text" inputMode="numeric"
-          autoComplete={active ? "one-time-code" : "tel-national"}
-          aria-label={active ? "SMS verification code" : "Indian mobile number"}
-          placeholder={active ? "6-digit SMS code" : "10-digit mobile number"}
-          className="w-full rounded-xl border border-slate-600 bg-slate-900 px-3 py-3 text-white"
-          value={active ? otp : mobile} disabled={busy}
-          onChange={e => (active ? setOtp : setMobile)(e.target.value.replace(/\D/g, "").slice(0,active ? 6 : 10))} />
+    <section aria-label="Mobile verification"
+      className="relative isolate overflow-hidden rounded-2xl border border-teal-400/20 p-4 sm:p-5"
+      style={{background:"radial-gradient(ellipse at top right, #0c4147 0%, transparent 62%),linear-gradient(120deg,#062334,#061829)"}}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-[10px] font-bold tracking-[0.18em] text-amber-300">
+          <Sparkles size={14} aria-hidden="true" /> SPL LEADX
+        </div>
+        {verified ? <StatusBadge verified label="Verified" /> : active ? (
+          <span role="timer" aria-label={"Time remaining " + clock}
+            className={`rounded-full border px-2.5 py-1 text-xs font-bold tabular-nums ${seconds <= 60 ? "border-amber-300/30 text-amber-300" : "border-cyan-200/20 text-cyan-100"}`}>
+            {clock}
+          </span>
+        ) : <span className="text-xs font-medium text-cyan-100">SMS verification</span>}
+      </div>
+      <div className="mt-4 flex items-center gap-3">
+        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-teal-300/20 bg-teal-300/10 text-teal-300">
+          {verified ? <BadgeCheck size={24} aria-hidden="true" /> : <Phone size={20} aria-hidden="true" />}
+        </div>
+        <div className="min-w-0">
+          <h3 className="text-base font-bold text-white">
+            {verified ? "Mobile number verified" : active ? "Enter your SMS code" : "Verify your mobile number"}
+          </h3>
+          {(active || registered) && <p className="mt-1 text-sm tabular-nums text-cyan-100">
+            {active ? "+91 •••••• " + number.replace(/\D/g, "").slice(-4) : formatMobile(number)}
+          </p>}
+        </div>
+      </div>
+      {verified ? (
+        <p className="mt-4 flex items-start gap-2 border-t border-white/10 pt-3 text-xs leading-5 text-slate-300">
+          <LockKeyhole className="mt-1 shrink-0" size={13} aria-hidden="true" />
+          This number is linked to your account and cannot be changed.
+        </p>
+      ) : (
+        <form className="mt-4" onSubmit={event => { event.preventDefault(); submit(); }} aria-busy={Boolean(busy)}>
+          {active ? (
+            <div className="relative rounded-xl focus-within:ring-2 focus-within:ring-cyan-300 focus-within:ring-offset-2 focus-within:ring-offset-slate-900">
+              <div aria-hidden="true" className="grid grid-cols-6 gap-1.5 sm:gap-2">
+                {Array.from({length:6},(_,i) => (
+                  <span key={i} className={`grid h-12 place-items-center rounded-lg border bg-slate-950/60 text-xl font-bold tabular-nums ${otp[i] ? "border-teal-400/50 text-white" : i===otp.length ? "border-cyan-300 text-cyan-300" : "border-slate-600 text-slate-500"}`}>
+                    {otp[i] || "·"}
+                  </span>
+                ))}
+              </div>
+              <input ref={field} aria-label="Six-digit SMS code" type="text" inputMode="numeric"
+                className="absolute inset-0 h-full w-full cursor-text text-base opacity-0"
+                autoComplete="one-time-code" value={otp} disabled={Boolean(busy)}
+                onChange={event=>setOtp(event.target.value.replace(/\D/g,"").slice(0,6))}
+                onFocus={event=>event.target.select()} />
+            </div>
+          ) : !registered && (
+            <label className="flex items-center gap-3 rounded-xl border border-slate-600 bg-slate-950/50 px-3 py-3 focus-within:border-cyan-300">
+              <span className="border-r border-slate-600 pr-3 text-sm font-semibold text-cyan-200">+91</span>
+              <input type="tel" inputMode="numeric" aria-label="Indian mobile number" autoComplete="tel-national"
+                className="min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-slate-400"
+                placeholder="10-digit number" value={mobile} disabled={Boolean(busy)}
+                onChange={event=>setMobile(event.target.value.replace(/\D/g,"").replace(/^91(?=\d{10}$)/,"").slice(0,10))} />
+            </label>
+          )}
+          <p className="my-3 text-xs leading-5 text-slate-300">
+            {active ? "Enter the 6-digit code. Never share it with anyone, including support." :
+             "Use your own number. Once verified, it cannot be changed."}
+          </p>
+          <button type="submit" disabled={Boolean(busy) || !ready}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-linear-to-r from-cyan-300 to-teal-300 px-3 py-3 text-sm font-bold text-slate-950 transition disabled:opacity-55">
+            {busy ? <LoaderCircle size={18} className="animate-spin" /> : active ? <BadgeCheck size={18} /> : <Phone size={16} />}
+            {busy === "verify" ? "Verifying…" : busy ? "Requesting SMS…" : active ? "Verify OTP" : "Send OTP"}
+          </button>
+          {active && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-xs">
+              <span className="text-slate-400">{challenge.remaining} {challenge.remaining === 1 ? "resend" : "resends"} left</span>
+              {challenge.remaining > 0 && <button type="button" className="min-h-11 font-semibold text-cyan-300 disabled:text-slate-400"
+                disabled={Boolean(busy) || cooldown > 0} onClick={()=>submit(true)}>
+                {cooldown ? "Resend in " + cooldown + "s" : "Resend SMS"}
+              </button>}
+            </div>
+          )}
+          {errorText && <p role="alert" className="mt-2 text-xs leading-5 text-amber-200">{errorText}</p>}
+          {notice && <p role="status" className="mt-2 text-xs leading-5 text-teal-200">{notice}</p>}
+        </form>
       )}
-      <button type="button" onClick={() => submit(false)}
-        disabled={busy || (active ? otp.length !== 6 : !hasMobile && !/^[6-9]\d{9}$/.test(mobile))}
-        className="rounded-xl bg-cyan-400 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-50">
-        {busy ? "Please wait…" : active ? "Verify OTP" : "Send OTP"}
-      </button>
-      {active && remaining > 0 && (
-        <button type="button" disabled={busy || seconds > 0} onClick={() => submit(true)}
-          className="ml-3 py-3 text-xs font-semibold text-cyan-300 disabled:text-slate-400">
-          {seconds > 0 ? "Resend in " + seconds + "s" : "Resend SMS"}
-        </button>
-      )}
-      <p className="text-xs leading-5 text-slate-400">Verify only your own number. Once verified, it cannot be changed.</p>
-      <p role="status" className="text-xs leading-5 text-slate-300">{notice}</p>
-    </div>
+    </section>
   );
 }
