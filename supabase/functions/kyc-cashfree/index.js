@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { requestForm, readResult } from "./provider.mjs";
 const env = (key) => Deno.env.get(key) || "";
 const url = env("SUPABASE_URL");
 const headers = {
@@ -10,21 +11,6 @@ const headers = {
 const reply = (value, status = 200) => Response.json(value, { status, headers });
 const err = (message, status) => reply({ error: message }, status);
 const fields = "user_id,request_id,pan_status,face_status,attempt,consent_at,checked_at";
-function readResult(result, id) {
-  if (!result || result.verification_id !== id) throw Error("Reference mismatch");
-  const pan = (result.verification_details || []).filter(d => d.type === "PANDETAILS_VERIFICATION");
-  const verified = pan.length === 1 && pan[0].status === "SUCCESS" && !!pan[0].reference_id;
-  const closed = ["EXPIRED","FAILED","REJECTED"].includes(result.form_status);
-  if (closed && verified) throw Error("Conflicting response");
-  if (verified) return { status: "verified" };
-  if (closed || (pan.length === 1 && pan[0].status === "FAILED")) return { status: "rejected" };
-  if (!result.form_link) return { status: "pending" };
-  const link = new URL(result.form_link);
-  if (link.origin !== "https://forms.cashfree.com" || link.username || link.password ||
-      !link.pathname.startsWith("/verification/")) throw Error("Invalid destination");
-  return { status: "pending", link: link.href };
-}
-
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (request.method !== "POST") return err("Method not allowed", 405);
@@ -69,12 +55,7 @@ Deno.serve(async (request) => {
     const { data: claimed } = await claim.select("request_id").maybeSingle();
     if (!claimed) return err("Refresh and retry",409);
     const id = "SPL" + attempt.replaceAll("-","");
-    const response = await fetch("https://api.cashfree.com/verification/form" +
-      (start ? "" : "?verificationID=" + encodeURIComponent(id)), {
-      method: start ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(12000),
-      headers: { "x-client-id": client, "x-client-secret": secret, "Content-Type":"application/json" },
-      body: start ? JSON.stringify({phone,template_name:template,verification_id:id}) : undefined,
-    });
+    const response = await requestForm("production", {client, secret, id, start, phone, template});
     if (!response.ok) {
       if (start && [400,401,403,422].includes(response.status)) {
         await db.from("spl_kyc_cases").update({pan_status:"required",attempt:null,consent_at:null})
@@ -82,7 +63,7 @@ Deno.serve(async (request) => {
       }
       return err("Cashfree service unavailable",502);
     }
-    const outcome = readResult(await response.json(),id);
+    const outcome = readResult(await response.json(),id,"production");
     const { data: saved } = await db.from("spl_kyc_cases").update({
       pan_status: outcome.status, face_status: outcome.status === "verified" ? "required" : "locked"
     }).eq("request_id",item.request_id).eq("attempt",attempt).eq("checked_at",now)
