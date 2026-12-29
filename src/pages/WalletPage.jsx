@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -75,7 +75,7 @@ function StatCard({ title, amount, icon: Icon, theme = "green" }) {
       </div>
 
       <p className="mt-3 truncate text-lg font-black tracking-tight text-white sm:text-2xl">
-        ₹{formatAmount(amount)}
+        {amount===null ? "—" : "₹"+formatAmount(amount)}
       </p>
     </div>
   );
@@ -195,16 +195,24 @@ function MemberWallet({user}) {
   const [hasMore,setHasMore] = useState(false);
   const [pageError,setPageError] = useState(false);
   const [paging,setPaging] = useState(false);
-  const walletQuery = useCallback(() => supabase.from("wallet_transactions")
-    .select("id, transaction_type, category, amount, status, description, reference_id, created_at")
-    .eq("user_id",user.id)
-    .order("created_at",{ascending:false}).order("id",{ascending:false}),[user?.id]);
-
+  const [search,setSearch] = useState("");
+  const [from,setFrom] = useState("");
+  const [until,setUntil] = useState("");
+  const [month,setMonth] = useState(()=>new Date(Date.now()+19800000).toISOString().slice(0,7));
+  const [exporting,setExporting] = useState(false);
+  const [exportMessage,setExportMessage] = useState("");
+  const [revision,setRevision] = useState(0);
+  const [historyBusy,setHistoryBusy] = useState(true);
+  const [historyError,setHistoryError] = useState(false);
+  const cursor=useRef(0);
+  const invalidRange=Boolean(from && until && from>until);
   const [activeFilter, setActiveFilter] = useState("All");
 
   const [walletBalance, setWalletBalance] = useState(0);
   const [totalEarnings, setTotalEarnings] = useState(0);
-  const [pendingRewards, setPendingRewards] = useState(0);
+  const [pendingCredits,setPendingCredits]=useState(null);
+  const [eligibleRewards,setEligibleRewards]=useState(0);
+  const pendingRewards=pendingCredits===null || historyError ? null : pendingCredits+eligibleRewards;
   const [totalWithdrawn, setTotalWithdrawn] = useState(0);
 
   const [transactions, setTransactions] = useState([]);
@@ -220,6 +228,7 @@ function MemberWallet({user}) {
       }
 
       if (isRefresh) {
+        setRevision(r=>r+1);
         setRefreshing(true);
       } else {
         setLoading(true);
@@ -230,7 +239,6 @@ function MemberWallet({user}) {
       try {
         const [
           walletResult,
-          transactionResult,
           referralResult,
         ] = await Promise.all([
           supabase
@@ -239,7 +247,6 @@ function MemberWallet({user}) {
             .eq("user_id", user.id)
             .maybeSingle(),
 
-          walletQuery().limit(51),
 
           supabase
             .from("referral_relationships")
@@ -249,7 +256,7 @@ function MemberWallet({user}) {
         ]);
 
         if (walletResult.error) throw walletResult.error;
-        if (transactionResult.error) throw transactionResult.error;
+
         if (referralResult.error) throw referralResult.error;
 
         const wallet = walletResult.data;
@@ -258,29 +265,7 @@ function MemberWallet({user}) {
         setTotalEarnings(Number(wallet?.total_earned || 0));
         setTotalWithdrawn(Number(wallet?.total_withdrawn || 0));
 
-        const pendingTransactionAmount = (
-          transactionResult.data || []
-        )
-          .filter(
-            (item) =>
-              item.status === "pending" &&
-              item.transaction_type === "credit"
-          )
-          .reduce(
-            (total, item) => total + Number(item.amount || 0),
-            0
-          );
-
-        const eligibleReferralAmount =
-          (referralResult.data || []).length * 50;
-
-        setPendingRewards(
-          pendingTransactionAmount + eligibleReferralAmount
-        );
-
-        setPageError(false);
-        setHasMore(transactionResult.data.length>50);
-        setTransactions(transactionResult.data.slice(0,50).map(walletRow));
+        setEligibleRewards((referralResult.data || []).length*50);
       } catch (err) {
         console.error("Wallet loading error:", err);
         setError(
@@ -291,34 +276,72 @@ function MemberWallet({user}) {
         setRefreshing(false);
       }
     },
-    [user?.id,walletQuery]
+    [user?.id]
   );
 
   useEffect(() => {
     fetchWalletData();
   }, [fetchWalletData]);
 
+  const historyQuery=useCallback(last=>supabase.rpc("spl_wallet_history",{
+    p_search:search.trim(),p_from:from||null,p_to:until||null,
+    p_type:activeFilter==="All"?null:activeFilter==="Received"?"credit":"debit",
+    p_before:last?.createdAt||null,p_before_id:last?.id||null
+  }),[search,from,until,activeFilter]);
+
+  useEffect(()=>{
+    const controller=new AbortController();
+    const current=++cursor.current;
+    setTransactions([]); setHasMore(false); setPageError(false); setPaging(false);
+    setHistoryBusy(true); setHistoryError(false);
+    if(!user?.id || invalidRange){setHistoryBusy(false);return;}
+    const timer=setTimeout(async()=>{
+      try {
+        const {data,error}=await historyQuery().abortSignal(controller.signal);
+        if(controller.signal.aborted || current!==cursor.current) return;
+        if(error || !Array.isArray(data?.items)) throw Error();
+        setPendingCredits(Number(data.pending));
+        setHasMore(data.items.length>50);
+        setTransactions(data.items.slice(0,50).map(walletRow));
+      } catch {if(!controller.signal.aborted) setHistoryError(true);}
+      finally {if(!controller.signal.aborted) setHistoryBusy(false);}
+    },search ? 300:0);
+    return ()=>{clearTimeout(timer); controller.abort(); cursor.current++;};
+  },[historyQuery,user?.id,revision,invalidRange,search]);
+
   async function loadOlder(){
-    if(paging || refreshing || loading || !transactions.length) return;
-    const last=transactions[transactions.length-1];
-    setPaging(true);
-    setPageError(false);
+    if(paging || historyBusy || !transactions.length) return;
+    const current=cursor.current;
+    setPaging(true); setPageError(false);
     try {
-      const {data,error}=await walletQuery()
-        .or("created_at.lt."+last.createdAt+",and(created_at.eq."+last.createdAt+",id.lt."+last.id+")").limit(51);
-      if(error || !Array.isArray(data)) throw Error();
-      setTransactions(prev=>prev.concat(data.slice(0,50).map(walletRow)));
-      setHasMore(data.length>50);
-    } catch { setPageError(true); }
-    finally { setPaging(false); }
+      const {data,error}=await historyQuery(transactions.at(-1));
+      if(current!==cursor.current) return;
+      if(error || !Array.isArray(data?.items)) throw Error();
+      setTransactions(prev=>prev.concat(data.items.slice(0,50).map(walletRow)));
+      setHasMore(data.items.length>50);
+    } catch {if(current===cursor.current) setPageError(true);}
+    finally {if(current===cursor.current) setPaging(false);}
   }
 
-  const filteredTransactions = transactions.filter((item) => {
-    if (activeFilter === "All") return true;
-    if (activeFilter === "Received") return item.type === "credit";
-    return item.type === "debit";
-  });
+  async function saveStatement(){
+    if(exporting || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+    const currentMember=user?.id;
+    setExporting(true); setExportMessage("");
+    try {
+      const {data,error}=await supabase.rpc("spl_wallet_history",{p_month:month+"-01"});
+      if(error || !Array.isArray(data?.items)) throw Error();
+      if(!data.items.length){setExportMessage("No wallet entries for this month.");return;}
+      const {statementPDF,savePDF}=await import("../lib/walletPDF.mjs");
+      const bytes=await statementPDF(data.items,month,data.as_of);
+      const {data:session}=await supabase.auth.getSession();
+      if(!currentMember || session.session?.user?.id!==currentMember) return;
+      savePDF(new File([bytes],"SPL-Leadx-statement-"+month+".pdf",{type:"application/pdf"}));
+      setExportMessage("Statement prepared · "+data.items.length+" entries");
+    } catch {setExportMessage("Statement unavailable. Please try again.");}
+    finally {setExporting(false);}
+  }
 
+  const field="min-w-0 w-full rounded-xl border border-white/15 bg-slate-950/60 px-3 py-3 text-sm text-white [color-scheme:dark] focus:border-emerald-300";
   const openWithdrawal = () => {
     navigate("/app/withdrawal");
   };
@@ -469,6 +492,21 @@ function MemberWallet({user}) {
         />
       </div>
 
+      <section className="spl-panel rounded-3xl p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="font-bold">Monthly statement</h2>
+            <p className="text-xs text-slate-400">All entries for the selected month in IST, regardless of filters.</p>
+          </div>
+          <div className="flex w-full min-w-0 flex-wrap gap-2 sm:w-auto">
+            <input type="month" aria-label="Statement month" value={month} disabled={exporting}
+              onChange={e=>{setMonth(e.target.value);setExportMessage("");}} className={field+" flex-1 basis-36"} />
+            <button type="button" onClick={saveStatement} disabled={!month||exporting}
+              className="flex items-center justify-center gap-2 rounded-xl bg-emerald-300 px-4 py-3 text-xs font-extrabold text-slate-950 disabled:opacity-50">
+              <ArrowDownToLine size={15}/>{exporting?"Preparing…":"Get PDF"}</button>
+          </div>
+        </div>
+        {exportMessage && <p role="status" className="mt-2 text-xs text-sky-200">{exportMessage}</p>}
+      </section>
       {/* Transaction History */}
       <section className="spl-panel overflow-hidden rounded-3xl p-4 sm:p-6">
         <div className="flex items-center justify-between gap-3">
@@ -487,7 +525,16 @@ function MemberWallet({user}) {
           </div>
         </div>
 
-        <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
+        <div className="mt-4 grid grid-cols-2 items-end gap-2 sm:grid-cols-4">
+          <label className="col-span-2 text-xs text-slate-300">Search transactions
+            <input type="search" className={field+" mt-1"} maxLength={100} value={search}
+              placeholder="Description, amount or ID" onChange={e=>setSearch(e.target.value)} /></label>
+          <label className="min-w-0 text-xs text-slate-300">From (IST)
+            <input type="date" value={from} className={field+" mt-1"} onChange={e=>setFrom(e.target.value)} /></label>
+          <label className="min-w-0 text-xs text-slate-300">Through (IST)
+            <input type="date" value={until} className={field+" mt-1"} onChange={e=>setUntil(e.target.value)} /></label>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2 pb-1">
           {["All", "Received", "Withdrawals"].map((filter) => (
             <button
               key={filter}
@@ -502,18 +549,20 @@ function MemberWallet({user}) {
               {filter}
             </button>
           ))}
+          {(search||from||until||activeFilter!=="All") && <button type="button" className="ml-auto px-2 text-xs text-sky-300" onClick={()=>{setSearch("");setFrom("");setUntil("");setActiveFilter("All");}}>Reset</button>}
         </div>
 
         <div className="mt-3 space-y-2.5">
-          {loading ? (
+          {invalidRange ? <p role="alert">Choose an end date on or after the start date.</p> : historyError ?
+            <button type="button" onClick={()=>setRevision(r=>r+1)} className="py-3 text-rose-200">History unavailable · Retry</button> : historyBusy ? (
             <div className="flex items-center justify-center rounded-2xl border border-dashed border-sky-300/20 bg-black/25 px-4 py-8 text-center">
               <RefreshCw size={18} className="animate-spin text-green-300" />
               <span className="ml-2 text-xs text-slate-400">
                 Loading transactions...
               </span>
             </div>
-          ) : filteredTransactions.length > 0 ? (
-            filteredTransactions.map((item) => (
+          ) : transactions.length > 0 ? (
+            transactions.map((item) => (
               <button type="button" aria-haspopup="dialog" onClick={()=>setSelectedId(item.id)}
                 key={item.id}
                 className="flex w-full items-center justify-between gap-2 rounded-2xl border border-sky-300/15 bg-black/30 p-3 text-left transition hover:border-emerald-300/40 hover:bg-white/5 focus-visible:outline focus-visible:outline-emerald-300 sm:p-3.5"
@@ -570,11 +619,11 @@ function MemberWallet({user}) {
               </div>
 
               <h3 className="mt-3 text-sm font-bold text-white">
-                {hasMore ? "No matches in loaded transactions" : "No transactions found"}
+                No transactions found
               </h3>
 
               <p className="mx-auto mt-1 max-w-xs text-xs text-slate-400">
-                Your campaign rewards and withdrawal records will appear here once wallet transactions are recorded.
+                Try changing the filters or checking another date range.
               </p>
             </div>
           )}
