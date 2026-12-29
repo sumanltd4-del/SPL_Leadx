@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { motion } from "framer-motion";
@@ -294,8 +295,12 @@ export default function WithdrawalsPage() {
     [requests]
   );
 
+  const detailSequence = useRef(0);
+  useEffect(() => () => { detailSequence.current += 1; }, []);
+
   // Open request and securely fetch full bank details
   const openRequest = async (request) => {
+    const sequence = ++detailSequence.current;
     setSelectedRequest(request);
     setPayoutReference(request.payout_reference || "");
     setAdminNote(request.admin_note || "");
@@ -308,8 +313,8 @@ export default function WithdrawalsPage() {
     setSuccess("");
 
     if (
-      String(request.payout_method).toLowerCase() !==
-      "bank_transfer"
+      !["pending", "processing"].includes(request.status) ||
+      String(request.payout_method).toLowerCase() !== "bank_transfer"
     ) {
       return;
     }
@@ -324,6 +329,7 @@ export default function WithdrawalsPage() {
         }
       );
 
+      if (sequence !== detailSequence.current) return;
       if (rpcError) throw rpcError;
 
       const bankDetails = Array.isArray(data)
@@ -338,23 +344,21 @@ export default function WithdrawalsPage() {
 
       setBankPayoutDetails(bankDetails);
     } catch (err) {
-      console.error(
-        "Bank payout details error:",
-        err
-      );
+      if (sequence !== detailSequence.current) return;
 
       setBankDetailsError(
         err.message ||
           "Unable to load verified bank details."
       );
     } finally {
-      setBankDetailsLoading(false);
+      if (sequence === detailSequence.current) setBankDetailsLoading(false);
     }
   };
 
   const closeRequest = () => {
     if (actionLoading) return;
 
+    detailSequence.current += 1;
     setSelectedRequest(null);
     setPayoutReference("");
     setAdminNote("");
@@ -412,7 +416,7 @@ export default function WithdrawalsPage() {
     if (
       ["paid", "rejected", "failed"].includes(newStatus) &&
       !window.confirm(
-        `Are you sure you want to ${actionLabels[newStatus]}?`
+        `Request ${selectedRequest.id} · ₹${formatAmount(selectedRequest.amount)}\nDo you want to ${actionLabels[newStatus]}?${newStatus === "paid" ? "\nOnly confirm after the transfer succeeds. This does not send money." : ""}`
       )
     ) {
       return;
@@ -451,6 +455,7 @@ export default function WithdrawalsPage() {
 
       setSuccess(messages[newStatus]);
 
+      detailSequence.current += 1;
       setSelectedRequest(null);
       setPayoutReference("");
       setAdminNote("");
@@ -460,10 +465,10 @@ export default function WithdrawalsPage() {
 
       await fetchRequests(true);
     } catch (err) {
-      console.error(
-        "Withdrawal update error:",
-        err
-      );
+      if (err.code === "23505") {
+        setError("Duplicate record. Check the payment reference and refresh the request before retrying.");
+        return;
+      }
 
       setError(
         err.message ||
@@ -907,7 +912,9 @@ export default function WithdrawalsPage() {
                 <div className="rounded-xl border border-sky-400/15 bg-sky-400/[0.04] px-3">
                   {isBankTransfer ? (
                     <>
-                      {bankDetailsLoading ? (
+                      {!["pending", "processing"].includes(selectedRequest.status) ? (
+                        <p className="py-4 text-xs text-slate-300">Full bank details are hidden for closed requests.</p>
+                      ) : bankDetailsLoading ? (
                         <div className="flex items-center justify-center gap-2 py-8 text-xs text-sky-300">
                           <Loader2
                             size={17}
@@ -1036,7 +1043,7 @@ export default function WithdrawalsPage() {
                 <section className="space-y-3 border-t border-white/10 pt-4">
                   <div>
                     <label className="mb-1.5 block text-xs font-bold text-slate-300">
-                      Admin Note (Optional)
+                      Message to member (optional)
                     </label>
 
                     <textarea
@@ -1046,7 +1053,7 @@ export default function WithdrawalsPage() {
                       }
                       rows={2}
                       maxLength={500}
-                      placeholder="Add an internal note..."
+                      placeholder="Visible to the member. Leave out private details."
                       className="w-full resize-none rounded-xl border border-white/10 bg-black/25 p-3 text-xs text-white outline-none placeholder:text-slate-600 focus:border-yellow-400/40"
                     />
                   </div>
@@ -1094,7 +1101,7 @@ export default function WithdrawalsPage() {
                       onChange={(event) =>
                         setPayoutReference(event.target.value)
                       }
-                      maxLength={200}
+                      maxLength={128}
                       placeholder="Enter UTR / transaction reference"
                       className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-3 text-xs text-white outline-none placeholder:text-slate-600 focus:border-emerald-400/40"
                     />
