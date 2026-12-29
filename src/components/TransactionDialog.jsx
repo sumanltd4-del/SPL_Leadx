@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { Check, Clock, Copy, Download, RefreshCw, X, ArrowRight, RotateCcw, AlertCircle, ReceiptText } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -34,6 +35,19 @@ function Dial({model}) {
 }
 
 function Record({tx,received,onRelated}) {
+  const navigate=useNavigate();
+  const [pdf,setPdf]=useState(null);
+  const [pdfError,setPdfError]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    setPdf(null); setPdfError(false);
+    import("../lib/walletPDF.mjs").then(async ({receiptPDF,savePDF})=>{
+      const bytes=await receiptPDF(tx);
+      if(active) setPdf({tx,file:new File([bytes],"SPL-Leadx-receipt-"+tx.id+".pdf",{type:"application/pdf"}),savePDF});
+    }).catch(()=>{if(active)setPdfError(true);});
+    return ()=>{active=false;};
+  },[tx]);
+  const ready=pdf?.tx===tx;
   const [elapsed,setElapsed]=useState(0);
   const [notice,setNotice]=useState("");
   const model=receipt(tx,elapsed);
@@ -51,6 +65,18 @@ function Record({tx,received,onRelated}) {
   async function copy(value){
     try { await navigator.clipboard.writeText(value); setNotice("Copied"); }
     catch { setNotice("Select the value to copy it manually."); }
+  }
+  async function share(){
+    if(!ready) return;
+    try {
+      if(navigator.share && navigator.canShare?.({files:[pdf.file]})){
+        await navigator.share({title:"SPL Leadx receipt",files:[pdf.file]});
+      } else {
+        await copy(receiptText(tx,receipt(tx)));
+      }
+    } catch (err) {
+      if(err.name!=="AbortError") setNotice("Sharing unavailable. Download the PDF instead.");
+    }
   }
   function download(){
     const url=URL.createObjectURL(new Blob([receiptText(tx,receipt(tx))],{type:"text/plain;charset=utf-8"}));
@@ -101,7 +127,21 @@ function Record({tx,received,onRelated}) {
         {tx.source?.related_id && <button type="button" onClick={()=>onRelated(tx.source.related_id)} className="flex w-full items-center justify-between rounded-xl border border-sky-400/20 bg-sky-400/5 p-3 text-sm font-bold text-sky-200">
           {tx.category==="withdrawal" ? "View refund" : "View original withdrawal"}<ArrowRight size={16}/>
         </button>}
-        <button type="button" onClick={download} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-300 p-3.5 text-sm font-extrabold text-slate-950"><Download size={16}/>Save wallet record (.txt)</button>
+        {["failed","rejected"].includes(tx.source?.state || tx.status) &&
+          <button type="button" className="flex w-full items-center justify-between rounded-xl border border-amber-300/25 p-3 text-sm font-bold text-amber-200"
+            onClick={()=>navigate("/app/support",{state:{disputeId:tx.id}})}>Dispute transaction <ArrowRight size={16}/></button>}
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" disabled={!ready} onClick={()=>pdf.savePDF(pdf.file)} className="flex items-center justify-center gap-1 rounded-xl bg-emerald-300 px-2 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-50">
+              <Download size={15}/> {pdfError?"Unavailable":ready?"Get PDF":"Preparing…"}
+            </button>
+            <button type="button" disabled={!ready} onClick={share} className="rounded-xl border border-white/15 px-2 py-3 text-sm font-bold disabled:opacity-50">
+              {ready && navigator.share && navigator.canShare?.({files:[pdf.file]}) ? "Share PDF" : "Copy receipt"}
+            </button>
+          </div>
+          <p className="text-xs leading-5 text-slate-400">Receipts contain private payment references. Share only with trusted recipients.</p>
+          <button type="button" onClick={download} className="w-full py-2 text-sm font-semibold text-sky-200">Save wallet record (.txt)</button>
+        </div>
         <p className="text-center text-xs text-slate-400">Updated {ist(tx.as_of)}</p>
       </div>
       {notice && <p role="status" className="sticky bottom-4 mx-auto w-fit rounded-xl bg-slate-700 px-4 py-2 text-xs shadow-xl">{notice}</p>}

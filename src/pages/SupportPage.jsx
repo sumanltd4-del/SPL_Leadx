@@ -1,5 +1,6 @@
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Headset,
@@ -71,6 +72,8 @@ function formatDate(value) {
 }
 
 export default function SupportPage() {
+  const {state,pathname}=useLocation();
+  const navigate=useNavigate();
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -168,6 +171,34 @@ export default function SupportPage() {
     };
   }, [loadTickets]);
 
+  useEffect(()=>{
+    const id=state?.disputeId;
+    if(!user?.id || !id || !supabase) return;
+    let active=true;
+    async function prepare(){
+      try {
+        const {data,error}=await supabase.rpc("spl_wallet_transaction_detail",{p_id:id});
+        if(!active) return;
+        const status=data?.source?.state || data?.status;
+        if(error || data?.id!==id || !["failed","rejected"].includes(status)) throw Error();
+        const title="Wallet dispute · "+id;
+        const existing=tickets.find(t=>t.subject===title && ["open","in_progress"].includes(t.status));
+        if(existing){
+          setSelectedTicket(existing);
+          setSuccess("You already have an open ticket for this transaction.");
+          loadMessages(existing.id);
+        } else {
+          setTopic("wallet");
+          setSubject(title);
+          setMessage("Please review my "+status+" wallet transaction.\nTransaction ID: "+id+"\n\nIssue: ");
+        }
+      } catch {if(active) setError("Unable to verify the disputed transaction. Please reopen it from your wallet.");}
+      finally {if(active) navigate(pathname,{replace:true,state:null});}
+    }
+    if(!loadingTickets) prepare();
+    return ()=>{active=false;};
+  },[user?.id,state,pathname,navigate,loadingTickets,tickets,loadMessages]);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
@@ -178,6 +209,7 @@ export default function SupportPage() {
       return;
     }
 
+    if(subject.startsWith("Wallet dispute · ") && message.trim().endsWith("Issue:")){setError("Describe what went wrong before sending.");return;}
     if (subject.trim().length < 3 || !message.trim()) {
       setError("Enter a subject of at least 3 characters and your message.");
       return;
@@ -559,6 +591,7 @@ export default function SupportPage() {
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-4">
+                  {subject.startsWith("Wallet dispute · ") && <p className="rounded-xl bg-sky-400/10 p-3 text-sm text-sky-200">Describe the issue before sending. Never include PINs, OTPs or full bank details.</p>}
                   <div>
                     <label className="mb-2 block text-xs font-bold text-slate-200">
                       Select issue category
