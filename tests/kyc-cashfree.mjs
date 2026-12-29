@@ -1,11 +1,12 @@
+import { readResult, requestForm } from '../supabase/functions/kyc-cashfree/provider.mjs';
 import {strict as assert} from "node:assert";
 import fs from 'node:fs';
 import vm from 'node:vm';
-let edge=fs.readFileSync('supabase/functions/kyc-cashfree/index.js','utf8').replace(/^import .*$/m,'');
+let edge=fs.readFileSync('supabase/functions/kyc-cashfree/index.js','utf8').replace(/^import .*$/gm,'');
 let serve;
-let context={Deno:{env:{get:()=>''},serve:f=>serve=f},Response,URL,createClient:()=>({auth:{getUser:async()=>({data:{user:{id:'qa'}}})},from:()=>({select(){return this},eq(){return this},async single(){return {data:{account_status:'active'}}}})})};
+let context={readResult,requestForm,Deno:{env:{get:()=>''},serve:f=>serve=f},Response,URL,createClient:()=>({auth:{getUser:async()=>({data:{user:{id:'qa'}}})},from:()=>({select(){return this},eq(){return this},async single(){return {data:{account_status:'active'}}}})})};
 vm.runInNewContext(edge,context);
-const read=context.readResult, id='SPL123', ok={verification_id:id,verification_details:[{type:'PANDETAILS_VERIFICATION',status:'SUCCESS',reference_id:123}]};
+const read=(value,key)=>readResult(value,key,"production"), id='SPL123', ok={verification_id:id,verification_details:[{type:'PANDETAILS_VERIFICATION',status:'SUCCESS',reference_id:123}]};
 assert.equal(read(ok,id).status,'verified');
 assert.equal(read({...ok,verification_details:[]},id).status,'pending');
 assert.throws(()=>read(ok,'wrong'));
@@ -19,3 +20,34 @@ assert.equal((await invoke({},{origin:'https://example.test'})).status,403);
 assert.equal((await invoke({action:'start'},{authorization:'Bearer qa'})).status,503);
 assert.equal((await (await invoke({action:'availability'},{authorization:'Bearer qa'})).json()).ready,false);
 console.log('11 handler checks passed');
+const sample = "SPL" + "a".repeat(32);
+const fixture = {verification_id: sample, form_link: "https://forms-test.cashfree.com/verification/test123"};
+assert.equal(readResult(fixture,sample,"sandbox").link,fixture.form_link);
+assert.throws(()=>read(fixture,sample));
+assert.throws(()=>readResult({...fixture,form_link:"https://forms.cashfree.com/verification/abc"},sample,"sandbox"));
+assert.throws(()=>readResult(fixture,sample,"other"));
+assert.throws(()=>read({...ok,verification_details:[...ok.verification_details,...ok.verification_details]},id));
+for (const reference_id of [0,-1,"invalid",true,null]) {
+  assert.equal(read({...ok,verification_details:[{...ok.verification_details[0],reference_id}]},id).status,"pending");
+}
+const originalFetch=globalThis.fetch;
+try {
+  const calls=[];
+  globalThis.fetch=async (url,options)=>{calls.push({url,options});return Response.json(fixture)};
+  const params={id:sample,client:"fixture",secret:"fixture",phone:"9999999999",template:"fixture",start:true};
+  await requestForm("sandbox",params);
+  await requestForm("sandbox",{...params,start:false});
+  await requestForm("production",params);
+  assert.equal(calls[0].url,"https://sandbox.cashfree.com/verification/form");
+  assert.equal(calls[0].options.method,"POST");
+  assert.deepEqual(JSON.parse(calls[0].options.body),{verification_id:sample,phone:params.phone,template_name:params.template});
+  assert.equal(calls[1].url,"https://sandbox.cashfree.com/verification/form?verificationID="+sample);
+  assert.equal(calls[1].options.method,"GET");
+  assert.equal(calls[1].options.body,undefined);
+  assert.equal(calls[2].url,"https://api.cashfree.com/verification/form");
+  assert(calls.every(c=>c.options.redirect==="error"));
+  await assert.rejects(requestForm("unknown",params));
+  await assert.rejects(requestForm("sandbox",{...params,id:"bad"}));
+  assert.equal(calls.length,3);
+} finally { globalThis.fetch=originalFetch; }
+console.log("Environment isolation and provider contract tests passed");
