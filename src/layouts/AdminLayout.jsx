@@ -31,6 +31,7 @@ import {
   BarChart3,
   Plus,
   Clock3,
+  RefreshCw,
   FileCheck2,
   Lock,
   Trash2,
@@ -214,10 +215,6 @@ function AdminSidebar({ closeMenu, onSignOut }) {
                     >
                       <Icon size={17} />
                       <span>{item.label}</span>
-
-                      {item.label === "Withdrawals" && (
-                        <span className="ml-auto h-2 w-2 rounded-full bg-yellow-400" />
-                      )}
                     </NavLink>
                   );
                 })}
@@ -234,7 +231,7 @@ function AdminSidebar({ closeMenu, onSignOut }) {
 
           <div className="min-w-0">
             <p className="truncate text-xs font-bold text-white">
-              Super Admin
+              Administrator
             </p>
             <p className="text-[10px] text-slate-500">
               Administrative access
@@ -254,15 +251,76 @@ function AdminSidebar({ closeMenu, onSignOut }) {
   );
 }
 
-function AdminOverview() {
-  const stats = [
-    { label: "Total Users", value: "—", icon: Users },
-    { label: "Active Campaigns", value: "—", icon: Megaphone },
-    { label: "Total Leads", value: "—", icon: ClipboardList },
-    { label: "Pending Withdrawals", value: "—", icon: Wallet },
+const dashboardCounts = [
+  ["Open support tickets", "support", "support_tickets", "status", "open"],
+  ["Submitted identity changes", "identity-requests", "personal_info_change_requests", "status", "submitted"],
+  ["Submitted deletions", "deletion-requests", "account_deletion_requests", "request_status", "submitted"],
+];
+
+async function readOverview(signal) {
+  const tasks = [
+    supabase.rpc("admin_get_analytics").abortSignal(signal),
+    supabase.rpc("admin_get_recent_activity", { p_limit: 6 })
+      .select("activity_id,activity_type,title,created_at").abortSignal(signal),
+    ...dashboardCounts.map(([, , table, field, status]) =>
+      supabase.from(table).select("id", { count: "exact", head: true })
+        .eq(field, status).abortSignal(signal)
+    ),
   ];
+  const responses = await Promise.allSettled(tasks);
+  const [analytics, activity, ...counts] = responses.map((response) =>
+    response.status === "fulfilled" && !response.value.error ? response.value : null
+  );
+  return {
+    metrics: analytics?.data,
+    events: Array.isArray(activity?.data) ? activity.data : null,
+    counts: counts.map((response) => response?.count),
+    checked: new Date(),
+  };
+}
+
+function statusCount(group, status) {
+  const breakdown = group?.status_breakdown;
+  if (!breakdown || typeof breakdown !== "object" || Array.isArray(breakdown)) return;
+  return breakdown[status] ?? 0;
+}
+
+const hasCount = (value) => Number.isSafeInteger(value) && value >= 0;
+const formatCount = (value) => hasCount(value) ? value.toLocaleString("en-IN") : "Unavailable";
+
+function AdminOverview() {
+  const [revision, setRevision] = useState(0);
+  const [overview, setOverview] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    setOverview(null);
+    readOverview(signal)
+      .catch(() => ({ checked: new Date() }))
+      .then((result) => {
+        if (!signal.aborted) setOverview(result);
+      });
+    return () => controller.abort();
+  }, [revision]);
+
+  const metrics = overview?.metrics;
+  const stats = [
+    { label: "Total Users", value: metrics?.users?.total, icon: Users, path: "users" },
+    { label: "Live Campaigns", value: metrics?.campaigns?.live, icon: Megaphone, path: "campaigns" },
+    { label: "Total Leads", value: metrics?.leads?.total, icon: ClipboardList, path: "leads" },
+    { label: "Pending Withdrawals", value: statusCount(metrics?.withdrawals, "pending"), icon: Wallet, path: "withdrawals" },
+  ];
+  const queue = [
+    ["Pending leads", "leads", statusCount(metrics?.leads, "pending")],
+    ["Eligible referrals", "referrals", statusCount(metrics?.referrals, "eligible")],
+    ...dashboardCounts.map(([label, path], index) => [label, path, overview?.counts?.[index]]),
+  ];
+  const partial = overview && (!overview.events || stats.some((item) => !hasCount(item.value))
+    || queue.some(([, , count]) => !hasCount(count)));
 
   const quickLinks = [
+    { title: "Analytics", desc: "View performance and earnings", path: "/admin/analytics", icon: BarChart3 },
+    { title: "Activity Logs", desc: "Review events and data export requests", path: "/admin/logs", icon: Activity },
     {
       title: "Campaign Management",
       desc: "Create and manage offers",
@@ -350,67 +408,72 @@ function AdminOverview() {
       </section>
 
       <section>
-        <div className="mb-4">
-          <h2 className="text-lg font-bold text-white">
-            Platform Overview
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Live statistics will load from the connected database.
-          </p>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-white">Platform Overview</h2>
+            <p role="status" className="mt-1 text-xs text-slate-400">
+              {overview ? "Checked " + logDate.format(overview.checked) + " IST" : "Loading dashboard…"}
+            </p>
+          </div>
+          <button disabled={!overview} onClick={() => setRevision((n) => n + 1)}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-3 text-sm text-yellow-300 disabled:opacity-50">
+            <RefreshCw size={16} className={!overview ? "animate-spin" : ""} /> Refresh dashboard
+          </button>
         </div>
+        {partial && <p role="alert" className="mb-4 text-sm text-amber-300">Some data is unavailable. Refresh to retry.</p>}
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {stats.map(({ label, icon: Icon, path, value }) => (
+            <NavLink key={path} to={"/admin/" + path}
+              className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.03] p-3 transition hover:border-yellow-400/50 sm:p-5">
+              <Icon size={19} className="mb-3 text-yellow-300" />
+              <p className="text-xs font-semibold text-slate-300">{label}</p>
+              <p className={hasCount(value) ? "mt-2 break-words text-2xl font-black" : "mt-2 text-sm text-slate-400"}>
+                {overview ? formatCount(value) : "…"}
+              </p>
+            </NavLink>
+          ))}
+        </div>
+      </section>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {stats.map((item) => {
-            const Icon = item.icon;
-
-            return (
-              <div
-                key={item.label}
-                className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition hover:border-yellow-400/20"
-              >
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-slate-400">
-                    {item.label}
-                  </p>
-                  <div className="rounded-xl bg-white/5 p-2.5 text-yellow-300">
-                    <Icon size={19} />
-                  </div>
-                </div>
-
-                <p className="mt-5 text-3xl font-black text-white">
-                  {item.value}
-                </p>
-
-                <p className="mt-1 text-[10px] text-slate-500">
-                  Awaiting live database data
-                </p>
-              </div>
-            );
-          })}
+      <section className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-5">
+        <h2 className="font-bold">Review queue</h2>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {queue.map(([label, path, count]) => (
+            <NavLink key={path} to={"/admin/" + path}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-3 text-sm hover:bg-white/10">
+              <span className="text-slate-300">{label}</span>
+              <span className="flex items-center gap-1 font-bold text-yellow-300">
+                {overview ? formatCount(count) : "…"} <ChevronRight size={15} />
+              </span>
+            </NavLink>
+          ))}
         </div>
       </section>
 
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-white">Recent Activity</h3>
-              <p className="mt-1 text-xs text-slate-500">
-                Latest platform operations
-              </p>
-            </div>
-            <Activity size={19} className="text-blue-300" />
+        <div className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-bold text-white">Recent Activity</h3>
+            <NavLink to="/admin/logs" className="py-2 text-xs font-bold text-yellow-300">Activity Logs →</NavLink>
           </div>
-
-          <div className="mt-5 flex min-h-36 flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-4 text-center">
-            <Clock3 size={23} className="text-slate-500" />
-            <p className="mt-3 text-sm font-semibold text-slate-300">
-              No activity records
+          {!overview?.events?.length && (
+            <p className="py-8 text-sm text-slate-400">
+              {!overview ? "Loading activity…" : overview.events ? "No recent activity." : "Activity unavailable."}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Activity records will appear after database integration.
-            </p>
-          </div>
+          )}
+          <ul className="divide-y divide-white/10">
+            {overview?.events?.map((event) => (
+              <li key={event.activity_id} className="flex items-start gap-3 py-4">
+                <Clock3 size={16} className="mt-1 shrink-0 text-emerald-300" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-100">{event.title}</p>
+                  <time className="text-xs text-slate-400" dateTime={event.created_at}>
+                    {Number.isFinite(Date.parse(event.created_at)) ? logDate.format(new Date(event.created_at)) + " IST" : "Time unavailable"}
+                  </time>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
@@ -504,6 +567,7 @@ const logSources = [
   { name: "Identity", table: "personal_identity_audit_logs", event: "action_type", detail: "actor_role" },
   { name: "Security", table: "security_audit_logs", event: "event_type", detail: "status" },
   { name: "Bank accounts", table: "bank_account_audit_logs", event: "action" },
+  { name: "Data exports", table: "user_data_export_requests", event: "status", time: "requested_at", title: "Data export" },
 ];
 const logPageSize = 20;
 const logDate = new Intl.DateTimeFormat("en-IN", {
@@ -511,6 +575,7 @@ const logDate = new Intl.DateTimeFormat("en-IN", {
 });
 
 function ActivityResults({ source, page, onPage }) {
+  const timeField = source.time || "created_at";
   const [result, setResult] = useState(null);
 
   useEffect(() => {
@@ -518,11 +583,11 @@ function ActivityResults({ source, page, onPage }) {
     async function readPage() {
       try {
         const start = page * logPageSize;
-        const columns = ["id", "created_at", source.event, source.detail].filter(Boolean);
+        const columns = ["id", timeField, source.event, source.detail].filter(Boolean);
         const { data, error } = await supabase
           .from(source.table)
           .select(columns.join(","))
-          .order("created_at", { ascending: false })
+          .order(timeField, { ascending: false })
           .order("id", { ascending: false })
           .range(start, start + logPageSize)
           .abortSignal(controller.signal);
@@ -534,7 +599,7 @@ function ActivityResults({ source, page, onPage }) {
     }
     readPage();
     return () => controller.abort();
-  }, [source, page]);
+  }, [source, page, timeField]);
 
   if (!result) return <p role="status" className="py-8 text-slate-300">Loading activity…</p>;
   if (result.failed) return <p role="alert" className="py-8 text-rose-300">Could not load activity. Check your access and try Refresh.</p>;
@@ -548,16 +613,16 @@ function ActivityResults({ source, page, onPage }) {
         {rows.slice(0, logPageSize).map((row) => (
           <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-4">
             <div className="min-w-0">
-              <p className="break-words font-semibold capitalize">{String(row[source.event] || "Event").replaceAll("_", " ")}</p>
+              <p className="break-words font-semibold capitalize">{source.title && source.title + " · "}{String(row[source.event] || "Event").replaceAll("_", " ")}</p>
               {source.detail && row[source.detail] && (
                 <p className="text-xs text-emerald-300">
                   {source.detail === "status" ? "Status" : "Actor role"} · {row[source.detail]}
                 </p>
               )}
             </div>
-            <time className="text-xs text-slate-300" dateTime={row.created_at}>
-              {row.created_at && Number.isFinite(Date.parse(row.created_at))
-                ? logDate.format(new Date(row.created_at)) + " IST" : "Time unavailable"}
+            <time className="text-xs text-slate-300" dateTime={row[timeField]}>
+              {row[timeField] && Number.isFinite(Date.parse(row[timeField]))
+                ? logDate.format(new Date(row[timeField])) + " IST" : "Time unavailable"}
             </time>
           </li>
         ))}
@@ -674,6 +739,15 @@ export default function AdminLayout() {
 
   const { logout } = useAuth();
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    function closeOnEscape(event) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [menuOpen]);
+
   const handleSignOut = async () => {
     try {
       await logout();
@@ -707,7 +781,8 @@ export default function AdminLayout() {
       </div>
 
       <div
-        className={`fixed inset-y-0 left-0 z-50 w-[280px] transition-transform duration-300 lg:hidden ${
+        inert={!menuOpen}
+        className={`fixed inset-y-0 left-0 z-50 w-[280px] max-w-full transition-transform duration-300 lg:hidden ${
           menuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -723,6 +798,7 @@ export default function AdminLayout() {
             <button
               onClick={() => setMenuOpen(true)}
               className="rounded-xl border border-white/10 p-2.5 text-slate-300 hover:bg-white/5 lg:hidden"
+              aria-expanded={menuOpen}
               aria-label="Open admin navigation"
             >
               <Menu size={20} />
@@ -754,7 +830,7 @@ export default function AdminLayout() {
               </div>
 
               <span className="hidden text-xs font-bold text-slate-300 sm:block">
-                Super Admin
+                Administrator
               </span>
             </div>
           </div>
