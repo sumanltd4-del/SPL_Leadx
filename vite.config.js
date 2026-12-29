@@ -45,7 +45,7 @@ export default defineConfig({
 body{background:#101827;color:white;font:16px system-ui;text-align:center}
 label{display:inline-block;padding:10px;cursor:pointer}
 iframe{display:block;height:82vh;margin:12px auto;border:0;outline:1px solid #52647b}
-${widths.map(w => '#w'+w+':checked ~ iframe{width:'+w+'px}').join('\\n')}
+${widths.map(w => '#w'+w+':checked ~ iframe{width:'+w+'px}').join('')}
 </style></head><body>
 ${widths.map(w => '<input type="radio" name="width" id="w'+w+'" '+(w===390?'checked':'')+'><label for="w'+w+'">'+w+' px</label>').join('')}
 <iframe title="Admin preview" src="/admin"></iframe>
