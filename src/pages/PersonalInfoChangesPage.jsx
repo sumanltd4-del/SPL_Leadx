@@ -110,35 +110,6 @@ function maskEmail(email) {
     domain
   );
 }
-  if (!email || typeof email !== "string") {
-    return "Not available";
-  }
-
-  const index = email.lastIndexOf("@");
-
-  if (index <= 0) {
-    return "Not available";
-  }
-
-  const username = email.slice(0, index);
-  const domain = email.slice(index + 1);
-
-  if (!domain) {
-    return "Not available";
-  }
-
-  if (username.length <= 3) {
-    return `${username[0]}xxx@${domain}`;
-  }
-
-  return (
-    username.slice(0, 3) +
-    "xxx" +
-    username.slice(-2) +
-    "@" +
-    domain
-  );
-}
 
 /* =========================================
    PROFILE INITIALS
@@ -593,7 +564,16 @@ function PersonalProfile({ user }) {
         }
 
         if (!cancelled) {
-          setProfile(data);
+          let verifiedBySms = false;
+          if (data.mobile_verified && data.mobile_number) {
+            try {
+              const check = await supabase.functions.invoke("mobile-otp", {
+                body: { action: "status" }
+              });
+              verifiedBySms = !check.error && check.data?.verified === true;
+            } catch { /* Keep the original Auth check available. */ }
+          }
+          if (!cancelled) setProfile({ ...data, verifiedBySms });
         }
       } catch {
         if (!cancelled) {
@@ -990,11 +970,11 @@ function PersonalProfile({ user }) {
 
   const mobileVerified = Boolean(
     profile.mobile_verified === true &&
-    user.phone_confirmed_at &&
+    (profile.verifiedBySms || (user.phone_confirmed_at &&
     user.phone &&
     mobile &&
     normalizePhone(user.phone) ===
-      normalizePhone(mobile)
+      normalizePhone(mobile)))
   );
 
   const panVerified =
@@ -1487,16 +1467,8 @@ function PersonalProfile({ user }) {
               }
             >
               {!mobileVerified && (
-                <p
-                  className="
-                    mt-2 text-xs
-                    leading-5 text-slate-400
-                  "
-                >
-                  {mobile
-                    ? "Mobile OTP verification is pending."
-                    : "No mobile number is linked to your account."}
-                </p>
+                <MobileOtp key={user.id} hasMobile={Boolean(mobile)}
+                  onVerified={() => setReload(value => value + 1)} />
               )}
             </InformationRow>
           </div>
@@ -1794,5 +1766,94 @@ export default function PersonalInfoChangesPage() {
       key={user.id}
       user={user}
     />
+  );
+}
+
+function MobileOtp({ hasMobile, onVerified }) {
+  const [mobile, setMobile] = useState("");
+  const [requestId, setId] = useState("");
+  const [otp, setOtp] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [until, setUntil] = useState(0);
+  const [retryAt, setRetryAt] = useState(0);
+  const [remaining, setRemaining] = useState(0);
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!requestId || !retryAt) return;
+    const tick = () => setSeconds(Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [requestId, retryAt]);
+  const active = Boolean(requestId);
+  useEffect(() => {
+    if (!requestId) return;
+    const timer = setTimeout(() => {
+      setId(""); setOtp(""); setNotice("Code expired. Request a new code.");
+    }, Math.max(0, until - Date.now()));
+    return () => clearTimeout(timer);
+  }, [requestId, until]);
+  async function submit(retry = false) {
+    if (busy || (retry && (!requestId || remaining < 1 || Date.now() < retryAt))) return;
+    if (requestId && Date.now() >= until) {
+      setId(""); setOtp(""); setNotice("Code expired. Request a new code."); return;
+    }
+    setBusy(true);
+    setNotice("");
+    try {
+      const { data, error } = await supabase.functions.invoke("mobile-otp", {
+        body: retry ? { action: "retry", requestId } : active ? { action: "verify", requestId, otp } : { action: "send", mobile }
+      });
+      if (error) {
+        const result = await error.context?.json?.().catch(() => null);
+        if (error.context?.status === 409) setId("");
+        setNotice(result?.error || "Verification unavailable. Please try later.");
+      } else if (retry && data?.resent) {
+        setRemaining(data.remaining);
+        setSeconds(60); setRetryAt(Date.now() + 60000);
+        setNotice("New SMS requested. Enter the latest code.");
+      } else if (!active && data?.requestId) {
+        setRemaining(2);
+        setSeconds(60); setRetryAt(Date.now() + 60000);
+        setId(data.requestId);
+        setUntil(Date.now() + 900000);
+        setNotice("SMS requested. Enter the six-digit code within 15 minutes.");
+      } else if (active && data?.verified === true) {
+        onVerified();
+      } else {
+        setNotice("Unable to confirm verification.");
+      }
+    } catch {
+      setNotice("Check your connection and try again.");
+    } finally {
+      setBusy(false); setOtp("");
+    }
+  }
+  return (
+    <div className="mt-3 space-y-2">
+      {(active || !hasMobile) && (
+        <input key={active ? "otp" : "mobile"} type="text" inputMode="numeric"
+          autoComplete={active ? "one-time-code" : "tel-national"}
+          aria-label={active ? "SMS verification code" : "Indian mobile number"}
+          placeholder={active ? "6-digit SMS code" : "10-digit mobile number"}
+          className="w-full rounded-xl border border-slate-600 bg-slate-900 px-3 py-3 text-white"
+          value={active ? otp : mobile} disabled={busy}
+          onChange={e => (active ? setOtp : setMobile)(e.target.value.replace(/\D/g, "").slice(0,active ? 6 : 10))} />
+      )}
+      <button type="button" onClick={() => submit(false)}
+        disabled={busy || (active ? otp.length !== 6 : !hasMobile && !/^[6-9]\d{9}$/.test(mobile))}
+        className="rounded-xl bg-cyan-400 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-50">
+        {busy ? "Please wait…" : active ? "Verify OTP" : "Send OTP"}
+      </button>
+      {active && remaining > 0 && (
+        <button type="button" disabled={busy || seconds > 0} onClick={() => submit(true)}
+          className="ml-3 py-3 text-xs font-semibold text-cyan-300 disabled:text-slate-400">
+          {seconds > 0 ? "Resend in " + seconds + "s" : "Resend SMS"}
+        </button>
+      )}
+      <p className="text-xs leading-5 text-slate-400">Verify only your own number. Once verified, it cannot be changed.</p>
+      <p role="status" className="text-xs leading-5 text-slate-300">{notice}</p>
+    </div>
   );
 }
