@@ -934,8 +934,8 @@ export default function AdminLayout() {
   const currentPage =
     adminNavigation.find(
       (item) =>
-        item.path === location.pathname &&
-        (item.end || location.pathname === item.path)
+        item.path === location.pathname ||
+        (item.path === "/admin/withdrawals" && location.pathname.startsWith(item.path + "/"))
     ) || adminNavigation[0];
 
   return (
