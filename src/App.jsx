@@ -24,6 +24,20 @@ import AdminPersonalInfoRequests from "./components/AdminPersonalInfoRequests";
 import UserLayout from "./layouts/UserLayout";
 import AdminLayout from "./layouts/AdminLayout";
 
+function ProtectedUserRoute() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div role="status" className="flex min-h-screen items-center justify-center bg-[#040914] text-sm text-white/70">
+        Checking your session…
+      </div>
+    );
+  }
+
+  return user ? <Outlet /> : <Navigate to="/login" replace />;
+}
+
 function ProtectedAdminRoute({ children }) {
   const { user, loading, roleLoading, isAdmin } = useAuth();
 
@@ -82,56 +96,58 @@ export function App() {
       <Route path="/app/legal" element={<LegalCenterPage />} />
       <Route path="/app/legal/:slug" element={<PolicyDetailPage />} />
 
-      {/* Profile Personal Info */}
-      <Route
-        path="/app/profile/personal"
-        element={<PersonalInfoChangesPage />}
-      />
+      <Route element={<ProtectedUserRoute />}>
+        {/* Profile Personal Info */}
+        <Route
+          path="/app/profile/personal"
+          element={<PersonalInfoChangesPage />}
+        />
 
-      {/* Security & Personal Information */}
-      <Route
-        path="/security"
-        element={<Navigate to="/app/security" replace />}
-      />
+        {/* Security & Personal Information */}
+        <Route
+          path="/security"
+          element={<Navigate to="/app/security" replace />}
+        />
 
-      <Route
-        path="/app/security"
-        element={<SecurityAccountPage />}
-      />
+        <Route
+          path="/app/security"
+          element={<SecurityAccountPage />}
+        />
 
-      <Route
-        path="/app/security/personal-info"
-        element={<PersonalInfoChangesPage />}
-      />
+        <Route
+          path="/app/security/personal-info"
+          element={<PersonalInfoChangesPage />}
+        />
 
-      <Route
-        path="/app/security/sessions"
-        element={
-          <SecuritySessionsPrivacyPage initialSection="sessions" />
-        }
-      />
+        <Route
+          path="/app/security/sessions"
+          element={
+            <SecuritySessionsPrivacyPage initialSection="sessions" />
+          }
+        />
 
-      <Route
-        path="/app/security/alerts"
-        element={
-          <SecuritySessionsPrivacyPage initialSection="alerts" />
-        }
-      />
+        <Route
+          path="/app/security/alerts"
+          element={
+            <SecuritySessionsPrivacyPage initialSection="alerts" />
+          }
+        />
 
-      <Route
-        path="/app/security/privacy"
-        element={
-          <SecuritySessionsPrivacyPage initialSection="privacy" />
-        }
-      />
+        <Route
+          path="/app/security/privacy"
+          element={
+            <SecuritySessionsPrivacyPage initialSection="privacy" />
+          }
+        />
 
-      <Route
-        path="/app/security/delete-account"
-        element={<DeleteAccountPage />}
-      />
+        <Route
+          path="/app/security/delete-account"
+          element={<DeleteAccountPage />}
+        />
 
-      {/* User App Shell */}
-      <Route path="/app/*" element={<UserLayout />} />
+        {/* User App Shell */}
+        <Route path="/app/*" element={<UserLayout />} />
+      </Route>
 
       {/* Dedicated Admin Personal Info Requests */}
       <Route

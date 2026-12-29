@@ -39,7 +39,7 @@ html {
 
 body {
   margin: 0;
-  min-width: 320px;
+  min-width: min(320px, 100%);
   min-height: 100vh;
   background:
     radial-gradient(ellipse at 12% 0%, rgba(14, 165, 233, 0.14), transparent 40%),
