@@ -52,20 +52,8 @@ import {
    KYC CONFIGURATION
 ========================================= */
 
-/*
-  Enable only after deploying the
-  corresponding Supabase Edge Functions.
-
-  Required environment variable:
-
-  VITE_KYC_ENABLED=true
-
-  VITE_KYC_PROVIDER_ORIGIN must contain
-  the approved hosted verification origin.
-*/
-
-const KYC_ENABLED =
-  import.meta.env.VITE_KYC_ENABLED === "true";
+// Legacy direct PAN and face endpoints are not deployed. Hosted checks use server readiness.
+const KYC_ENABLED = false;
 
 const KYC_PROVIDER_ORIGIN =
   import.meta.env.VITE_KYC_PROVIDER_ORIGIN || "";
@@ -120,6 +108,9 @@ const itemVariants = {
 
 function StatusBadge({ status }) {
   const statuses = {
+    requested: { label: "Request received", icon: Clock3, style: "border-sky-400/25 bg-sky-400/10 text-sky-300" },
+    acknowledged: { label: "Acknowledged", icon: Check, style: "border-sky-400/25 bg-sky-400/10 text-sky-300" },
+    initial: { label: "Not started", icon: Clock3, style: "border-slate-400/25 bg-slate-400/10 text-slate-300" },
     verified: {
       label: "Verified",
       icon: BadgeCheck,
@@ -426,7 +417,47 @@ function KYCContent({ userId }) {
     useState("unavailable");
 
   const [statusLoading, setStatusLoading] =
-    useState(KYC_ENABLED);
+    useState(true);
+  const [ticket, setTicket] = useState(null);
+  const [providerReady, setProviderReady] = useState(false);
+  const statusSeq = useRef(0);
+
+  async function changeTicket(action) {
+    if (busy || statusLoading) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { error } = await supabase.rpc("spl_kyc_self", { p_action: action });
+      if (error) throw error;
+      await loadKYCStatus();
+    } catch {
+      setError("Could not confirm your request. Refresh before retrying.");
+    } finally { setBusy(false); }
+  }
+
+  async function openHostedCheck(action) {
+    if (busy || !providerReady || (action === "start" && !panConsent)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { data, error } = await supabase.functions.invoke("kyc-cashfree", {
+        body: { action, consent: action === "start" && panConsent }
+      });
+      if (error) throw error;
+      await loadKYCStatus();
+      if (!mountedRef.current || !data?.link) return;
+      const link = new URL(data.link);
+      if (link.origin !== "https://forms.cashfree.com" || link.username || link.password ||
+          !link.pathname.startsWith("/verification/")) throw new Error();
+      window.location.assign(link.href);
+    } catch (error) {
+      await loadKYCStatus();
+      const code = error?.context?.status;
+      setError(code === 409 ? "Check your verified mobile number and refresh your request."
+        : code === 429 ? "Please wait before retrying. New checks are limited to one per day."
+        : "Cashfree could not confirm the check. Refresh your status before retrying.");
+    } finally { setBusy(false); }
+  }
 
   const [busy, setBusy] =
     useState(false);
@@ -496,8 +527,8 @@ function KYCContent({ userId }) {
   ========================================= */
 
   async function loadKYCStatus() {
+    const seq = ++statusSeq.current;
     if (
-      !KYC_ENABLED ||
       !isSupabaseConfigured ||
       !supabase
     ) {
@@ -512,12 +543,8 @@ function KYCContent({ userId }) {
       const {
         data,
         error: apiError,
-      } = await supabase.functions.invoke(
-        "kyc-status",
-        {
-          body: {},
-        }
-      );
+      } = await supabase.rpc("spl_kyc_self", { p_action: "status" });
+      if (seq !== statusSeq.current) return;
 
       if (!mountedRef.current) {
         return;
@@ -533,6 +560,7 @@ function KYCContent({ userId }) {
         );
       }
 
+      setTicket(data);
       const allowedStatuses = [
         "verified",
         "pending",
@@ -590,6 +618,8 @@ function KYCContent({ userId }) {
         return;
       }
 
+      if (seq !== statusSeq.current) return;
+      setTicket(null);
       setPanStatus("unavailable");
       setFaceStatus("unavailable");
 
@@ -600,7 +630,7 @@ function KYCContent({ userId }) {
         "Unable to retrieve verification status. Please try again."
       );
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && seq === statusSeq.current) {
         setStatusLoading(false);
       }
     }
@@ -614,6 +644,12 @@ function KYCContent({ userId }) {
     mountedRef.current = true;
 
     loadKYCStatus();
+    let active = true;
+    if (supabase && window.location.origin === "https://splleadx.vercel.app") {
+      supabase.functions.invoke("kyc-cashfree", { body: { action: "availability" } })
+        .then(({ data, error }) => { if (active) setProviderReady(!error && data?.ready === true); })
+        .catch(() => { if (active) setProviderReady(false); });
+    }
 
     function handleVisibilityChange() {
       if (document.hidden) {
@@ -636,7 +672,9 @@ function KYCContent({ userId }) {
     );
 
     return () => {
+      active = false;
       mountedRef.current = false;
+      statusSeq.current += 1;
 
       stopCamera();
 
@@ -1061,9 +1099,7 @@ function KYCContent({ userId }) {
           type="button"
           onClick={loadKYCStatus}
           disabled={
-            statusLoading ||
-            busy ||
-            !KYC_ENABLED
+            statusLoading || busy
           }
           aria-label="Refresh KYC status"
           className="
@@ -1139,7 +1175,9 @@ function KYCContent({ userId }) {
                   ? "verified"
                   : panVerified
                   ? faceStatus
-                  : panStatus
+                  : panStatus !== "required" ? panStatus
+                  : !ticket?.request_id ? "initial"
+                  : ticket.acknowledged_at ? "acknowledged" : "requested"
               }
             />
           )}
@@ -1176,7 +1214,7 @@ function KYCContent({ userId }) {
           />
         </div>
 
-        {panStatus !== "unavailable" &&
+        {ticket?.request_id && panStatus !== "unavailable" &&
           !statusLoading && (
             <div className="mt-6">
               <div className="mb-2 flex items-center justify-between text-xs">
@@ -1211,14 +1249,25 @@ function KYCContent({ userId }) {
 
       {/* SERVICE STATUS */}
 
-      {!KYC_ENABLED && (
-        <MessageBox type="warning">
-          Verification services are currently
-          unavailable. You can check the PAN
-          format and preview your camera.
-          No identity information will be
-          submitted.
-        </MessageBox>
+      {ticket && !kycVerified && (
+        <section className="space-y-3 rounded-3xl border border-emerald-400/20 bg-[#0b2030] p-5">
+          <h2 className="font-bold" role="status">
+            {!ticket.request_id ? "Start your KYC request" : ticket.acknowledged_at ? "Request acknowledged" : "Request received"}
+          </h2>
+          <p className="text-sm leading-6 text-slate-300">
+            {ticket.request_id ? "Reference " + ticket.request_id.slice(0, 8).toUpperCase() + " · " +
+              new Date(ticket.requested_at).toLocaleDateString("en-IN") :
+              "Send your account ID to the SPL LEADX team to request verification. No PAN or photo is needed for this step."}
+          </p>
+          {!providerReady && <p className="text-xs leading-5 text-amber-200">Cashfree PAN checks are not available yet. You can track your request here. Your identity remains unverified.</p>}
+          {!ticket.request_id ? (
+            <button type="button" disabled={busy || statusLoading} onClick={() => changeTicket("request")}
+              className="w-full rounded-xl bg-emerald-400 px-4 py-3 font-bold text-slate-950 disabled:opacity-50">Request KYC</button>
+          ) : panStatus === "required" && (
+            <button type="button" disabled={busy || statusLoading} className="py-2 text-xs text-slate-300 underline"
+              onClick={() => changeTicket("cancel")}>Cancel request</button>
+          )}
+        </section>
       )}
 
       {error && (
@@ -1268,7 +1317,7 @@ function KYCContent({ userId }) {
             </div>
           </div>
 
-          <StatusBadge status={panStatus} />
+          <StatusBadge status={!providerReady && panStatus === "required" ? "unavailable" : panStatus} />
         </div>
 
         <AnimatePresence mode="wait">
@@ -1313,6 +1362,20 @@ function KYCContent({ userId }) {
                 )}
               </div>
             </motion.div>
+          ) : ticket?.request_id && providerReady ? (
+            <div className="mt-5 space-y-4">
+              {panStatus !== "pending" && (
+                <label className="flex items-start gap-3 text-sm leading-6">
+                  <input type="checkbox" checked={panConsent} onChange={e=>setPanConsent(e.target.checked)} className="mt-1" />
+                  I consent to sharing my verified mobile number with Cashfree for a hosted PAN check. I will enter my PAN on Cashfree.
+                </label>
+              )}
+              <button type="button" disabled={busy || statusLoading || (panStatus !== "pending" && !panConsent)}
+                onClick={() => openHostedCheck(panStatus === "pending" ? "refresh" : "start")}
+                className="min-h-12 w-full rounded-xl bg-emerald-400 px-4 font-bold text-slate-950 disabled:opacity-40">
+                {panStatus === "pending" ? "Check status or resume" : "Continue to Cashfree"}
+              </button>
+            </div>
           ) : panStatus === "pending" ? (
             <div className="mt-5">
               <MessageBox type="info">
@@ -1320,6 +1383,8 @@ function KYCContent({ userId }) {
                 review. Refresh your status later.
               </MessageBox>
             </div>
+          ) : !KYC_ENABLED ? (
+            <p className="mt-4 text-sm leading-6 text-slate-300">When available, enter your PAN only on the secure Cashfree form. Never send it through support chat.</p>
           ) : (
             <motion.form
               key="pan-form"
@@ -1735,6 +1800,7 @@ function KYCContent({ userId }) {
               </div>
             )}
 
+            {!KYC_PROVIDER_ORIGIN && <p className="mt-3 text-center text-xs text-amber-200">Live face verification is not connected yet.</p>}
             {/* CAMERA CONTROLS */}
 
             <motion.button

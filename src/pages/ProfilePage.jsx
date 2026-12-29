@@ -32,6 +32,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 
+import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 
 import {
@@ -336,6 +337,8 @@ export default function ProfilePage() {
     loading,
   } = useAuth();
 
+  const [kyc, setKyc] = useState(null);
+
   const [profile, setProfile] = useState(null);
 
   const [profileLoading, setProfileLoading] =
@@ -357,6 +360,20 @@ export default function ProfilePage() {
 
   const [refreshKey, setRefreshKey] =
     useState(0);
+
+  useEffect(() => {
+    if (!user?.id || !supabase) return;
+    let active = true;
+    setKyc(null);
+    async function refresh() {
+      try {
+        const {data, error} = await supabase.rpc("spl_kyc_self", {p_action: "status"});
+        if (active) setKyc(!error && data?.user_id === user.id ? data : {error:true});
+      } catch { if (active) setKyc({error:true}); }
+    }
+    refresh();
+    return () => { active = false; };
+  }, [user?.id, refreshKey]);
 
   /* =========================================
      FETCH REAL USER PROFILE
@@ -971,7 +988,11 @@ export default function ProfilePage() {
             </h2>
 
             <p className="mt-1 text-xs text-slate-400">
-              Two-step KYC verification
+              {kyc?.error ? "Status unavailable" : kyc?.user_id !== user?.id ? "Checking status…" :
+                !kyc?.request_id ? "Not started" : kyc.face_status === "verified" && kyc.pan_status === "verified"
+                  ? "Identity verified" : kyc.pan_status === "verified" ? "PAN checked · Face check pending"
+                  : kyc.pan_status === "pending" ? "PAN check in progress" : kyc.pan_status === "rejected" ? "PAN check unsuccessful"
+                  : kyc.acknowledged_at ? "Request acknowledged" : "Request received"}
             </p>
           </div>
         </div>
