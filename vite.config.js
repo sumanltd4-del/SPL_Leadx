@@ -26,7 +26,33 @@ export default defineConfig({
 
   plugins: [
     react(),
-    tailwindcss()
+    tailwindcss(),
+    // Render the actual preview at phone widths without exposing a test page in production.
+    env.VERCEL_ENV === "preview" && {
+      name: "responsive-preview",
+      apply: "build",
+      generateBundle() {
+        const widths = [320, 360, 390, 430, 768];
+        this.emitFile({
+          type: "asset",
+          fileName: "screen-check.html",
+          source: `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPL Leadx · Screen check</title>
+<style>
+body{background:#101827;color:white;font:16px system-ui;text-align:center}
+label{display:inline-block;padding:10px;cursor:pointer}
+iframe{display:block;height:82vh;margin:12px auto;border:0;outline:1px solid #52647b}
+${widths.map(w => '#w'+w+':checked ~ iframe{width:'+w+'px}').join('\\n')}
+</style></head><body>
+${widths.map(w => '<input type="radio" name="width" id="w'+w+'" '+(w===390?'checked':'')+'><label for="w'+w+'">'+w+' px</label>').join('')}
+<iframe title="Admin preview" src="/admin"></iframe>
+</body></html>`,
+        });
+      },
+    }
   ],
 
   server: {
