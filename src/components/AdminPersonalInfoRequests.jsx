@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -39,26 +39,38 @@ export default function AdminPersonalInfoRequests() {
   const [busyId, setBusyId] = useState("");
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
-  async function loadRequests() {
+  const latestLoad = useRef(0);
+  const saving = useRef(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  async function loadRequests(success = "") {
+    const sequence = ++latestLoad.current;
     setLoading(true);
-    setFeedback({ type: "", text: "" });
+    setLoadFailed(false);
+    setFeedback({ type: "success", text: success });
     try {
       const { data, error } = await fetchAdminChangeRequests(filterStatus);
-      if (error) {
-        setFeedback({
-          type: "error",
-          text: error.message || "Failed to load change requests.",
-        });
-        return;
-      }
+      if (sequence !== latestLoad.current) return;
+      if (error) throw error;
       setRequests(data || []);
+    } catch {
+      if (sequence !== latestLoad.current) return;
+      setRequests([]);
+      setLoadFailed(true);
+      setFeedback({
+        type: "error",
+        text: success
+          ? success + " List refresh failed. Try Refresh."
+          : "Could not load requests. Try Refresh.",
+      });
     } finally {
-      setLoading(false);
+      if (sequence === latestLoad.current) setLoading(false);
     }
   }
 
   useEffect(() => {
     loadRequests();
+    return () => { latestLoad.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterStatus]);
 
@@ -82,7 +94,10 @@ export default function AdminPersonalInfoRequests() {
   }
 
   async function handleDecision(requestId, decision) {
-    const note = (notesById[requestId] || "").trim();
+    if (saving.current || loading) return;
+    const request = requests.find((row) => row.id === requestId);
+    if (!request || ["approved", "rejected"].includes(request.status)) return;
+    const note = (notesById[requestId] ?? request.admin_note ?? "").trim();
     if (decision === "reject" && !note) {
       setFeedback({
         type: "error",
@@ -91,10 +106,11 @@ export default function AdminPersonalInfoRequests() {
       return;
     }
 
+    saving.current = true;
     setBusyId(requestId);
     setFeedback({ type: "", text: "" });
     try {
-      const { error } = await reviewChangeRequestAsAdmin({
+      const { data, error } = await reviewChangeRequestAsAdmin({
         requestId,
         decision,
         adminNote: note || null,
@@ -108,12 +124,21 @@ export default function AdminPersonalInfoRequests() {
         return;
       }
 
-      setFeedback({
-        type: "success",
-        text: `Request updated (${decision.replace("_", " ")}).`,
+      if (data?.request_id !== requestId || !data.status) {
+        throw new Error("Unexpected review response");
+      }
+      setNotesById((prev) => {
+        const next = { ...prev };
+        delete next[requestId];
+        return next;
       });
-      await loadRequests();
+      await loadRequests(
+        `${data.request_code || "Request"} updated to ${STATUS_LABEL[data.status] || data.status}.`
+      );
+    } catch {
+      setFeedback({ type: "error", text: "Decision unconfirmed. Refresh before retrying." });
     } finally {
+      saving.current = false;
       setBusyId("");
     }
   }
@@ -135,7 +160,8 @@ export default function AdminPersonalInfoRequests() {
 
         <button
           type="button"
-          onClick={loadRequests}
+          disabled={loading || Boolean(busyId)}
+          onClick={() => loadRequests()}
           className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-bold text-slate-200 hover:border-emerald-400/40"
         >
           <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
@@ -156,7 +182,14 @@ export default function AdminPersonalInfoRequests() {
           <button
             key={tab.key}
             type="button"
-            onClick={() => setFilterStatus(tab.key)}
+            aria-pressed={filterStatus === tab.key}
+            disabled={Boolean(busyId)}
+            onClick={() => {
+              if (filterStatus === tab.key) return;
+              latestLoad.current += 1;
+              setLoading(true);
+              setFilterStatus(tab.key);
+            }}
             className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
               filterStatus === tab.key
                 ? "bg-emerald-400 text-slate-950"
@@ -169,7 +202,7 @@ export default function AdminPersonalInfoRequests() {
       </div>
 
       {feedback.text && (
-        <div
+        <div role={feedback.type === "error" ? "alert" : "status"}
           className={`flex items-start gap-2 rounded-2xl border p-3 text-xs font-bold ${
             feedback.type === "error"
               ? "border-rose-400/40 bg-rose-500/15 text-rose-200"
@@ -190,14 +223,14 @@ export default function AdminPersonalInfoRequests() {
           <div className="h-28 animate-pulse rounded-2xl bg-[#040d1d]" />
           <div className="h-28 animate-pulse rounded-2xl bg-[#040d1d]" />
         </div>
-      ) : requests.length === 0 ? (
+      ) : loadFailed ? null : requests.length === 0 ? (
         <p className="rounded-2xl border border-white/10 bg-[#040d1d] p-5 text-xs text-slate-400">
           No change requests found for the selected filter.
         </p>
       ) : (
         <div className="space-y-4">
           {requests.map((req) => {
-            const isBusy = busyId === req.id;
+            const isBusy = Boolean(busyId) || ["approved", "rejected"].includes(req.status);
             return (
               <div
                 key={req.id}
@@ -254,6 +287,7 @@ export default function AdminPersonalInfoRequests() {
                   <div>
                     <button
                       type="button"
+                      disabled={Boolean(busyId)}
                       onClick={() => handleOpenDocument(req.supporting_doc_path)}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/35 bg-sky-400/10 px-3 py-1.5 text-[11px] font-bold text-sky-200 hover:bg-sky-400/20"
                     >
@@ -266,6 +300,7 @@ export default function AdminPersonalInfoRequests() {
 
                 <div>
                   <input
+                    disabled={isBusy}
                     type="text"
                     value={notesById[req.id] ?? req.admin_note ?? ""}
                     onChange={(e) =>
