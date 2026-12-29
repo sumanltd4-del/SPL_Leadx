@@ -143,6 +143,12 @@ const adminNavigation = [
     group: "SYSTEM",
   },
   {
+    label: "Fraud Monitor",
+    path: "/admin/monitor",
+    icon: ShieldCheck,
+    group: "SYSTEM",
+  },
+  {
     label: "Security & Account",
     path: "/admin/security",
     icon: Lock,
@@ -327,6 +333,7 @@ function AdminOverview() {
   const quickLinks = [
     { title: "KYC Requests", desc: "Track PAN and face checks", path: "/admin/kyc", icon: ShieldCheck },
     { title: "Analytics", desc: "View performance and earnings", path: "/admin/analytics", icon: BarChart3 },
+    { title: "Fraud Monitor", desc: "Review withdrawal signals and status history", path: "/admin/monitor", icon: ShieldCheck },
     { title: "Activity Logs", desc: "Review events and data export requests", path: "/admin/logs", icon: Activity },
     {
       title: "Campaign Management",
@@ -547,6 +554,7 @@ function AdminSecurityOverview() {
         </p>
 
         <div className="mt-5 flex flex-wrap gap-3">
+          <NavLink to="/admin/monitor" className="rounded-xl border border-yellow-300/30 px-4 py-3 text-xs font-bold text-yellow-200">Fraud Monitor</NavLink>
           <NavLink
             to="/admin/identity-requests"
             className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-yellow-300 to-amber-500 px-4 py-2.5 text-xs font-extrabold text-black"
@@ -591,8 +599,9 @@ function ActivityResults({ source, page, onPage }) {
       try {
         const start = page * logPageSize;
         const columns = ["id", timeField, source.event, source.detail].filter(Boolean);
-        const { data, error } = await supabase
-          .from(source.table)
+        const { data, error } = source.table === "security_audit_logs"
+          ? await supabase.rpc("spl_admin_monitor", {p_view: "security", p_offset: start}).abortSignal(controller.signal)
+          : await supabase.from(source.table)
           .select(columns.join(","))
           .order(timeField, { ascending: false })
           .order("id", { ascending: false })
@@ -668,8 +677,97 @@ function AdminActivityLogs() {
           </button>
         ))}
       </div>
+      {source.table === "security_audit_logs" && <p className="text-xs text-slate-400">Member-reported security events. Review these alongside server records.</p>}
       <ActivityResults key={[source.table, page, revision].join("-")} source={source} page={page} onPage={setPage} />
     </section>
+  );
+}
+
+function AdminMonitor() {
+  const [view, setView] = useState("flags");
+  const [page, setPage] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const action = "rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold hover:bg-white/5 disabled:opacity-40";
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-xl font-bold"><ShieldCheck className="text-yellow-300" /> Fraud Monitor</h2>
+        <button className={action} onClick={() => setRevision(r => r + 1)}>Refresh</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {["flags", "history"].map(id => (
+          <button key={id} aria-pressed={view === id} onClick={() => {setPage(0); setView(id);}}
+            className={action + (view === id ? " bg-yellow-400/15 text-yellow-200" : "")}>
+            {id === "flags" ? "Review queue" : "Withdrawal history"}
+          </button>
+        ))}
+        <NavLink className="px-3 py-2 text-sm text-sky-300" to="/admin/logs">Activity logs →</NavLink>
+      </div>
+      <p className="max-w-3xl text-sm leading-6 text-slate-300">
+        {view === "flags"
+          ? "Review open requests when a member has 3+ requests in 24 hours, 2+ refunds in 7 days, or a linked bank approved within 24 hours before the request. These signals do not establish fraud or block payments."
+          : "New requests and status changes recorded since monitoring began. Times shown in IST."}
+      </p>
+      <MonitorRows key={[view,page,revision].join("-")} view={view} page={page} onPage={setPage} action={action} />
+    </section>
+  );
+}
+
+function MonitorRows({view, page, onPage, action}) {
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function read() {
+      try {
+        const {data, error} = await supabase.rpc("spl_admin_monitor", {
+          p_view: view, p_offset: page * logPageSize
+        }).abortSignal(controller.signal);
+        if (error || !Array.isArray(data)) throw new Error();
+        if (!controller.signal.aborted) setResult({rows:data});
+      } catch {
+        if (!controller.signal.aborted) setResult({failed:true});
+      }
+    }
+    read();
+    return () => controller.abort();
+  }, [view,page]);
+  if (!result) return <p role="status">Loading records…</p>;
+  if (result.failed) return <p role="alert" className="text-rose-300">Records unavailable. Check access and try Refresh.</p>;
+  const {rows} = result;
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.02] px-4 sm:px-6">
+      {!rows.length && <p role="status" className="py-8 text-slate-300">
+        {page ? "No records on this page." : view === "flags" ? "No open requests match these rules." : "No withdrawal events recorded yet."}
+      </p>}
+      <ol className="divide-y divide-white/10">
+        {rows.slice(0, logPageSize).map(row => (
+          <li key={row.id ?? row.request_id} className="flex flex-wrap items-center justify-between gap-4 py-5">
+            <div className="min-w-0 space-y-2">
+              <p className="break-words font-bold">
+                {row.member_code || "Member ID unavailable"} · {view === "flags"
+                  ? "₹" + Number(row.amount).toLocaleString("en-IN") + " · " + row.status
+                  : (row.previous_status || "Created") + " → " + row.status}
+              </p>
+              {view === "flags" ? (
+                <div className="flex flex-wrap gap-2 text-xs font-medium text-amber-200">
+                  {row.requests_24h >= 3 && <span>{row.requests_24h} requests in 24h</span>}
+                  {row.refunds_7d >= 2 && <span>{row.refunds_7d} refunds in 7d</span>}
+                  {row.recent_bank && <span>Newly approved bank</span>}
+                </div>
+              ) : <p className="text-sm text-slate-300">{row.actor_type} {row.actor_code}</p>}
+              <p className="break-all text-xs text-slate-400">Request {row.request_id}</p>
+              <time className="block text-xs text-slate-400">{logDate.format(new Date(row.created_at))} IST</time>
+            </div>
+            <NavLink to={"/admin/withdrawals/" + row.request_id} className="rounded-xl border border-yellow-400/25 px-4 py-3 text-sm font-bold text-yellow-200">Open request →</NavLink>
+          </li>
+        ))}
+      </ol>
+      <div className="flex items-center justify-between gap-2 border-t border-white/10 py-4">
+        <button className={action} disabled={!page} onClick={() => onPage(page-1)}>Previous</button>
+        <span className="text-xs text-slate-300">Page {page+1}</span>
+        <button className={action} disabled={rows.length <= logPageSize} onClick={() => onPage(page+1)}>Next</button>
+      </div>
+    </div>
   );
 }
 
@@ -796,6 +894,8 @@ function AdminRoutes() {
       />
 
       <Route path="kyc" element={<AdminKyc />} />
+      <Route path="monitor" element={<AdminMonitor />} />
+      <Route path="withdrawals/:requestId" element={<WithdrawalsPage />} />
       <Route path="logs" element={<AdminActivityLogs />} />
 
       <Route
@@ -834,8 +934,8 @@ export default function AdminLayout() {
   const currentPage =
     adminNavigation.find(
       (item) =>
-        item.path === location.pathname &&
-        (item.end || location.pathname === item.path)
+        item.path === location.pathname ||
+        (item.path === "/admin/withdrawals" && location.pathname.startsWith(item.path + "/"))
     ) || adminNavigation[0];
 
   return (

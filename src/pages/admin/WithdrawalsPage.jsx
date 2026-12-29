@@ -1,4 +1,5 @@
 
+import { Link, useParams } from "react-router-dom";
 import React, {
   useCallback,
   useEffect,
@@ -158,6 +159,11 @@ function SummaryCard({ title, value, icon: Icon, color }) {
 }
 
 export default function WithdrawalsPage() {
+  const { requestId } = useParams();
+  return <WithdrawalList key={requestId || "all"} requestId={requestId} />;
+}
+
+function WithdrawalList({ requestId }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -191,14 +197,19 @@ export default function WithdrawalsPage() {
       setError("");
 
       try {
-        const { data, error: fetchError } = await supabase
+        const query = supabase
           .from("withdrawal_requests")
           .select(
             "id, user_id, amount, payout_method, payout_details, status, payout_reference, admin_note, created_at, updated_at, paid_at, refunded_at"
           )
           .order("created_at", { ascending: false });
 
+        if (requestId) query.eq("id", requestId);
+        const { data, error: fetchError } = await query;
         if (fetchError) throw fetchError;
+        if (requestId && data?.length) {
+          setActiveTab(["pending","processing"].includes(data[0].status) ? "new" : "processed");
+        }
 
         setRequests(data || []);
       } catch (err) {
@@ -215,7 +226,7 @@ export default function WithdrawalsPage() {
         setRefreshing(false);
       }
     },
-    []
+    [requestId]
   );
 
   useEffect(() => {
@@ -492,6 +503,13 @@ export default function WithdrawalsPage() {
       transition={{ duration: 0.25 }}
       className="space-y-6 pb-10"
     >
+      {requestId && (
+        <div className="flex flex-wrap items-center gap-4 rounded-xl border border-yellow-300/20 bg-yellow-400/5 p-4 text-sm">
+          <Link to="/admin/monitor" className="font-bold text-yellow-300">← Fraud Monitor</Link>
+          <span>Showing one request only</span>
+          <Link to="/admin/withdrawals" className="text-sky-300 underline">All withdrawals</Link>
+        </div>
+      )}
       {/* Page heading */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
