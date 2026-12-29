@@ -117,6 +117,14 @@ export default function AdminPersonalInfoRequests() {
       });
 
       if (error) {
+        if (error.code === "P0001" && /already closed/i.test(error.message || "")) {
+          await loadRequests();
+          setFeedback({
+            type: "error",
+            text: "Another review has already closed this request. The list has been refreshed if available; check its current status before continuing.",
+          });
+          return;
+        }
         setFeedback({
           type: "error",
           text: error.message || "Could not update request decision.",
