@@ -544,8 +544,21 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <footer className="relative z-10 text-center text-[10px] tracking-wider text-slate-500">
-        SPL LEADX · FINTECH PARTNER ONBOARDING
+      <footer className="relative z-10 mx-auto mt-6 w-full max-w-2xl border-t border-white/10 pt-3 text-center">
+        <nav aria-label="Policies and support" className="flex flex-wrap justify-center gap-x-4">
+          {[
+            ["/legal/terms", "Terms & Conditions"],
+            ["/legal/privacy", "Privacy Policy"],
+            ["/legal/refunds", "Refunds & Cancellation"],
+            ["/legal/grievance", "Contact & Grievances"],
+            ["/legal", "All Policies"],
+          ].map(([to, label]) => (
+            <Link key={to} to={to} className="inline-flex min-h-11 items-center rounded text-xs font-medium text-slate-300 underline-offset-4 hover:text-emerald-300 hover:underline focus-visible:outline focus-visible:outline-emerald-300">
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <p className="mt-1 text-[10px] tracking-wider text-slate-400">SPL LEADX · FINTECH PARTNER ONBOARDING</p>
       </footer>
     </main>
   );

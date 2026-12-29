@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -32,6 +32,7 @@ const ICON_MAP = {
 
 export default function LegalCenterPage() {
   const navigate = useNavigate();
+  const legalBase = useLocation().pathname.startsWith("/app/") ? "/app/legal" : "/legal";
   const [query, setQuery] = useState("");
 
   const filteredPolicies = useMemo(() => {
@@ -62,7 +63,7 @@ export default function LegalCenterPage() {
         <div className="mb-5 flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => navigate(-1)}
+            onClick={() => legalBase === "/legal" ? navigate("/") : navigate(-1)}
             className="inline-flex items-center gap-2 rounded-xl border border-sky-400/25 bg-[#08152b]/90 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-emerald-400/50 hover:text-emerald-300"
           >
             <ArrowLeft size={16} />
@@ -160,7 +161,7 @@ export default function LegalCenterPage() {
                   transition={{ duration: 0.3, delay: idx * 0.04 }}
                 >
                   <Link
-                    to={policy.route}
+                    to={legalBase + "/" + policy.slug}
                     className={`group flex h-full flex-col justify-between rounded-2xl border p-5 backdrop-blur-xl transition-all duration-300 ${
                       isEmerald
                         ? "border-emerald-400/25 bg-gradient-to-br from-[#081b36]/90 to-[#040d1d]/95 hover:-translate-y-0.5 hover:border-emerald-400/60 hover:shadow-[0_12px_35px_rgba(16,185,129,0.14)]"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -37,6 +37,7 @@ const ICON_MAP = {
 export default function PolicyDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const legalBase = useLocation().pathname.startsWith("/app/") ? "/app/legal" : "/legal";
   const policy = getPolicyBySlug(slug);
 
   const [openSections, setOpenSections] = useState({});
@@ -64,7 +65,7 @@ export default function PolicyDetailPage() {
             The requested policy document could not be found.
           </p>
           <Link
-            to="/app/legal"
+            to={legalBase}
             className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-extrabold text-slate-950"
           >
             <ArrowLeft size={15} />
@@ -138,7 +139,7 @@ export default function PolicyDetailPage() {
         <div className="sticky top-2 z-20 mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-400/25 bg-[#061124]/90 px-3.5 py-2.5 backdrop-blur-xl print:hidden">
           <button
             type="button"
-            onClick={() => navigate("/app/legal")}
+            onClick={() => navigate(legalBase)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-bold text-slate-200 transition hover:border-emerald-400/50 hover:text-emerald-300"
           >
             <ArrowLeft size={15} />
@@ -310,7 +311,7 @@ export default function PolicyDetailPage() {
                 {relatedPolicies.map((rel) => (
                   <Link
                     key={rel.slug}
-                    to={rel.route}
+                    to={legalBase + "/" + rel.slug}
                     className="rounded-xl border border-sky-400/20 bg-white/[0.025] p-3 text-xs transition hover:border-emerald-400/50 hover:bg-emerald-400/5"
                   >
                     <p className="font-extrabold text-white">{rel.title}</p>
@@ -325,13 +326,13 @@ export default function PolicyDetailPage() {
 
           <div className="mt-7 flex flex-col gap-3 sm:flex-row print:hidden">
             <Link
-              to="/app/legal"
+              to={legalBase}
               className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-300 px-5 py-3.5 text-sm font-black text-slate-950 transition hover:brightness-105"
             >
               Back to Legal Center
             </Link>
             <Link
-              to="/app/legal/grievance"
+              to={legalBase + "/grievance"}
               className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-cyan-400/35 bg-cyan-400/10 px-5 py-3.5 text-sm font-bold text-cyan-200 transition hover:bg-cyan-400/20"
             >
               Contact &amp; Grievance
