@@ -1,4 +1,4 @@
--- Phase 2 access-settings review script (requires isolated auth and RLS tests).
+-- Phase 2 registration and maintenance gates; applied to production 2026-12-30.
 -- Intended semantics: registration off or maintenance on pauses NEW registrations;
 -- maintenance on pauses NEW lead submissions. Existing login, history, wallet reads,
 -- withdrawal, support, security and admin recovery remain available.

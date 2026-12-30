@@ -33,12 +33,12 @@ const DEFAULT_SETTINGS = [
   { key: "platform_tagline", label: "Platform Tagline", description: "Short description of your platform.", category: "platform", type: "text" },
   { key: "support_email", label: "Support Email", description: "Official support email address.", category: "platform", type: "email" },
   { key: "support_phone", label: "Support Phone", description: "Official support contact number.", category: "platform", type: "text" },
-  { key: "registration_enabled", label: "User Registration", description: "Allow new users to register.", category: "access", type: "boolean" },
-  { key: "maintenance_mode", label: "Maintenance Mode", description: "Enable platform maintenance mode.", category: "operations", type: "boolean" },
+  { key: "registration_enabled", label: "User Registration", description: "Allow new registrations when maintenance is off. Server enforced.", category: "access", type: "boolean" },
+  { key: "maintenance_mode", label: "Maintenance Mode", description: "Pause new registrations and lead submissions; existing accounts and wallets remain accessible.", category: "operations", type: "boolean" },
   { key: "maintenance_message", label: "Maintenance Message", description: "Message displayed during maintenance.", category: "operations", type: "text" },
-  { key: "email_notifications_enabled", label: "Email Notifications", description: "Enable platform email notifications.", category: "notifications", type: "boolean" },
-  { key: "in_app_notifications_enabled", label: "In-App Notifications", description: "Enable in-app notifications.", category: "notifications", type: "boolean" },
-  { key: "admin_approval_required", label: "Admin Approval", description: "Require admin approval for applicable operations.", category: "security", type: "boolean" },
+  { key: "email_notifications_enabled", label: "Email Notification Preference", description: "Optional email delivery preference. Provider integration is not verified; sign-in and security emails are unaffected.", category: "notifications", type: "boolean" },
+  { key: "in_app_notifications_enabled", label: "Optional In-App Notices", description: "Allow new general and announcement notices. Wallet, warning and system alerts remain enabled.", category: "notifications", type: "boolean" },
+  { key: "admin_approval_required", label: "Admin Approval Preference", description: "Approval configuration only. Financial and lead review safeguards remain mandatory.", category: "security", type: "boolean" },
 ];
 
 const SECTIONS = [
@@ -659,7 +659,7 @@ export default function AdminSettings() {
 
       <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-[#101827] p-4 text-xs leading-6 text-slate-300">
         <ShieldCheck size={19} className="mt-1 shrink-0 text-yellow-300" />
-        <p>These settings use protected Supabase RPCs. The controls save configuration; maintenance mode, registration, notifications and approvals must be enforced and verified separately in their corresponding workflows.</p>
+        <p>Registration, maintenance and optional general/announcement notices are server enforced. Maintenance pauses new registrations and lead submissions without disabling existing account or wallet access. Wallet, warning and system notices remain available. Optional email delivery is not verified, and mandatory admin approvals cannot be bypassed by configuration.</p>
       </div>
 
         {/* Audit History */}
