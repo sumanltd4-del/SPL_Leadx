@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
@@ -15,9 +15,11 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
+  X,
 } from "lucide-react";
 
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { isCampaignAvailable, formatCampaignReward, compareCampaigns } from "../lib/campaignAvailability.js";
 
 const listContainer = {
   hidden: { opacity: 0 },
@@ -47,8 +49,8 @@ function mapCampaign(row) {
     title: row.title || "Untitled Campaign",
     provider: row.provider || "SPL LEADX Partner",
     category: row.category || "Other",
-    reward: Number(row.reward_amount) || 0,
-    rewardType: row.reward_type || "fixed",
+    reward: row.reward_amount,
+    rewardType: row.reward_type,
     description:
       row.short_description ||
       row.full_description ||
@@ -57,19 +59,17 @@ function mapCampaign(row) {
       row.eligibility ||
       "Please check the partner eligibility requirements before applying.",
     isLive: row.status === "live",
+    status: row.status,
+    visibility: row.visibility,
+    start_date: row.start_date,
+    end_date: row.end_date,
     isFeatured: Boolean(row.featured),
     isTopOffer: Boolean(row.top_offer),
     isNew: Boolean(row.is_new),
     bannerUrl: row.banner_url || "",
     logoUrl: row.logo_url || "",
     duration: row.duration || "Varies",
-    startDate: row.start_date || null,
-    endDate: row.end_date || null,
   };
-}
-
-function formatReward(amount) {
-  return `₹${Number(amount || 0).toLocaleString("en-IN")}`;
 }
 
 function LiveBadge({ isLive }) {
@@ -159,7 +159,7 @@ function CampaignCard({ campaign, onSelect }) {
             </div>
 
             <div className="min-w-0 flex-1">
-              <h3 className="truncate text-sm font-extrabold text-white sm:text-base">
+              <h3 className="line-clamp-2 text-sm font-extrabold text-white sm:text-base">
                 {campaign.title}
               </h3>
               <p className="truncate text-[11px] text-slate-400">
@@ -197,10 +197,10 @@ function CampaignCard({ campaign, onSelect }) {
       <div className="flex items-center justify-between gap-2 border-t border-sky-300/15 bg-black/20 px-3.5 py-3 sm:px-4">
         <div className="min-w-0">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Your reward
+            Reward · subject to approval
           </p>
-          <p className="truncate text-xl font-black tracking-tight text-emerald-300 sm:text-2xl">
-            {formatReward(campaign.reward)}
+          <p className="break-words text-lg font-black tracking-tight text-emerald-300 sm:text-2xl">
+            {formatCampaignReward(campaign.reward, campaign.rewardType)}
           </p>
         </div>
 
@@ -225,8 +225,16 @@ export default function TasksPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
+  const [offerFilter, setOfferFilter] = useState("all");
+  const [sort, setSort] = useState("latest");
+  const [now, setNow] = useState(Date.now);
+  const [checkedAt, setCheckedAt] = useState(null);
+  const request = useRef(null);
 
   const fetchCampaigns = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     if (!isSupabaseConfigured || !supabase) {
       setError(
         "Supabase is not configured. Please check your environment variables."
@@ -243,41 +251,57 @@ export default function TasksPage() {
       const { data, error: fetchError } = await supabase
         .from("campaigns")
         .select(
-          "id, task_code, campaign_code, title, provider, category, reward_amount, reward_type, short_description, full_description, eligibility, status, featured, top_offer, is_new, banner_url, logo_url, duration, start_date, end_date, created_at"
+          "id, task_code, campaign_code, title, provider, category, reward_amount, reward_type, short_description, full_description, eligibility, status, visibility, featured, top_offer, is_new, banner_url, logo_url, duration, start_date, end_date, created_at"
         )
         .eq("status", "live")
-        .order("created_at", { ascending: false });
+        .eq("visibility", "all")
+        .order("created_at", { ascending: false })
+        .abortSignal(controller.signal);
 
       if (fetchError) throw fetchError;
 
-      setCampaigns((data || []).map(mapCampaign));
+      if (!Array.isArray(data)) throw new Error("Invalid campaign response.");
+      if (controller.signal.aborted) return;
+      setCampaigns(data.filter((row) => row?.id).map(mapCampaign));
+      const checked = Date.now();
+      setNow(checked);
+      setCheckedAt(checked);
     } catch (err) {
-      console.error("Tasks campaign fetch error:", err);
+      if (controller.signal.aborted) return;
       setError(
         err?.message || "Unable to load campaigns. Please try again."
       );
       setCampaigns([]);
+      setCheckedAt(null);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchCampaigns();
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => { request.current?.abort(); window.clearInterval(timer); };
   }, [fetchCampaigns]);
 
+  const availableCampaigns = useMemo(() => campaigns.filter((campaign) => isCampaignAvailable(campaign, now)), [campaigns, now]);
+
   const categories = useMemo(() => {
-    const available = campaigns
+    const available = availableCampaigns
       .map((campaign) => campaign.category)
       .filter(Boolean);
 
     return ["All", ...new Set(available)];
-  }, [campaigns]);
+  }, [availableCampaigns]);
+
+  useEffect(() => {
+    if (!categories.includes(activeCategory)) setActiveCategory("All");
+  }, [categories, activeCategory]);
 
   const filteredCampaigns = useMemo(() => {
     const searchText = search.toLowerCase().trim();
 
-    return campaigns.filter((campaign) => {
+    return availableCampaigns.filter((campaign) => {
       const matchesCategory =
         activeCategory === "All" ||
         campaign.category === activeCategory;
@@ -290,17 +314,15 @@ export default function TasksPage() {
         campaign.taskCode.toLowerCase().includes(searchText) ||
         campaign.campaignCode.toLowerCase().includes(searchText);
 
-      return matchesCategory && matchesSearch;
-    });
-  }, [campaigns, search, activeCategory]);
+      const matchesOffer = offerFilter === "all" || (offerFilter === "featured" && campaign.isFeatured)
+        || (offerFilter === "top" && campaign.isTopOffer) || (offerFilter === "new" && campaign.isNew);
+      return matchesCategory && matchesSearch && matchesOffer;
+    }).sort((left, right) => compareCampaigns(left, right, sort));
+  }, [availableCampaigns, search, activeCategory, offerFilter, sort]);
 
-  const featuredCount = campaigns.filter(
-    (item) => item.isFeatured
-  ).length;
-
-  const liveCount = campaigns.filter(
-    (item) => item.isLive
-  ).length;
+  const featuredCount = availableCampaigns.filter((item) => item.isFeatured).length;
+  const topCount = availableCampaigns.filter((item) => item.isTopOffer).length;
+  const resetFilters = () => { setSearch(""); setActiveCategory("All"); setOfferFilter("all"); setSort("latest"); };
 
   const openCampaign = useCallback(
     (campaign) => {
@@ -309,6 +331,7 @@ export default function TasksPage() {
         return;
       }
 
+      if (!isCampaignAvailable(campaign)) { setNow(Date.now()); return; }
       navigate(`/app/tasks/${campaign.databaseId}`);
     },
     [navigate]
@@ -344,10 +367,10 @@ export default function TasksPage() {
             <BriefcaseBusiness className="h-4 w-4" />
           </div>
           <p className="mt-2.5 text-xl font-black text-white sm:text-2xl">
-            {campaigns.length}
+            {loading || error ? "—" : availableCampaigns.length}
           </p>
           <p className="text-[10px] font-semibold text-slate-400">
-            Campaigns
+            Open campaigns
           </p>
         </div>
 
@@ -356,7 +379,7 @@ export default function TasksPage() {
             <Star className="h-4 w-4" />
           </div>
           <p className="mt-2.5 text-xl font-black text-white sm:text-2xl">
-            {featuredCount}
+            {loading || error ? "—" : featuredCount}
           </p>
           <p className="text-[10px] font-semibold text-slate-400">
             Featured
@@ -368,10 +391,10 @@ export default function TasksPage() {
             <CheckCircle2 className="h-4 w-4 text-emerald-300" />
           </div>
           <p className="mt-2.5 text-xl font-black text-white sm:text-2xl">
-            {liveCount}
+            {loading || error ? "—" : topCount}
           </p>
           <p className="text-[10px] font-semibold text-slate-400">
-            Live Now
+            Top offers
           </p>
         </div>
       </div>
@@ -380,20 +403,36 @@ export default function TasksPage() {
         <Search className="h-4 w-4 shrink-0 text-slate-400" />
         <input
           type="search"
+          aria-label="Search campaigns"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search campaigns or Task ID..."
           className="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-500 sm:text-sm"
         />
-        <Filter className="h-4 w-4 shrink-0 text-emerald-300" />
+        {search && <button aria-label="Clear search" type="button" onClick={() => setSearch("")} className="rounded-lg p-1 text-slate-300"><X size={17} /></button>}
       </div>
 
-      <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
+      <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+        <label className="min-w-0 text-xs font-semibold text-slate-400">
+          <Filter size={13} className="mr-1 inline" /> Offer filter
+          <select value={offerFilter} onChange={(event) => setOfferFilter(event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#081526] px-3 py-3 text-sm text-white">
+            <option value="all">All offers</option><option value="featured">Featured</option><option value="top">Top offers</option><option value="new">New</option>
+          </select>
+        </label>
+        <label className="min-w-0 text-xs font-semibold text-slate-400">Sort by
+          <select value={sort} onChange={(event) => setSort(event.target.value)} className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#081526] px-3 py-3 text-sm text-white">
+            <option value="latest">Newest first</option><option value="featured">Featured first</option><option value="reward">Highest fixed reward</option>
+          </select>
+        </label>
+        <button type="button" onClick={resetFilters} className="self-end rounded-xl border border-white/15 px-4 py-3 text-xs font-semibold text-slate-200">Reset filters</button>
+      </div>
+      <div className="mb-5 flex flex-wrap gap-2">
         {categories.map((category) => (
           <button
             type="button"
             key={category}
             onClick={() => setActiveCategory(category)}
+            aria-pressed={activeCategory === category}
             className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
               activeCategory === category
                 ? "bg-gradient-to-r from-green-400 to-emerald-500 text-slate-950 shadow-[0_0_16px_rgba(34,197,94,0.3)]"
@@ -410,10 +449,14 @@ export default function TasksPage() {
           Available Campaigns
         </h2>
         <span className="text-xs font-semibold text-slate-400">
-          {filteredCampaigns.length} results
+          {loading || error ? "—" : filteredCampaigns.length + " results"}
         </span>
       </div>
 
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+        <p role="status">{loading ? "Loading availability…" : error ? "Availability could not be verified." : checkedAt ? "Checked " + new Date(checkedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) + " IST" : ""}</p>
+        <button type="button" onClick={fetchCampaigns} disabled={loading} className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-emerald-300 disabled:opacity-50"><RefreshCw size={14} /> Refresh</button>
+      </div>
       {loading ? (
         <div className="spl-panel rounded-3xl px-5 py-12 text-center">
           <RefreshCw className="mx-auto mb-3 h-7 w-7 animate-spin text-emerald-300" />
@@ -464,10 +507,11 @@ export default function TasksPage() {
             No campaigns found
           </h3>
           <p className="mt-1.5 text-xs text-slate-400">
-            {campaigns.length === 0
+            {availableCampaigns.length === 0
               ? "New live campaigns will appear here when available."
               : "Try another search or category."}
           </p>
+          {availableCampaigns.length > 0 && <button type="button" onClick={resetFilters} className="spl-cta-emerald mt-4 rounded-xl px-4 py-2.5 text-xs">Clear filters</button>}
         </div>
       )}
 
