@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -24,27 +24,7 @@ import {
 
 import { supabase } from "../lib/supabase";
 
-const formatCurrency = (value) => {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number(value || 0));
-};
-
-const formatDate = (value) => {
-  if (!value) return "Not specified";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "Not specified";
-
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-};
+import { isCampaignAvailable, formatCampaignReward, safeCampaignUrl, formatCampaignDate } from "../lib/campaignAvailability.js";
 
 const parseList = (value) => {
   if (Array.isArray(value)) return value;
@@ -68,7 +48,15 @@ function CampaignDetailsPage() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
 
+  const request = useRef(null);
+  const [now, setNow] = useState(Date.now);
+
   const fetchCampaign = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setCampaign(null);
+    setCopied(false);
     if (!campaignId) {
       setError("Campaign ID is missing.");
       setLoading(false);
@@ -111,27 +99,38 @@ function CampaignDetailsPage() {
         `)
         .eq("id", campaignId)
         .eq("status", "live")
+        .eq("visibility", "all")
+        .abortSignal(controller.signal)
         .maybeSingle();
+
+      if (controller.signal.aborted) return;
 
       if (fetchError) throw fetchError;
 
-      if (!data) {
+      if (!isCampaignAvailable(data)) {
         setCampaign(null);
         setError("This campaign is unavailable or no longer active.");
         return;
       }
 
       setCampaign(data);
+      setNow(Date.now());
     } catch (err) {
+      if (controller.signal.aborted) return;
       console.error("Campaign details error:", err);
       setError(err.message || "Unable to load campaign details.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [campaignId]);
 
   useEffect(() => {
     fetchCampaign();
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => {
+      request.current?.abort();
+      window.clearInterval(timer);
+    };
   }, [fetchCampaign]);
 
   const handleCopyTaskCode = async () => {
@@ -146,24 +145,17 @@ function CampaignDetailsPage() {
     }
   };
 
+  const externalUrl = safeCampaignUrl(campaign?.external_link);
+  const canAct = () => campaign?.id === campaignId && isCampaignAvailable(campaign);
+
   const handleOpenExternalLink = () => {
-    if (!campaign?.external_link) return;
-
-    try {
-      const url = new URL(campaign.external_link);
-
-      if (!["https:", "http:"].includes(url.protocol)) {
-        return;
-      }
-
-      window.open(url.href, "_blank", "noopener,noreferrer");
-    } catch (err) {
-      console.error("Invalid campaign URL:", err);
+    if (canAct() && externalUrl) {
+      window.open(externalUrl, "_blank", "noopener,noreferrer");
     }
   };
 
   const handleSubmission = (leadType) => {
-    if (!campaign?.id) return;
+    if (!canAct()) return;
 
     navigate(`/app/tasks/${campaign.id}/submit/${leadType}`);
   };
@@ -172,7 +164,7 @@ function CampaignDetailsPage() {
   const eligibility = parseList(campaign?.eligibility);
   const rejectionRules = parseList(campaign?.rejection_rules);
 
-  if (loading) {
+  if (loading || (campaign && campaign.id !== campaignId)) {
     return (
       <div className="min-h-[65vh] flex items-center justify-center">
         <div className="text-center">
@@ -185,7 +177,7 @@ function CampaignDetailsPage() {
     );
   }
 
-  if (error || !campaign) {
+  if (error || !isCampaignAvailable(campaign, now)) {
     return (
       <div className="max-w-xl mx-auto py-16 px-4 text-center">
         <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-400/20 flex items-center justify-center mx-auto mb-5">
@@ -197,7 +189,7 @@ function CampaignDetailsPage() {
         </h2>
 
         <p className="text-sm text-slate-400 mb-6">
-          {error || "We could not find this campaign."}
+          {error || "This campaign is not currently available."}
         </p>
 
         <div className="flex flex-wrap justify-center gap-3">
@@ -289,7 +281,7 @@ function CampaignDetailsPage() {
 
             <div className="min-w-0 flex-1">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-sky-300 mb-2">
-                {campaign.provider || "SPL TradeX Campaign"}
+                {campaign.provider || "SPL LEADX Campaign"}
               </p>
 
               <h1 className="text-2xl sm:text-4xl font-black leading-tight">
@@ -318,12 +310,12 @@ function CampaignDetailsPage() {
               </div>
 
               <p className="text-3xl font-black text-emerald-300">
-                {formatCurrency(campaign.reward_amount)}
+                {formatCampaignReward(campaign.reward_amount, campaign.reward_type)}
               </p>
 
               <p className="text-[11px] text-slate-400 mt-2">
-                {campaign.reward_type === "percentage"
-                  ? "Percentage-based reward"
+                {campaign.reward_type === "variable"
+                  ? "Variable reward; see campaign terms"
                   : "Reward subject to campaign terms and approval"}
               </p>
             </div>
@@ -386,7 +378,7 @@ function CampaignDetailsPage() {
         </div>
 
         <p className="text-[11px] text-slate-500 mt-3">
-          This Task ID is automatically generated by SPL TradeX.
+          This Task ID is automatically generated by SPL LEADX.
         </p>
       </section>
 
@@ -513,14 +505,14 @@ function CampaignDetailsPage() {
           <div>
             <p className="text-xs text-slate-500 mb-1">Start Date</p>
             <p className="text-sm font-semibold text-slate-200">
-              {formatDate(campaign.start_date)}
+              {formatCampaignDate(campaign.start_date)}
             </p>
           </div>
 
           <div>
             <p className="text-xs text-slate-500 mb-1">End Date</p>
             <p className="text-sm font-semibold text-slate-200">
-              {formatDate(campaign.end_date)}
+              {formatCampaignDate(campaign.end_date)}
             </p>
           </div>
         </div>
@@ -528,7 +520,7 @@ function CampaignDetailsPage() {
 
       {/* External Link */}
 
-      {campaign.external_link && (
+      {externalUrl && (
         <section className="mt-5 rounded-2xl border border-sky-300/15 bg-sky-400/[0.05] p-5">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-sky-400/10 flex items-center justify-center shrink-0">
