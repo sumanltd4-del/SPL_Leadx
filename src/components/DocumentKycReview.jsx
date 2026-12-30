@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {BadgeCheck, ChevronLeft, ChevronRight, ClipboardCheck, Eye, LockKeyhole, RefreshCw, ShieldCheck, X} from "lucide-react";
+import {BadgeCheck, CheckCircle2, ChevronLeft, ChevronRight, Eye, LockKeyhole, RefreshCw, ShieldCheck, X, CircleAlert} from "lucide-react";
 import {supabase} from "../lib/supabase";
 import AccessMfaGate from "./AccessMfaGate";
 
@@ -10,10 +10,16 @@ const fmt=v=>v?new Date(v).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:
 const filters=["pending","approved","rejected","expired","withdrawn","all"];
 const label={pending:"Awaiting review",approved:"Approved",rejected:"Rejected",expired:"Expired",withdrawn:"Withdrawn",all:"All"};
 const reasons={unclear:"Unclear images",mismatch:"Details or selfie do not match",ineligible:"Eligibility not confirmed",other:"Other review issue"};
+const checks=[
+  ["mfa_enrolled","Verified owner authenticator"],["encryption_key","Evidence encryption configured"],
+  ["retention_scheduled","Retention job scheduled (5 min)"],["retention_recent_success","Recent scheduled deletion run"],
+  ["retention_heartbeat","Cleanup heartbeat current"],["logging_safe","Sensitive logging checks passed"],
+];
 const base64Image=v=>"data:image/jpeg;base64,"+String(v||"").replace(/\s/g,"");
 
 export default function DocumentKycReview(){
   const [access,setAccess]=useState(null),[filter,setFilter]=useState("pending"),[page,setPage]=useState(0);
+  const [health,setHealth]=useState(null);
   const [queue,setQueue]=useState(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
   const [error,setError]=useState(""),[notice,setNotice]=useState(""),[evidence,setEvidence]=useState(null);
   const [name,setName]=useState(""),[tail,setTail]=useState(""),[attest,setAttest]=useState(false),[reason,setReason]=useState("");
@@ -33,22 +39,22 @@ export default function DocumentKycReview(){
     live.current=true;checkAccess();
     function hide(){if(document.hidden)close();}
     document.addEventListener("visibilitychange",hide);
-    const {data}=supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"||event==="USER_UPDATED"){close();setAccess(null);setQueue(null);setTimeout(()=>{if(live.current)checkAccess();},0);}});
+    const {data}=supabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"||event==="USER_UPDATED"||event==="SIGNED_IN"||event==="TOKEN_REFRESHED"){close();listSeq.current++;setAccess(null);setQueue(null);setHealth(null);setTimeout(()=>{if(live.current)checkAccess();},0);}});
     return()=>{live.current=false;seq.current++;listSeq.current++;clearTimeout(closeTimer.current);document.removeEventListener("visibilitychange",hide);data?.subscription?.unsubscribe();};
   },[]);
   async function list(){
     if(access?.role!=="super_admin"||!access?.mfa||!access?.session_valid)return;
     const id=++listSeq.current;setLoading(true);setError("");
     try{
-      const {data,error}=await supabase.rpc("spl_document_review",{p_action:"list",p_filter:filter,p_offset:page*20});
+      const [{data,error},healthResult]=await Promise.all([supabase.rpc("spl_document_review",{p_action:"list",p_filter:filter,p_offset:page*20}),supabase.rpc("spl_document_health")]);
       if(error||!Array.isArray(data?.cases))throw new Error();
-      if(live.current&&listSeq.current===id)setQueue(data);
-    }catch{if(live.current&&listSeq.current===id){setQueue(null);setError("Could not load the protected queue. Confirm your MFA session or retry.");}}
+      if(live.current&&listSeq.current===id){setQueue(data);setHealth(!healthResult.error&&healthResult.data?.checks?healthResult.data:null);}
+    }catch{if(live.current&&listSeq.current===id){setQueue(null);setHealth(null);setError("Could not load the protected queue. Confirm your MFA session or retry.");}}
     finally{if(live.current&&listSeq.current===id)setLoading(false);}
   }
   useEffect(()=>{close();list();},[access?.role,access?.mfa,access?.session_valid,filter,page]);
   async function act(action,row){
-    if(locked.current)return;
+    if(locked.current||(action==="enable"&&!health?.can_enable))return;
     if(["approve","reject","enable","disable"].includes(action)&&!window.confirm(action==="approve"?"Approve this manual document review and update the member profile name?":action==="reject"?"Reject this request and immediately revoke full image access?":action==="enable"?"Open document collection for signed-in members? The retention and MFA checks must pass.":"Pause new document submissions? Existing cases remain reviewable."))return;
     const id=++seq.current;
     locked.current=true;setBusy(true);setError("");setNotice("");
@@ -67,7 +73,7 @@ export default function DocumentKycReview(){
         clearTimeout(closeTimer.current);closeTimer.current=setTimeout(close,10*60*1000);
       }else{
         if(!Array.isArray(data.cases))throw new Error();
-        close();setQueue(data);setNotice(action==="approve"?"Manual review approved; profile name updated.":action==="reject"?"Request rejected; images are no longer reviewable.":action==="enable"?"Document collection enabled.":"New submissions paused.");
+        close();setQueue(data);list();setNotice(action==="approve"?"Manual review approved; profile name updated.":action==="reject"?"Request rejected; images are no longer reviewable.":action==="enable"?"Document collection enabled.":"New submissions paused.");
       }
     }catch{if(live.current&&seq.current===id){if(action!=="open")close();setError(action==="enable"?"Collection cannot open until MFA, retention, encryption and logging readiness checks pass.":"Action could not be confirmed. Refresh the queue; existing trusted names cannot be overwritten.");}}
     finally{locked.current=false;if(live.current)setBusy(false);}
@@ -82,8 +88,18 @@ export default function DocumentKycReview(){
       <button className={button} disabled={busy||loading} onClick={()=>{close();list();}}><RefreshCw size={15} className={loading?"animate-spin":""}/>Refresh</button>
     </div>
     <div className="grid gap-3 sm:grid-cols-2">
-      <div className="rounded-2xl border border-white/10 bg-black/20 p-4"><p className="text-xs text-slate-400">Secure collection</p><p className={"mt-1 font-bold "+(queue?.ready?"text-emerald-200":"text-amber-200")}>{loading||!queue?"Checking…":queue.ready?"Accepting requests":queue.enabled?"Paused by readiness checks":"Disabled"}</p><button type="button" className={button+" mt-3"} disabled={busy||loading||!queue} onClick={()=>act(queue?.enabled?"disable":"enable")}>{queue?.enabled?"Pause submissions":"Enable document collection"}</button></div>
+      <div className="rounded-2xl border border-white/10 bg-black/20 p-4"><p className="text-xs text-slate-400">Secure collection</p><p className={"mt-1 font-bold "+(queue?.ready?"text-emerald-200":"text-amber-200")}>{loading||!queue?"Checking…":queue.ready?"Accepting requests":queue.enabled?"Paused by readiness checks":"Disabled"}</p><button type="button" className={button+" mt-3"} disabled={busy||loading||!queue||(!queue.enabled&&(!health?.can_enable||health.retained_cases>=health.capacity))} onClick={()=>act(queue?.enabled?"disable":"enable")}>{queue?.enabled?"Pause submissions":"Enable document collection"}</button></div>
       <div className="rounded-2xl border border-white/10 bg-black/20 p-4"><p className="text-xs text-slate-400">Last retention sweep</p><p className="mt-1 font-bold">{fmt(queue?.last_sweep)}</p><p className="mt-2 text-xs leading-5 text-slate-400">Pending cases expire after 7 days. Reviewed images are scheduled for deletion after 30 days.</p></div>
+    </div>
+    <div className="rounded-2xl border border-white/10 bg-black/20 p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h3 className="font-bold">Collection readiness</h3><p className="mt-1 text-xs text-slate-400">Uploads automatically pause if a required check fails.</p></div>
+        <span className={"rounded-full border px-3 py-1 text-xs font-bold "+(health?.can_enable?"border-emerald-300/20 bg-emerald-300/10 text-emerald-200":"border-amber-300/20 bg-amber-300/10 text-amber-200")}>{health?.can_enable?"Checks passed":health?"Checks pending":"Status unavailable"}</span>
+      </div>
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        {checks.map(([key,label])=>{const ok=health?.checks?.[key]===true;return <div key={key} className="flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-xs font-medium text-slate-200">{ok?<CheckCircle2 size={16} className="shrink-0 text-emerald-300"/>:<CircleAlert size={16} className="shrink-0 text-amber-300"/>}<span>{label}</span><span className={"ml-auto shrink-0 "+(ok?"text-emerald-200":"text-amber-200")}>{ok?"Passed":health?"Pending":"—"}</span></div>;})}
+      </div>
+      <div className="mt-4 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-2"><div><p className="text-xs text-slate-400">Latest successful scheduled run</p><p className="mt-1 text-sm font-bold">{fmt(health?.checks?.last_cron_success)}</p></div><div><p className="text-xs text-slate-400">Retained evidence capacity</p><p className="mt-1 text-sm font-bold">{health?health.retained_cases+" / "+health.capacity+" requests":"—"}</p>{health&&<div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Document evidence capacity" aria-valuemin={0} aria-valuemax={health.capacity} aria-valuenow={health.retained_cases}><div className="h-full rounded-full bg-sky-300" style={{width:Math.min(100,100*health.retained_cases/health.capacity)+"%"}}/></div>}</div></div>
     </div>
     <p className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-xs leading-5 text-amber-100">Manual review does not validate PAN with the government or establish biometric liveness. Never download, screenshot or share member images. You cannot review your own request.</p>
     <div className="flex flex-wrap gap-2">{filters.map(f=><button type="button" key={f} aria-pressed={filter===f} className={button+(f===filter?" !border-sky-300/40 !bg-sky-300/15":"")} disabled={busy} onClick={()=>{close();setPage(0);setFilter(f);}}>{label[f]}</button>)}</div>

@@ -18,3 +18,7 @@ This optional workflow is separate from the existing PAN self-report / hosted-pr
 - Client parser tests with synthetic inputs; browser-only OCR assets verified during build.
 - Run a transaction-rolled-back test with synthetic image bytes, fixture auth sessions, no real personal document, and assert restrictions and lifecycle. Never enroll a real MFA factor programmatically or query decrypted secrets.
 - Production check: ensure retention cron active and last sweep recent, no unexpected evidence, no unauthorized table/function grants, owner enrolled MFA. Then owner can enable collection. Check browser capture using synthetic image and camera only with a willing test user, not real identity data during testing.
+
+## Activation readiness hardening
+- The retention job runs every five minutes. Collection requires a real successful scheduled run within 20 minutes **and** a recent sweep heartbeat, instead of trusting the initial manual sweep. An inactive or modified job, unsafe logging, missing key or missing verified owner MFA causes collection to fail closed.
+- MFA-authorized Super Admin can view a read-only readiness checklist, latest successful scheduled run and evidence capacity. The UI disables activation until checks pass; the database enforces the same readiness conditions. No private key or evidence is exposed by the health RPC.
