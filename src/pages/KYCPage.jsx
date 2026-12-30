@@ -39,6 +39,8 @@ import {
   Eye,
 } from "lucide-react";
 
+import ManualPanCheck from "../components/ManualPanCheck";
+
 import {
   useAuth,
 } from "../context/AuthContext";
@@ -423,15 +425,17 @@ function KYCContent({ userId }) {
   const statusSeq = useRef(0);
 
   async function changeTicket(action) {
-    if (busy || statusLoading) return;
+    if (busy || statusLoading) return false;
     setBusy(true);
     setError("");
     try {
       const { error } = await supabase.rpc("spl_kyc_self", { p_action: action });
       if (error) throw error;
       await loadKYCStatus();
+      return true;
     } catch {
       setError("Could not confirm your request. Refresh before retrying.");
+      return false;
     } finally { setBusy(false); }
   }
 
@@ -1259,7 +1263,7 @@ function KYCContent({ userId }) {
               new Date(ticket.requested_at).toLocaleDateString("en-IN") :
               "Send your account ID to the SPL LEADX team to request verification. No PAN or photo is needed for this step."}
           </p>
-          {!providerReady && <p className="text-xs leading-5 text-amber-200">Cashfree PAN checks are not available yet. You can track your request here. Your identity remains unverified.</p>}
+          {!providerReady && <p className="text-xs leading-5 text-amber-200">Automated PAN checks are not available yet. Use the free self-check below and track your request. Your identity remains unverified.</p>}
           {!ticket.request_id ? (
             <button type="button" disabled={busy || statusLoading} onClick={() => changeTicket("request")}
               className="w-full rounded-xl bg-emerald-400 px-4 py-3 font-bold text-slate-950 disabled:opacity-50">Request KYC</button>
@@ -1275,6 +1279,8 @@ function KYCContent({ userId }) {
           {error}
         </MessageBox>
       )}
+
+      <ManualPanCheck key={ticket?.request_id || "new"} ticket={ticket} loading={statusLoading} busy={busy} onReport={changeTicket} providerReady={providerReady} />
 
       {/* =====================================
           STEP 01 PAN VERIFICATION
@@ -1384,7 +1390,7 @@ function KYCContent({ userId }) {
               </MessageBox>
             </div>
           ) : !KYC_ENABLED ? (
-            <p className="mt-4 text-sm leading-6 text-slate-300">When available, enter your PAN only on the secure Cashfree form. Never send it through support chat.</p>
+            <p className="mt-4 text-sm leading-6 text-slate-300">Automated verification is not connected. You may complete the private PAN self-check above, but it cannot verify your identity in SPL LEADX.</p>
           ) : (
             <motion.form
               key="pan-form"
