@@ -43,6 +43,7 @@ const PRIVACY_SECTIONS = [
           "Name and identity matching details.",
           "Verification status.",
           "Relevant supporting documents.",
+          "For the optional manual PAN workflow: a PAN card image and camera selfie, user-confirmed name and masked PAN. OCR runs on your device; extracted full PAN and date of birth are not separately stored.",
         ],
         footer:
           "We collect KYC information only where necessary for an identified and lawful purpose.",
@@ -234,6 +235,7 @@ const PRIVACY_SECTIONS = [
       "Account information may be retained while the account remains active.",
       "Transaction records may be retained for applicable financial and legal recordkeeping requirements.",
       "KYC information may be retained according to verification and legal requirements.",
+      "Manual PAN document and selfie images are encrypted and available only to the authorized Super Admin with MFA during pending review. Pending requests expire after 7 days; images are scheduled for deletion after 30 days following a decision. You can withdraw a pending request or erase retained reviewed images. The approved name, masked PAN and review/audit record remain; backup retention may differ.",
       "Lead information may be retained for campaign verification and dispute resolution.",
       "Security logs may be retained for security and compliance purposes.",
     ],

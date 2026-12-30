@@ -39,6 +39,7 @@ import {
   Eye,
 } from "lucide-react";
 
+import DocumentKycWizard from "../components/DocumentKycWizard";
 import ManualPanCheck from "../components/ManualPanCheck";
 
 import {
@@ -1251,6 +1252,8 @@ function KYCContent({ userId }) {
           )}
       </motion.section>
 
+      <DocumentKycWizard key={userId} userId={userId} />
+
       {/* SERVICE STATUS */}
 
       {ticket && !kycVerified && (
@@ -1263,7 +1266,7 @@ function KYCContent({ userId }) {
               new Date(ticket.requested_at).toLocaleDateString("en-IN") :
               "Send your account ID to the SPL LEADX team to request verification. No PAN or photo is needed for this step."}
           </p>
-          {!providerReady && <p className="text-xs leading-5 text-amber-200">Automated PAN checks are not available yet. Use the free self-check below and track your request. Your identity remains unverified.</p>}
+          {!providerReady && <p className="text-xs leading-5 text-amber-200">Automated PAN checks are not available yet. Use the protected document workflow above when available, or the self-check below. A self-report does not verify identity.</p>}
           {!ticket.request_id ? (
             <button type="button" disabled={busy || statusLoading} onClick={() => changeTicket("request")}
               className="w-full rounded-xl bg-emerald-400 px-4 py-3 font-bold text-slate-950 disabled:opacity-50">Request KYC</button>
@@ -1390,7 +1393,7 @@ function KYCContent({ userId }) {
               </MessageBox>
             </div>
           ) : !KYC_ENABLED ? (
-            <p className="mt-4 text-sm leading-6 text-slate-300">Automated verification is not connected. You may complete the private PAN self-check above, but it cannot verify your identity in SPL LEADX.</p>
+            <p className="mt-4 text-sm leading-6 text-slate-300">Automated verification is not connected. Use the separate document workflow above when available, or the free self-check. Neither is government PAN verification.</p>
           ) : (
             <motion.form
               key="pan-form"

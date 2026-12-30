@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ClipboardCheck, Clock3, RefreshCw, ShieldCheck, ArrowLeft, ArrowRight, CircleAlert, CheckCircle2, RotateCcw } from "lucide-react";
+import DocumentKycReview from "../../components/DocumentKycReview";
 import { supabase } from "../../lib/supabase";
 
 const filters = [["all","All requests"],["awaiting_review","Awaiting review"],["reviewed","Reviewed"],["follow_up","Follow-up"]];
@@ -80,15 +81,16 @@ export default function AdminKycPage() {
   const disabled = loading || pending;
   return (
     <section className="space-y-5 text-slate-100">
+      <DocumentKycReview />
       <div className="overflow-hidden rounded-3xl border border-sky-300/15 bg-gradient-to-br from-[#12334e] via-[#0c2037] to-[#07152c] p-5 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-sky-300/20 bg-sky-300/10 text-sky-200"><ShieldCheck size={26}/></span>
-            <div><h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">KYC review centre</h1><p className="mt-1 text-sm text-slate-300">Manage member requests and PAN self-reports.</p></div>
+            <div><h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">KYC review centre</h1><p className="mt-1 text-sm text-slate-300">Legacy self-report queue · separate from document review.</p></div>
           </div>
           <button className={button} disabled={disabled} onClick={() => switchPage(0)}><RefreshCw size={16} className={loading ? "animate-spin" : ""}/>Refresh</button>
         </div>
-        <div className="mt-5 flex gap-3 rounded-2xl border border-amber-300/20 bg-amber-400/5 p-4 text-sm leading-6 text-amber-100"><CircleAlert size={19} className="mt-1 shrink-0"/><p><strong>Review is not verification.</strong> A self-reported match is not government-confirmed KYC. These actions never change PAN or face verification, wallet or payout eligibility. Do not request documents or OTPs.</p></div>
+        <div className="mt-5 flex gap-3 rounded-2xl border border-amber-300/20 bg-amber-400/5 p-4 text-sm leading-6 text-amber-100"><CircleAlert size={19} className="mt-1 shrink-0"/><p><strong>Review is not verification.</strong> A self-reported match is not government-confirmed KYC. These actions never change PAN or face verification, wallet or payout eligibility. Do not request documents or OTPs through the self-report queue.</p></div>
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
           {[[ClipboardCheck,"Requests on this page",visible.length],[Clock3,"Awaiting review on page",visible.filter(r=>r.manual_review_status === "awaiting_review").length],[CheckCircle2,"Reviewed on page",visible.filter(r=>r.manual_review_status === "reviewed").length]].map(([Icon,label,count])=>(
             <div key={label} className="rounded-2xl border border-white/10 bg-black/15 p-4"><Icon size={19} className="mb-3 text-sky-200"/><p className="text-2xl font-extrabold tabular-nums">{loading || error ? "—" : count}</p><p className="mt-1 text-xs text-slate-300">{label}</p></div>

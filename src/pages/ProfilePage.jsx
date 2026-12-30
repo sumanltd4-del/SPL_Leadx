@@ -338,6 +338,7 @@ export default function ProfilePage() {
   } = useAuth();
 
   const [kyc, setKyc] = useState(null);
+  const [documentReview, setDocumentReview] = useState(null);
 
   const [profile, setProfile] = useState(null);
 
@@ -365,6 +366,8 @@ export default function ProfilePage() {
     if (!user?.id || !supabase) return;
     let active = true;
     setKyc(null);
+    setDocumentReview(null);
+    supabase.rpc("spl_document_self",{p_action:"status"}).then(({data,error})=>{if(active&&!error)setDocumentReview({userId:user.id,case:data?.case});}).catch(()=>{});
     async function refresh() {
       try {
         const {data, error} = await supabase.rpc("spl_kyc_self", {p_action: "status"});
@@ -988,7 +991,7 @@ export default function ProfilePage() {
             </h2>
 
             <p className="mt-1 text-xs text-slate-400">
-              {kyc?.error ? "Status unavailable" : kyc?.user_id !== user?.id ? "Checking status…" :
+              {documentReview?.userId === user?.id && documentReview.case?.status === "approved" && documentReview.case?.name_current ? "Document approved · profile name confirmed" : documentReview?.userId === user?.id && documentReview.case?.status === "pending" ? "Document review pending" : kyc?.error ? "Status unavailable" : kyc?.user_id !== user?.id ? "Checking status…" :
                 !kyc?.request_id ? "Not started" : kyc.face_status === "verified" && kyc.pan_status === "verified"
                   ? "Identity verified" : kyc.pan_status === "verified" ? "PAN checked · Face check pending"
                   : kyc.pan_status === "pending" ? "PAN check in progress" : kyc.pan_status === "rejected" ? "PAN check unsuccessful"
