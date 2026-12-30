@@ -56,3 +56,24 @@ export function formatCampaignDate(value) {
     dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata",
   }) + " IST";
 }
+
+// Admin scheduling uses IST consistently, regardless of browser timezone.
+export function campaignDateInput(value) {
+  if (!value) return "";
+  const ts=Date.parse(value);
+  return Number.isFinite(ts) ? new Date(ts+330*60000).toISOString().slice(0,16):"";
+}
+export function campaignInputToIso(value) {
+  if (!value) return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error("Enter a valid campaign date and time (IST).");
+  const date=new Date(value+":00+05:30");
+  if (!Number.isFinite(date.getTime()) || campaignDateInput(date.toISOString())!==value) throw new Error("Enter a valid campaign date and time (IST).");
+  return date.toISOString();
+}
+export function campaignPublishError(campaign,now=Date.now()) {
+  if (campaign?.start_date && campaign?.end_date && Date.parse(campaign.start_date)>=Date.parse(campaign.end_date)) return "End date must be later than start date.";
+  if (campaign?.external_link && !safeCampaignUrl(campaign.external_link)) return "Enter a valid HTTPS partner link without embedded credentials.";
+  if (campaign?.status==="live" && campaign.visibility!=="all") return "Selected-partner access is not configured. Save as draft or choose All Partners before publishing.";
+  if (campaign?.status==="live" && campaign.end_date && Date.parse(campaign.end_date)<=now) return "A campaign with a past end date cannot be published.";
+  return "";
+}

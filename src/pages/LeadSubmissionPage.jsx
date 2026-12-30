@@ -20,6 +20,7 @@ import {
 
 import { useAuth } from "../context/AuthContext.jsx";
 import { supabase } from "../lib/supabase.js";
+import { readPlatformAccess, platformAccessMessage } from "../lib/platformAccess.js";
 import { isCampaignAvailable, formatCampaignReward, safeCampaignUrl } from "../lib/campaignAvailability.js";
 
 /* =========================================
@@ -345,6 +346,9 @@ export default function LeadSubmissionPage() {
     setSubmitting(true);
 
     try {
+      const blocked=platformAccessMessage(await readPlatformAccess(supabase),"lead");
+      if(scope.current!==pageKey)return;
+      if(blocked)throw new Error(blocked);
       const { data: currentCampaign, error: availabilityError } = await supabase
         .from("campaigns")
         .select("id,status,visibility,start_date,end_date")

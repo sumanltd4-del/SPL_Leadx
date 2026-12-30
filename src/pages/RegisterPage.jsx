@@ -26,6 +26,8 @@ import {
 
 import DownloadAppButton from "../components/ui/DownloadAppButton";
 import { useAuth } from "../context/AuthContext.jsx";
+import { supabase } from "../lib/supabase.js";
+import { readPlatformAccess, platformAccessMessage } from "../lib/platformAccess.js";
 import { recordUserPolicyAcceptances } from "../components/legal/RegistrationLegalConsent";
 
 const bubbles = Array.from({ length: 24 }, (_, index) => ({
@@ -238,6 +240,8 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
+      const blocked=platformAccessMessage(await readPlatformAccess(supabase),"register");
+      if(blocked){showFormError(blocked);return;}
       const { data: regData, error: regError } =
         await startRegistration({
           name: cleanName,

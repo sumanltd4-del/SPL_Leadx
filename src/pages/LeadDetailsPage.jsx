@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -28,6 +28,8 @@ import {
 
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+import { buildLeadTimeline, leadLabel, leadDate, leadElapsed, formatLeadAmount, verifiedLeadCredit, readLeadCampaignLabels } from "../lib/leadTracking.js";
+import { safeCampaignUrl,isCampaignAvailable } from "../lib/campaignAvailability.js";
 
 const STATUS_CONFIG = {
   pending: {
@@ -58,55 +60,6 @@ const STATUS_CONFIG = {
     bg: "bg-red-400/10",
     border: "border-red-400/20",
   },
-};
-
-const ROADMAP = [
-  {
-    title: "Lead Submitted",
-    description: "Your lead details were received successfully.",
-  },
-  {
-    title: "Admin Verification",
-    description: "The submitted information is being checked.",
-  },
-  {
-    title: "Partner Verification",
-    description: "The campaign provider's verification stage.",
-  },
-  {
-    title: "Reward Approved",
-    description: "Your eligible reward is approved.",
-  },
-  {
-    title: "Reward Credited",
-    description: "The reward is credited to your wallet.",
-  },
-];
-
-const formatDate = (value) => {
-  if (!value) return "Not available";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "Not available";
-
-  return date.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
-
-const formatCurrency = (value) => {
-  const amount = Number(value || 0);
-
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(amount);
 };
 
 const DetailRow = ({ icon: Icon, label, value, copyable = false, onCopy }) => (
@@ -145,9 +98,17 @@ export default function LeadDetailsPage() {
   const [lead, setLead] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [copiedValue, setCopiedValue] = useState("");
+  const [copiedValue,setCopiedValue]=useState("");
+  const [history,setHistory]=useState([]);
+  const [historyError,setHistoryError]=useState(false);
+  const [credit,setCredit]=useState(null);
+  const [creditError,setCreditError]=useState(false);
+  const request=useRef(null);
 
   const fetchLead = useCallback(async () => {
+    request.current?.abort();
+    const controller=new AbortController();request.current=controller;
+    setLead(null);setHistory([]);setCredit(null);setHistoryError(false);setCreditError(false);
     if (!user?.id || !leadId) {
       setLead(null);
       setLoading(false);
@@ -174,6 +135,7 @@ export default function LeadDetailsPage() {
           reward_amount,
           status,
           admin_note,
+          rejection_reason,
           reviewed_at,
           created_at,
           updated_at,
@@ -183,6 +145,10 @@ export default function LeadDetailsPage() {
             provider,
             category,
             reward_amount,
+            status,
+            visibility,
+            start_date,
+            end_date,
             external_link,
             task_code,
             terms_conditions
@@ -190,7 +156,8 @@ export default function LeadDetailsPage() {
         `)
         .eq("id", leadId)
         .eq("partner_user_id", user.id)
-        .maybeSingle();
+        .abortSignal(controller.signal).maybeSingle();
+      if(controller.signal.aborted)return;
 
       if (fetchError) throw fetchError;
 
@@ -200,66 +167,37 @@ export default function LeadDetailsPage() {
         return;
       }
 
-      setLead(data);
+      const [historyResult,creditResult]=await Promise.allSettled([
+        supabase.from("lead_status_history").select("id,new_status,created_at").eq("lead_submission_id",leadId).order("created_at",{ascending:true}).order("id",{ascending:true}).abortSignal(controller.signal),
+        supabase.from("wallet_transactions").select("id,amount,status,transaction_type,category,created_at").eq("user_id",user.id).eq("reference_id",leadId).eq("transaction_type","credit").eq("category","task_reward").eq("status","completed").limit(2).abortSignal(controller.signal)
+      ]);
+      if(controller.signal.aborted)return;
+      const h=historyResult.status==="fulfilled"?historyResult.value:null;
+      const w=creditResult.status==="fulfilled"?creditResult.value:null;
+      setHistoryError(!h || !!h.error || !Array.isArray(h.data));setHistory(Array.isArray(h?.data)?h.data:[]);
+      setCreditError(!w || !!w.error || !Array.isArray(w.data) || w.data.length>1);setCredit(verifiedLeadCredit(w?.data));
+      const historic=!data.campaigns ? (await readLeadCampaignLabels(supabase,controller.signal)).get(data.campaign_id):null;
+      if(controller.signal.aborted)return;
+      setLead({...data,campaigns:data.campaigns||historic||null});
     } catch (err) {
+      if(controller.signal.aborted)return;
       console.error("Lead details fetch error:", err);
       setError(err.message || "Unable to load lead details. Please try again.");
     } finally {
-      setLoading(false);
+      if(!controller.signal.aborted)setLoading(false);
     }
   }, [leadId, user?.id]);
 
   useEffect(() => {
-    fetchLead();
+    fetchLead();return ()=>request.current?.abort();
   }, [fetchLead]);
 
   const status = useMemo(() => {
     const key = lead?.status || "pending";
-    return STATUS_CONFIG[key] || STATUS_CONFIG.pending;
+    return STATUS_CONFIG[key] || {label:"Unknown status",description:"The current status could not be identified.",color:"text-slate-300",bg:"bg-white/5",border:"border-white/10"};
   }, [lead?.status]);
 
-  const roadmapState = useMemo(() => {
-    const currentStatus = lead?.status || "pending";
-
-    if (currentStatus === "rejected") {
-      return {
-        completed: 1,
-        active: 1,
-        rejected: true,
-      };
-    }
-
-    if (currentStatus === "pending") {
-      return {
-        completed: 1,
-        active: 1,
-        rejected: false,
-      };
-    }
-
-    if (currentStatus === "in_progress") {
-      return {
-        completed: 1,
-        active: 2,
-        rejected: false,
-      };
-    }
-
-    if (currentStatus === "approved") {
-      return {
-        completed: 4,
-        active: 4,
-        rejected: false,
-      };
-    }
-
-    return {
-      completed: 1,
-      active: 1,
-      rejected: false,
-    };
-  }, [lead?.status]);
-
+  const timeline=useMemo(()=>buildLeadTimeline(lead,history),[lead,history]);
   const copyText = async (value) => {
     if (!value) return;
 
@@ -274,17 +212,17 @@ export default function LeadDetailsPage() {
 
   const campaign = lead?.campaigns;
   const isSelfLead = lead?.lead_type === "self";
-  const externalLink = campaign?.external_link;
+  const externalLink = isCampaignAvailable(campaign) ? safeCampaignUrl(campaign?.external_link):null;
 
   const handleCampaignAction = () => {
-    if (!externalLink) return;
+    if (!externalLink || !isCampaignAvailable(campaign)) return;
 
     window.open(externalLink, "_blank", "noopener,noreferrer");
   };
 
   const handleShare = async () => {
     const message = [
-      `Campaign: ${campaign?.title || "SPL TradeX Campaign"}`,
+      `Campaign: ${campaign?.title || "SPL LEADX Campaign"}`,
       `Task ID: ${lead?.task_code || campaign?.task_code || "Not available"}`,
       externalLink ? `Link: ${externalLink}` : "",
     ]
@@ -307,7 +245,7 @@ export default function LeadDetailsPage() {
     await copyText(message);
   };
 
-  if (loading) {
+  if (loading || (lead && (lead.id!==leadId || lead.partner_user_id!==user?.id))) {
     return (
       <div className="min-h-screen bg-[#080b12] flex items-center justify-center px-5">
         <div className="text-center">
@@ -353,7 +291,7 @@ export default function LeadDetailsPage() {
 
   const taskCode = lead.task_code || campaign?.task_code;
   const leadCode = lead.lead_code || "Generating...";
-  const reward = Number(lead.reward_amount || campaign?.reward_amount || 0);
+  const reward = lead.reward_amount;
 
   return (
     <div className="min-h-screen bg-[#080b12] text-white pb-28">
@@ -435,7 +373,7 @@ export default function LeadDetailsPage() {
               Campaign Reward
             </div>
             <p className="text-2xl font-bold text-emerald-400">
-              {formatCurrency(reward)}
+              {formatLeadAmount(reward)}
             </p>
             <p className="text-xs text-gray-500 mt-2">
               Subject to campaign eligibility and approval
@@ -451,7 +389,7 @@ export default function LeadDetailsPage() {
               {campaign?.title || "Campaign"}
             </p>
             <p className="text-xs text-gray-500 mt-2">
-              {campaign?.provider || campaign?.category || "SPL TradeX"}
+              {campaign?.provider || campaign?.category || "SPL LEADX"}
             </p>
           </div>
         </section>
@@ -482,20 +420,20 @@ export default function LeadDetailsPage() {
           <DetailRow
             icon={CalendarDays}
             label="Submitted On"
-            value={formatDate(lead.created_at)}
+            value={leadDate(lead.created_at)}
           />
 
           <DetailRow
             icon={Clock3}
             label="Last Updated"
-            value={formatDate(lead.updated_at)}
+            value={leadDate(lead.updated_at)}
           />
 
           {lead.reviewed_at && (
             <DetailRow
               icon={ShieldCheck}
               label="Reviewed On"
-              value={formatDate(lead.reviewed_at)}
+              value={leadDate(lead.reviewed_at)}
             />
           )}
         </section>
@@ -534,7 +472,7 @@ export default function LeadDetailsPage() {
           <DetailRow
             icon={CreditCard}
             label="PAN Number"
-            value={lead.pan_number || "Not provided"}
+            value={lead.pan_number ? "••••••"+String(lead.pan_number).slice(-4) : "Not provided"}
           />
         </section>
 
@@ -552,105 +490,26 @@ export default function LeadDetailsPage() {
             </div>
           </div>
 
-          <div className="space-y-0">
-            {ROADMAP.map((step, index) => {
-              const stepNumber = index + 1;
-              const completed = stepNumber <= roadmapState.completed;
-              const active = stepNumber === roadmapState.active;
-              const rejectedHere =
-                roadmapState.rejected && index === 1;
-
-              const isLast = index === ROADMAP.length - 1;
-
-              return (
-                <div key={step.title} className="flex gap-4">
-                  <div className="flex flex-col items-center">
-                    <div
-                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 border ${
-                        rejectedHere
-                          ? "bg-red-500/10 border-red-400/30 text-red-400"
-                          : completed
-                          ? "bg-emerald-500/10 border-emerald-400/30 text-emerald-400"
-                          : active
-                          ? "bg-violet-500/15 border-violet-400/40 text-violet-300"
-                          : "bg-white/[0.04] border-white/10 text-gray-600"
-                      }`}
-                    >
-                      {rejectedHere ? (
-                        <AlertCircle size={17} />
-                      ) : completed ? (
-                        <CheckCircle2 size={18} />
-                      ) : active ? (
-                        <Clock3 size={17} />
-                      ) : (
-                        <Circle size={15} />
-                      )}
-                    </div>
-
-                    {!isLast && (
-                      <div
-                        className={`w-px h-12 ${
-                          completed
-                            ? "bg-emerald-400/40"
-                            : "bg-white/10"
-                        }`}
-                      />
-                    )}
-                  </div>
-
-                  <div className="flex-1 pb-7">
-                    <div className="flex items-center flex-wrap gap-2">
-                      <p
-                        className={`text-sm font-semibold ${
-                          rejectedHere
-                            ? "text-red-400"
-                            : completed
-                            ? "text-emerald-300"
-                            : active
-                            ? "text-violet-300"
-                            : "text-gray-500"
-                        }`}
-                      >
-                        {step.title}
-                      </p>
-
-                      {active && !roadmapState.rejected && (
-                        <span className="text-[10px] px-2 py-1 rounded-md bg-violet-500/10 text-violet-300 border border-violet-400/20">
-                          CURRENT STAGE
-                        </span>
-                      )}
-
-                      {rejectedHere && (
-                        <span className="text-[10px] px-2 py-1 rounded-md bg-red-500/10 text-red-300 border border-red-400/20">
-                          REJECTED
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                      {rejectedHere
-                        ? "Verification was not successful."
-                        : step.description}
-                    </p>
-
-                    {index === 3 &&
-                      lead.status === "approved" && (
-                        <p className="text-[11px] text-emerald-400 mt-2">
-                          Lead approval recorded.
-                        </p>
-                      )}
-
-                    {index === 4 && lead.status === "approved" && (
-                      <p className="text-[11px] text-gray-500 mt-2">
-                        Wallet credit has not been confirmed on this page.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+          <div className="mb-5 grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3"><p className="text-xs text-gray-400">Time to latest recorded review</p><p className="mt-2 font-semibold">{leadElapsed(lead.created_at,lead.reviewed_at)}</p></div>
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3"><p className="text-xs text-gray-400">Wallet credit</p><p className="mt-2 font-semibold text-emerald-300">{creditError?"Unavailable":credit?formatLeadAmount(credit.amount):"Not confirmed"}</p>{credit && <p className="mt-1 text-xs text-gray-400">{leadDate(credit.at)}</p>}</div>
           </div>
-
+          {historyError && <p role="status" className="mb-3 text-sm text-amber-300">Full status history is unavailable. Showing recorded submission and latest review only.</p>}
+          <ol className="space-y-0">
+            {timeline.map((event,index)=> (
+              <li key={event.id} className="flex gap-4 pb-5">
+                <div className="relative flex w-9 shrink-0 justify-center">
+                  <div className={`z-10 flex h-9 w-9 items-center justify-center rounded-full border ${event.status==="rejected"?"border-red-400/30 bg-red-400/10 text-red-400":"border-emerald-400/30 bg-emerald-400/10 text-emerald-300"}`}>{event.status==="rejected"?<AlertCircle size={17}/>:<CheckCircle2 size={17}/>}</div>
+                  {index<timeline.length-1 && <div className="absolute bottom-[-20px] top-9 w-px bg-white/15"/>}
+                </div>
+                <div className="flex-1 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{event.status==="pending"?"Lead submitted":leadLabel(event.status)}</p><span className="text-xs text-gray-400">{leadDate(event.at)}</span></div>
+                  {index>0 && <p className="mt-1 text-xs text-gray-400">Elapsed since previous recorded event: {leadElapsed(timeline[index-1].at,event.at)}</p>}
+                </div>
+              </li>
+            ))}
+          </ol>
+          <p className="mb-4 text-xs text-gray-400">Only recorded database events are shown. Provider verification and payment stages are not inferred.</p>
           {lead.status === "rejected" && (
             <div className="rounded-xl border border-red-400/20 bg-red-400/[0.06] p-4 mt-1">
               <div className="flex items-center gap-2 text-red-400 font-semibold text-sm mb-2">
@@ -659,7 +518,7 @@ export default function LeadDetailsPage() {
               </div>
 
               <p className="text-sm text-gray-300 leading-relaxed">
-                {lead.admin_note || "No rejection reason has been provided yet."}
+                {lead.rejection_reason || lead.admin_note || "No rejection reason has been provided yet."}
               </p>
             </div>
           )}
@@ -686,9 +545,7 @@ export default function LeadDetailsPage() {
             </p>
             <p className="text-xs text-gray-500 mt-1 leading-relaxed">
               The reward shown here is the campaign reward amount recorded
-              for this lead. Approval does not by itself confirm that money
-              has been credited to your wallet. Check your wallet transaction
-              history for actual credit confirmation.
+              for this lead. Approval alone does not confirm credit. The credit card above checks your completed, matching wallet transaction; check your wallet for the complete record.
             </p>
           </div>
         </section>
@@ -727,7 +584,7 @@ export default function LeadDetailsPage() {
         )}
 
         <p className="text-center text-[11px] text-gray-600 pb-4">
-          SPL TradeX · Lead Tracking
+          SPL LEADX · Lead Tracking
         </p>
       </main>
 
