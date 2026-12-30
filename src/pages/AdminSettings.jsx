@@ -152,6 +152,7 @@ export default function AdminSettings() {
   const [search, setSearch] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const saveLock = useRef(false);
+  const auditRequestId = useRef(0);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -192,8 +193,10 @@ export default function AdminSettings() {
       const values = {};
       const records = {};
       for (const item of data.settings) {
+        if (!item || typeof item !== "object") continue;
         const field = DEFAULT_SETTINGS.find((candidate) => candidate.key === item.setting_key);
         if (!field || !isSettingValue(field, item.setting_value)) continue;
+        if (Object.hasOwn(values, field.key)) throw new Error("Duplicate setting received from server.");
         values[field.key] = item.setting_value;
         records[field.key] = { editable: item.is_editable === true, updatedAt: item.updated_at };
       }
@@ -214,6 +217,7 @@ export default function AdminSettings() {
 
   const loadAudit = useCallback(
     async (page = 0, filters = EMPTY_FILTERS) => {
+      const requestId = ++auditRequestId.current;
       setAuditLoading(true);
       setAuditError("");
 
@@ -239,15 +243,17 @@ export default function AdminSettings() {
           throw new Error("Audit records are not available.");
         }
 
+        if (requestId !== auditRequestId.current) return;
         setAudit(data.records);
         setAuditTotal(Number(data.total) || 0);
         setAuditPage(safePage);
       } catch (err) {
+        if (requestId !== auditRequestId.current) return;
         setAudit([]);
         setAuditTotal(0);
         setAuditError(err.message || "Unable to load audit history.");
       } finally {
-        setAuditLoading(false);
+        if (requestId === auditRequestId.current) setAuditLoading(false);
       }
     },
     []
@@ -310,7 +316,9 @@ export default function AdminSettings() {
           }
         );
         if (rpcError) throw rpcError;
-        if (data?.success !== true) throw new Error("Server did not confirm the update.");
+        if (data?.success !== true || data.setting_key !== item.key || data.new_value !== settings[item.key]) {
+          throw new Error("Server did not confirm the expected update. Reload before retrying.");
+        }
         saved.push(item.key);
         setOriginalSettings((current) => ({ ...current, [item.key]: data.new_value }));
         setSettings((current) => ({ ...current, [item.key]: data.new_value }));
