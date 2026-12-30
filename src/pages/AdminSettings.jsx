@@ -36,7 +36,7 @@ const DEFAULT_SETTINGS = [
   { key: "registration_enabled", label: "User Registration", description: "Allow new registrations when maintenance is off. Server enforced.", category: "access", type: "boolean" },
   { key: "maintenance_mode", label: "Maintenance Mode", description: "Pause new registrations and lead submissions; existing accounts and wallets remain accessible.", category: "operations", type: "boolean" },
   { key: "maintenance_message", label: "Maintenance Message", description: "Message displayed during maintenance.", category: "operations", type: "text" },
-  { key: "email_notifications_enabled", label: "Email Notification Preference", description: "Optional email delivery preference. Provider integration is not verified; sign-in and security emails are unaffected.", category: "notifications", type: "boolean" },
+  { key: "email_notifications_enabled", label: "Email Notification Preference", description: "Optional email delivery preference. Resend sandbox tests are available in Notification Center; live sending requires a verified domain. Sign-in and security emails are unaffected.", category: "notifications", type: "boolean" },
   { key: "in_app_notifications_enabled", label: "Optional In-App Notices", description: "Allow new general and announcement notices. Wallet, warning and system alerts remain enabled.", category: "notifications", type: "boolean" },
   { key: "admin_approval_required", label: "Admin Approval Preference", description: "Approval configuration only. Financial and lead review safeguards remain mandatory.", category: "security", type: "boolean" },
 ];
@@ -600,7 +600,7 @@ export default function AdminSettings() {
                     {item.type === "boolean" && (
                       ["registration_enabled", "maintenance_mode", "in_app_notifications_enabled"].includes(item.key)
                         ? <p className="mt-1 text-xs text-emerald-300">Server enforced</p>
-                        : <p className="mt-1 text-xs text-amber-200">{item.key === "admin_approval_required" ? "Preference only; mandatory review remains active." : "Stored preference; optional email delivery is not verified."}</p>
+                        : <p className="mt-1 text-xs text-amber-200">{item.key === "admin_approval_required" ? "Preference only; mandatory review remains active." : "Stored preference; live email delivery is locked."}</p>
                     )}
                   </div>
                   <div className="min-w-0">
@@ -663,7 +663,7 @@ export default function AdminSettings() {
 
       <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-[#101827] p-4 text-xs leading-6 text-slate-300">
         <ShieldCheck size={19} className="mt-1 shrink-0 text-yellow-300" />
-        <p>Registration, maintenance and optional general/announcement notices are server enforced. Maintenance pauses new registrations and lead submissions without disabling existing account or wallet access. Wallet, warning and system notices remain available. Optional email delivery is not verified, and mandatory admin approvals cannot be bypassed by configuration.</p>
+        <p>Registration, maintenance and optional general/announcement notices are server enforced. Maintenance pauses new registrations and lead submissions without disabling existing account or wallet access. Wallet, warning and system notices remain available. Resend sandbox testing is available in Notification Center; live email delivery is locked until domain verification. Mandatory admin approvals cannot be bypassed by configuration.</p>
       </div>
 
         {/* Audit History */}
