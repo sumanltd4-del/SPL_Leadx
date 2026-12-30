@@ -1,0 +1,75 @@
+// Run via phase3-postgres-fixture.mjs against the same synthetic approval and campaign guards.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+export async function checkPartnerLevels({db,A,B,X,ADM,C,S,U,role,insert,count,migration}) {
+ await db.exec(`
+  reset role; update profiles set account_status='active' where id='${ADM}';
+  alter table campaigns add column created_at timestamptz not null default now();
+  alter table wallet_transactions add column created_at timestamptz not null default now();
+  alter table wallet_transactions enable row level security;
+  grant select on wallet_transactions to authenticated;
+  create policy own_wallet_read on wallet_transactions for select to authenticated using(user_id=auth.uid() or public.is_spl_admin());
+  create policy admin_campaign_update on campaigns for update to authenticated using(public.is_spl_admin()) with check(public.is_spl_admin());
+ `);
+ await db.exec(readFileSync(migration,"utf8"));
+ const T="00000000-0000-4000-8000-000000000107",V="00000000-0000-4000-8000-000000000108";
+ const rpc=async(name,args=[])=> (await db.query("select public."+name+"("+args.map((_,i)=>"$"+(i+1)).join(",")+") result",args)).rows[0].result;
+ await count("select count(*) n from campaigns where level_bonus_enabled",0);
+ await count("select count(*) n from lead_submissions where partner_level_snapshot is not null",0);
+ await count("select count(*) n from wallet_transactions",3);
+ await role("anon");
+ for(const name of ["my_partner_level","my_level_earned","admin_level_campaigns"])await assert.rejects(rpc(name),/permission denied/);
+ await role("authenticated",A);
+ assert.equal((await rpc("my_partner_level")).level.level_code,"silver");
+ await assert.rejects(rpc("admin_level_campaigns"),/Active administrator required/);
+ await assert.rejects(rpc("admin_set_campaign_level_bonus",[C,true,false,250]),/Active administrator required/);
+ await assert.rejects(rpc("my_level_campaign_bonus",[S]),/Campaign is not available/);
+ await role("authenticated",X);await assert.rejects(rpc("my_partner_level"),/Active account required/);
+ await role("authenticated",ADM);
+ assert.equal((await rpc("admin_level_campaigns")).enabled_count,0);
+ await assert.rejects(rpc("admin_set_campaign_level_bonus",[U,true,false,125]),/Only fixed reward campaigns/);
+ await assert.rejects(rpc("admin_set_campaign_level_bonus",[C,true,false,100]),/Campaign changed/);
+ assert.equal((await rpc("admin_set_campaign_level_bonus",[C,true,false,250])).enabled,true);
+ await assert.rejects(rpc("admin_set_campaign_level_bonus",[C,true,false,250]),/Campaign changed/);
+ await count("select count(*) n from spl_level_campaign_audit",1);
+ await db.exec(`reset role; insert into campaigns(id,title,provider,status,visibility,reward_amount,task_code,reward_type) values ('${T}','Level fixture','Provider','live','all',100,'level-t','fixed'),('${V}','No bonus fixture','Provider','live','all',100,'level-v','fixed');
+ insert into wallet_transactions(user_id,transaction_type,category,amount,status,idempotency_key) values ('${A}','credit','task_reward',4725,'completed','gold-topup'),('${A}','credit','withdrawal_refund',99999,'completed','refund-not-counted'),('${A}','credit','task_reward',99999,'pending','pending-not-counted'),('${B}','credit','referral_reward',14875,'completed','platinum-topup');
+ update wallet_accounts set balance=5000,total_earned=5000 where user_id='${A}';update wallet_accounts set balance=15000,total_earned=15000 where user_id='${B}';
+ `);
+ await role("authenticated",A);
+ const gold=await rpc("my_partner_level");
+ assert.equal(gold.level.level_code,"gold");assert.equal(gold.lifetime_earned,5000);assert.equal(gold.next.level_code,"platinum");assert(gold.level.achieved_at);assert.equal(gold.enabled_campaign_count,1);
+ assert.equal((await rpc("my_level_campaign_bonus",[C])).total,257.5);
+ await count("select count(*) n from spl_level_campaign_audit",0);
+ // Forged bonus and snapshot fields must all be recalculated.
+ const goldLead=(await db.query(`insert into lead_submissions(campaign_id,customer_name,customer_mobile,customer_email,lead_type,partner_level_snapshot,level_bonus_percent,level_bonus_amount,base_fixed_reward_snapshot,fixed_reward_snapshot,reward_basis) values ('${C}','Fixture Gold','9000000011','gold@fixture.test','customer','diamond',8,9999,9999,9999,'fixed_snapshot') returning *`)).rows[0];
+ assert.equal(goldLead.partner_level_snapshot,"gold");assert.equal(Number(goldLead.base_fixed_reward_snapshot),250);assert.equal(Number(goldLead.level_bonus_percent),3);assert.equal(Number(goldLead.level_bonus_amount),7.5);assert.equal(Number(goldLead.fixed_reward_snapshot),257.5);
+ const off=await insert(V,"9000000012","disabled@fixture.test");assert.equal(Number(off.fixed_reward_snapshot),100);assert.equal(Number(off.level_bonus_amount),0);
+ await role("authenticated",B);
+ assert.equal((await rpc("my_partner_level")).level.level_code,"platinum");
+ assert.equal((await rpc("my_level_campaign_bonus",[C])).total,262.5);
+ const varLead=await insert(U,"9000000013","variable2@fixture.test");assert.equal(varLead.base_fixed_reward_snapshot,null);assert.equal(Number(varLead.level_bonus_amount),0);
+ await role("authenticated",ADM);
+ assert.equal((await rpc("admin_level_campaigns")).audit.length,1);
+ assert.equal((await rpc("admin_set_campaign_level_bonus",[C,false,true,250])).enabled,false);
+ assert.equal((await rpc("admin_set_campaign_level_bonus",[T,true,false,100])).enabled,true);
+ await db.exec(`reset role;update campaigns set reward_amount=500 where id='${C}';`);
+ await assert.rejects(db.query("update lead_submissions set fixed_reward_snapshot=999 where id=$1",[goldLead.id]),/Submission reward snapshot is immutable/);
+ await assert.rejects(db.query("update lead_submissions set partner_level_snapshot='diamond' where id=$1",[goldLead.id]),/Submission reward snapshot is immutable/);
+ await role("authenticated",ADM);
+ await rpc("admin_review_lead",[goldLead.id,"approved",null]);
+ await assert.rejects(rpc("admin_review_lead",[goldLead.id,"approved",null]),/already been reviewed/);
+ await db.exec("reset role");
+ assert.equal(Number((await db.query("select amount from wallet_transactions where reference_id=$1",[goldLead.id])).rows[0].amount),257.5);
+ assert.equal(Number((await db.query("select balance from wallet_accounts where user_id=$1",[A])).rows[0].balance),5257.5);
+ // Diamond threshold and exact 8% despite withdrawal/refund excluded from milestone.
+ await db.exec(`insert into wallet_transactions(user_id,transaction_type,category,amount,status,idempotency_key) values ('${B}','credit','task_reward',25000,'completed','diamond-topup');`);
+ await role("authenticated",B);
+ const diamond=await rpc("my_partner_level");assert.equal(diamond.level.level_code,"diamond");assert.equal(diamond.next,null);
+ assert.equal((await rpc("my_level_campaign_bonus",[T])).total,108);
+ const d=await insert(T,"9000000014","diamond@fixture.test");assert.equal(Number(d.fixed_reward_snapshot),108);assert.equal(Number(d.level_bonus_amount),8);
+ await role("authenticated",ADM);assert.equal((await rpc("my_partner_level")).level.level_code,"silver");
+ await db.exec("reset role");await count("select count(*) n from lead_submissions where lead_code='historic' and reward_amount=75 and status='approved' and partner_level_snapshot is null",1);
+ await count("select count(*) n from spl_level_campaign_audit",3);
+ console.log("Partner Levels isolated PostgreSQL checks passed: thresholds, scope, opt-in controls, audit, campaign eligibility, forged values, immutable bonuses, variable and legacy lead compatibility, actual idempotent wallet credit.");
+}

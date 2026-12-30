@@ -12,6 +12,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard,
   BarChart3,
+  Gem,
   BriefcaseBusiness,
   Wallet,
   Users,
@@ -27,6 +28,7 @@ import {
 
 import { useAuth } from "../context/AuthContext.jsx";
 
+import PartnerLevelsPage from "../pages/PartnerLevelsPage.jsx";
 import PartnerIntelligencePage from "../pages/PartnerIntelligencePage.jsx";
 import HomePage from "../pages/HomePage.jsx";
 import ProfilePage from "../pages/ProfilePage.jsx";
@@ -54,6 +56,7 @@ import LeadDetailsPage from "../pages/LeadDetailsPage.jsx";
 const navigation = [
   { label: "Dashboard", path: "/app", icon: LayoutDashboard },
   { label: "Partner Intelligence", path: "/app/insights", icon: BarChart3 },
+  { label: "Partner Levels", path: "/app/levels", icon: Gem },
   { label: "Explore Tasks", path: "/app/tasks", icon: BriefcaseBusiness },
   { label: "My Leads", path: "/app/leads", icon: ClipboardList },
   { label: "My Wallet", path: "/app/wallet", icon: Wallet },
@@ -507,6 +510,7 @@ function UserLayout() {
 
                 <Route index element={<HomePage />} />
                 <Route path="insights" element={<PartnerIntelligencePage />} />
+                <Route path="levels" element={<PartnerLevelsPage />} />
 
                 {/* CAMPAIGN ROUTES */}
 

@@ -1,6 +1,7 @@
 const { PGlite } = await import(process.env.PGLITE_MODULE || "@electric-sql/pglite");
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {readFileSync,readdirSync} from "node:fs";
+import {checkPartnerLevels} from "./partner-levels-checks.mjs";
 const db=new PGlite();
 const A="00000000-0000-4000-8000-000000000001",B="00000000-0000-4000-8000-000000000002",X="00000000-0000-4000-8000-000000000003",ADM="00000000-0000-4000-8000-000000000004";
 const C="00000000-0000-4000-8000-000000000101",E="00000000-0000-4000-8000-000000000102",S="00000000-0000-4000-8000-000000000103",F="00000000-0000-4000-8000-000000000104",Z="00000000-0000-4000-8000-000000000105",U="00000000-0000-4000-8000-000000000106";
@@ -129,5 +130,7 @@ await role("authenticated",ADM);assert.equal((await db.query("select public.is_s
 await db.exec("reset role");
 assert.equal((await db.query("select has_column_privilege('authenticated','public.notifications','is_read','UPDATE') allowed")).rows[0].allowed,true);
 assert.equal((await db.query("select has_column_privilege('authenticated','public.notifications','message','UPDATE') allowed")).rows[0].allowed,false);
+const levelMigrationFile=readdirSync(new URL("../supabase/migrations/",import.meta.url)).find(f=>f.endsWith("_partner_levels_reward_bonus.sql"));
+if(process.env.LEVELS_SQL||levelMigrationFile) await checkPartnerLevels({db,A,B,X,ADM,C,S,U,role,insert,count,migration:process.env.LEVELS_SQL||new URL("../supabase/migrations/"+levelMigrationFile,import.meta.url)});
 await db.close();
 console.log("Phase 3 PostgreSQL fixture passed: selected audience, scheduled/revoked access, forged snapshots, ownership, duplicate prevention, legacy data, fixed/variable approval, idempotency and privileges.");

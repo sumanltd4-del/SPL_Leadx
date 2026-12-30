@@ -29,6 +29,7 @@ import {
   UserCog,
   FileText,
   BarChart3,
+  Gem,
   Plus,
   Clock3,
   RefreshCw,
@@ -49,6 +50,7 @@ import BankManagementPage from "../pages/admin/BankManagementPage";
 import AdminUsersPage from "../pages/admin/AdminUsersPage";
 import AdminSupportPage from "../pages/admin/AdminSupportPage";
 import AdminNotificationsPage from "../pages/admin/AdminNotificationsPage";
+import PartnerLevelsAdminPage from "../pages/admin/PartnerLevelsAdminPage";
 import BusinessIntelligencePage from "../pages/admin/BusinessIntelligencePage";
 import AnalyticsPage from "../pages/admin/AnalyticsPage";
 import WalletManagementPage from "../pages/admin/WalletManagementPage";
@@ -70,6 +72,12 @@ const adminNavigation = [
     path: "/admin/intelligence",
     icon: BarChart3,
     group: "MAIN MENU",
+  },
+  {
+    label: "Partner Levels",
+    path: "/admin/levels",
+    icon: Gem,
+    group: "MANAGEMENT",
   },
   {
     label: "Campaigns",
@@ -854,6 +862,7 @@ function AdminRoutes() {
     <Routes>
       <Route index element={<AdminOverview />} />
       <Route path="intelligence" element={<BusinessIntelligencePage />} />
+      <Route path="levels" element={<PartnerLevelsAdminPage />} />
 
       <Route path="campaigns" element={<CampaignsPage />} />
       <Route path="users" element={<AdminUsersPage />} />

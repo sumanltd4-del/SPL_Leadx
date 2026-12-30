@@ -23,6 +23,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
+import { LevelMiniCard } from "../components/levels/LevelUI";
 import { supabase } from "../lib/supabase";
 
 const EMPTY_DASHBOARD = {
@@ -283,6 +284,7 @@ export default function HomePage() {
         <span className="min-w-0 flex-1"><span className="block text-base font-bold text-white">Partner intelligence</span><span className="mt-1 block text-xs text-slate-300 sm:text-sm">Earning trends, monthly goals and campaign recommendations</span></span>
         <ChevronRight size={20} className="text-emerald-300"/>
       </NavLink>
+      <LevelMiniCard />
       {/* 1. COMPACT WALLET CARD */}
       <motion.div variants={itemFadeUp}>
         <div className="group relative overflow-hidden rounded-3xl border border-emerald-400/30 bg-gradient-to-br from-[#092c27] via-[#081933] to-[#040b17] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)] sm:p-6">
