@@ -278,6 +278,11 @@ export default function HomePage() {
       animate="show"
       className="mx-auto w-full max-w-6xl space-y-5 pb-20 text-white"
     >
+      <NavLink to="/app/insights" className="group flex flex-wrap items-center gap-4 rounded-2xl border border-emerald-300/20 bg-gradient-to-r from-[#12332c] to-[#0c1728] p-4 transition-colors hover:border-emerald-300/50 focus-visible:outline-2 focus-visible:outline-emerald-300 sm:p-5">
+        <span className="rounded-xl bg-emerald-300/10 p-3 text-emerald-300"><TrendingUp size={24}/></span>
+        <span className="min-w-0 flex-1"><span className="block text-base font-bold text-white">Partner intelligence</span><span className="mt-1 block text-xs text-slate-300 sm:text-sm">Earning trends, monthly goals and campaign recommendations</span></span>
+        <ChevronRight size={20} className="text-emerald-300"/>
+      </NavLink>
       {/* 1. COMPACT WALLET CARD */}
       <motion.div variants={itemFadeUp}>
         <div className="group relative overflow-hidden rounded-3xl border border-emerald-400/30 bg-gradient-to-br from-[#092c27] via-[#081933] to-[#040b17] p-4 shadow-[0_18px_45px_rgba(0,0,0,0.45)] sm:p-6">
