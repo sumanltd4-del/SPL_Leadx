@@ -1,5 +1,5 @@
 
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
 import {
   Search,
@@ -9,7 +9,6 @@ import {
   XCircle,
   FileText,
   CalendarDays,
-  IndianRupee,
   Filter,
   RefreshCw,
   Sparkles,
@@ -24,17 +23,19 @@ import { useNavigate } from "react-router-dom";
 
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+import { leadLabel, isLeadOpen, formatLeadAmount, leadDate, istDay, readLeadPages, readLeadCampaignLabels } from "../lib/leadTracking.js";
 
-const filters = ["All", "In Progress", "Successful", "Rejected"];
+const filters = ["All", "Pending", "Under review", "Approved", "Rejected"];
 
 const statusStyles = {
-  "In Progress": {
+  Pending: {
     icon: Clock3,
     text: "text-amber-300",
     bg: "bg-amber-400/15",
     border: "border-amber-300/30",
   },
-  Successful: {
+  "Under review": { icon: Clock3, text: "text-sky-300", bg: "bg-sky-400/15", border: "border-sky-300/30" },
+  Approved: {
     icon: CheckCircle2,
     text: "text-emerald-300",
     bg: "bg-emerald-400/15",
@@ -65,37 +66,8 @@ const itemFadeUp = {
   },
 };
 
-function mapLeadStatus(status) {
-  switch ((status || "").toLowerCase()) {
-    case "approved":
-      return "Successful";
-    case "rejected":
-      return "Rejected";
-    case "pending":
-    case "in_progress":
-    default:
-      return "In Progress";
-  }
-}
-
-function formatDate(date) {
-  if (!date) return "Date unavailable";
-
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "Date unavailable";
-  }
-
-  return parsedDate.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
-
 function StatusBadge({ status }) {
-  const style = statusStyles[status] || statusStyles["In Progress"];
+  const style = statusStyles[status] || statusStyles.Pending;
   const Icon = style.icon;
 
   return (
@@ -143,10 +115,22 @@ export default function MyLeadsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [copiedId, setCopiedId] = useState("");
+  const [copiedId,setCopiedId]=useState("");
+  const [typeFilter,setTypeFilter]=useState("all");
+  const [fromDate,setFromDate]=useState("");
+  const [toDate,setToDate]=useState("");
+  const [sort,setSort]=useState("newest");
+  const [page,setPage]=useState(1);
+  const [checkedAt,setCheckedAt]=useState(null);
+  const [loadedOwner,setLoadedOwner]=useState(null);
+  const request=useRef(null);
+  const currentLeads=loadedOwner===user?.id ? leads : [];
 
   const fetchLeads = useCallback(
     async (isRefresh = false) => {
+      request.current?.abort();
+      const controller=new AbortController();
+      request.current=controller;
       if (!user?.id) {
         setLeads([]);
         setLoading(false);
@@ -160,10 +144,9 @@ export default function MyLeadsPage() {
         setLoading(true);
       }
 
-      setError("");
-
+      setError("");setLoadedOwner(null);setLeads([]);
       try {
-        const { data, error: fetchError } = await supabase
+        const data = await readLeadPages((start,end)=>supabase
           .from("lead_submissions")
           .select(`
             id,
@@ -172,34 +155,29 @@ export default function MyLeadsPage() {
             campaign_id,
             lead_type,
             customer_name,
-            customer_mobile,
-            customer_email,
-            pan_number,
             reward_amount,
             status,
             admin_note,
+            rejection_reason,
             reviewed_at,
             created_at,
             updated_at,
             campaigns (
               title,
               provider,
-              reward_amount,
-              external_link,
               task_code
             )
           `)
           .eq("partner_user_id", user.id)
-          .order("created_at", { ascending: false });
+          .order("created_at", { ascending: false }).order("id", {ascending:false}).range(start,end).abortSignal(controller.signal),controller.signal);
+        if(controller.signal.aborted)return;
 
-        if (fetchError) throw fetchError;
-
+        const historic=data.some(item=>!item.campaigns)?await readLeadCampaignLabels(supabase,controller.signal):new Map();
+        if(controller.signal.aborted)return;
         const formattedLeads = (data || []).map((item) => {
-          const campaign = Array.isArray(item.campaigns)
-            ? item.campaigns[0]
-            : item.campaigns;
+          const campaign = (Array.isArray(item.campaigns) ? item.campaigns[0] : item.campaigns) || historic.get(item.campaign_id);
 
-          const mappedStatus = mapLeadStatus(item.status);
+          const mappedStatus = leadLabel(item.status);
 
           return {
             id: item.id,
@@ -212,55 +190,49 @@ export default function MyLeadsPage() {
             leadType: item.lead_type || "customer",
 
             customerName: item.customer_name || "",
-            customerMobile: item.customer_mobile || "",
-            customerEmail: item.customer_email || "",
-            panNumber: item.pan_number || "",
 
-            campaign: campaign?.title || "Campaign unavailable",
+            campaign: campaign?.title || (item.task_code ? "Campaign · "+item.task_code : "Campaign unavailable"),
             provider: campaign?.provider || "Partner unavailable",
-            externalLink: campaign?.external_link || "",
-
-            reward:
-              Number(item.reward_amount) ||
-              Number(campaign?.reward_amount) ||
-              0,
+            reward: item.reward_amount,
 
             status: mappedStatus,
-            rawStatus: item.status || "pending",
+            rawStatus: item.status,
 
-            submitted: formatDate(item.created_at),
+            submitted: leadDate(item.created_at,true),
             createdAt: item.created_at,
             updatedAt: item.updated_at,
             reviewedAt: item.reviewed_at
-              ? formatDate(item.reviewed_at)
+              ? leadDate(item.reviewed_at)
               : "",
 
-            adminNote: item.admin_note || "",
+            adminNote: item.rejection_reason || item.admin_note || "",
           };
         });
 
-        setLeads(formattedLeads);
+        setLeads(formattedLeads);setLoadedOwner(user.id);setCheckedAt(new Date().toISOString());
       } catch (err) {
+        if(controller.signal.aborted)return;
+        setLeads([]);setCheckedAt(null);
         console.error("My Leads fetch error:", err);
         setError(
           err?.message || "Unable to load your leads. Please try again."
         );
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if(!controller.signal.aborted){setLoading(false);setRefreshing(false);}
       }
     },
     [user?.id]
   );
 
   useEffect(() => {
-    fetchLeads();
+    fetchLeads();return ()=>request.current?.abort();
   }, [fetchLeads]);
+  useEffect(()=>setPage(1),[activeFilter,search,typeFilter,fromDate,toDate,sort]);
 
   const filteredLeads = useMemo(() => {
     const query = search.toLowerCase().trim();
 
-    return leads.filter((lead) => {
+    return currentLeads.filter((lead) => {
       const matchesFilter =
         activeFilter === "All" || lead.status === activeFilter;
 
@@ -272,18 +244,19 @@ export default function MyLeadsPage() {
         lead.provider.toLowerCase().includes(query) ||
         lead.customerName.toLowerCase().includes(query);
 
-      return matchesFilter && matchesSearch;
-    });
-  }, [leads, activeFilter, search]);
+      const day=istDay(lead.createdAt);
+      return matchesFilter && matchesSearch && (!fromDate || day>=fromDate) && (!toDate || day<=toDate) && (typeFilter==="all" || lead.leadType===typeFilter);
+    }).sort((a,b)=>sort==="oldest" ? Date.parse(a.createdAt)-Date.parse(b.createdAt):Date.parse(b.createdAt)-Date.parse(a.createdAt));
+  }, [currentLeads,activeFilter,search,typeFilter,fromDate,toDate,sort]);
+  const pageCount=Math.max(1,Math.ceil(filteredLeads.length/12));const currentPage=Math.min(page,pageCount);const pageLeads=filteredLeads.slice((currentPage-1)*12,currentPage*12);
 
   const counts = useMemo(
     () => ({
-      total: leads.length,
-      progress: leads.filter((lead) => lead.status === "In Progress").length,
-      successful: leads.filter((lead) => lead.status === "Successful").length,
-      rejected: leads.filter((lead) => lead.status === "Rejected").length,
-    }),
-    [leads]
+      total: currentLeads.length,
+      progress: currentLeads.filter(lead=>isLeadOpen(lead.rawStatus)).length,
+      successful: currentLeads.filter(lead=>lead.rawStatus==="approved").length,
+      rejected: currentLeads.filter(lead=>lead.rawStatus==="rejected").length,
+    }),[currentLeads]
   );
 
   const statCards = [
@@ -304,7 +277,7 @@ export default function MyLeadsPage() {
       iconBox: "border-amber-300/25 bg-amber-400/15 text-amber-300",
     },
     {
-      label: "Successful",
+      label: "Approved",
       value: counts.successful,
       icon: CheckCircle2,
       theme:
@@ -346,7 +319,7 @@ export default function MyLeadsPage() {
 
   const resetFilters = () => {
     setSearch("");
-    setActiveFilter("All");
+    setActiveFilter("All");setTypeFilter("all");setFromDate("");setToDate("");setSort("newest");setPage(1);
   };
 
   return (
@@ -409,7 +382,7 @@ export default function MyLeadsPage() {
         className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3.5"
       >
         {statCards.map((item) => (
-          <StatCard key={item.label} item={item} loading={loading} />
+          <StatCard key={item.label} item={item} loading={loading || refreshing || !!error || loadedOwner!==user?.id} />
         ))}
       </motion.section>
 
@@ -420,7 +393,7 @@ export default function MyLeadsPage() {
             <Search size={16} className="shrink-0 text-slate-400" />
 
             <input
-              type="search"
+              type="search" aria-label="Search your leads"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search campaign, Lead ID or Task ID..."
@@ -451,6 +424,13 @@ export default function MyLeadsPage() {
           ))}
         </div>
 
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <label className="text-xs text-slate-400">Lead type<select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)} className="mt-1 block w-full rounded-xl border border-white/10 bg-[#081526] p-2.5 text-white"><option value="all">All types</option><option value="self">Self</option><option value="customer">Customer</option></select></label>
+          <label className="text-xs text-slate-400">From (IST)<input type="date" value={fromDate} onChange={e=>setFromDate(e.target.value)} className="mt-1 block w-full rounded-xl border border-white/10 bg-[#081526] p-2.5 text-white"/></label>
+          <label className="text-xs text-slate-400">Through (IST)<input type="date" value={toDate} min={fromDate || undefined} onChange={e=>setToDate(e.target.value)} className="mt-1 block w-full rounded-xl border border-white/10 bg-[#081526] p-2.5 text-white"/></label>
+          <label className="text-xs text-slate-400">Sort<select value={sort} onChange={e=>setSort(e.target.value)} className="mt-1 block w-full rounded-xl border border-white/10 bg-[#081526] p-2.5 text-white"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
+        </div>
+        <div className="flex items-center justify-between gap-3 text-xs text-slate-400"><span role="status">{loading || refreshing ? "Checking leads…" : error ? "Lead data unavailable" : filteredLeads.length+" results · "+(checkedAt ? leadDate(checkedAt):"Not refreshed")}</span><button type="button" onClick={resetFilters} className="text-emerald-300">Reset filters</button></div>
         {/* ERROR */}
         {error && (
           <div className="flex items-start gap-2.5 rounded-2xl border border-red-400/25 bg-red-400/10 p-3.5">
@@ -477,7 +457,7 @@ export default function MyLeadsPage() {
         )}
 
         {/* LEAD LIST */}
-        {loading ? (
+        {loading || refreshing ? (
           <div className="spl-panel rounded-3xl px-5 py-12 text-center">
             <RefreshCw
               size={25}
@@ -487,10 +467,10 @@ export default function MyLeadsPage() {
               Loading your leads...
             </p>
           </div>
-        ) : (
+        ) : error || loadedOwner!==user?.id ? null : (
           <div className="space-y-3">
             {filteredLeads.length > 0 ? (
-              filteredLeads.map((lead) => (
+              pageLeads.map((lead) => (
                 <motion.article
                   key={lead.id}
                   layout
@@ -588,8 +568,7 @@ export default function MyLeadsPage() {
 
                     <div className="flex items-center gap-2">
                       <span className="flex items-center gap-0.5 text-sm font-black text-emerald-300">
-                        <IndianRupee size={13} />
-                        {lead.reward.toLocaleString("en-IN")}
+                        {formatLeadAmount(lead.reward)}
                       </span>
 
                       <ArrowRight size={16} className="text-emerald-300" />
@@ -643,6 +622,7 @@ export default function MyLeadsPage() {
             )}
           </div>
         )}
+        {!loading && !refreshing && !error && pageCount>1 && <div className="flex items-center justify-between rounded-xl border border-white/10 p-3 text-xs"><button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)} className="text-emerald-300 disabled:opacity-40">Previous</button><span>Page {currentPage} of {pageCount}</span><button disabled={currentPage===pageCount} onClick={()=>setPage(currentPage+1)} className="text-emerald-300 disabled:opacity-40">Next</button></div>}
       </motion.section>
     </motion.div>
   );

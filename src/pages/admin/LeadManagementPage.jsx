@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import {
   Search,
   RefreshCw,
@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 
 import { supabase } from "../../lib/supabase";
+import { readLeadPages, leadDate, formatLeadAmount } from "../../lib/leadTracking.js";
 
 const statusConfig = {
   pending: {
@@ -46,33 +47,8 @@ const statusConfig = {
   },
 };
 
-function formatDate(value) {
-  if (!value) return "—";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "—";
-
-  return date.toLocaleString("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-function formatReward(value) {
-  if (value === null || value === undefined || value === "") return "—";
-
-  const amount = Number(value);
-
-  if (!Number.isFinite(amount)) return "—";
-
-  return `₹${amount.toLocaleString("en-IN", {
-    maximumFractionDigits: 2,
-  })}`;
-}
-
 function StatusBadge({ status }) {
-  const config = statusConfig[status] || statusConfig.pending;
+  const config = statusConfig[status] || {label:"Unknown",className:"border-white/15 bg-white/5 text-slate-400"};
 
   return (
     <span
@@ -160,9 +136,14 @@ export default function LeadManagementPage() {
   const [adminNote, setAdminNote] = useState("");
 
   const [saving, setSaving] = useState(false);
-  const [actionError, setActionError] = useState("");
+  const [actionError,setActionError]=useState("");
+  const [page,setPage]=useState(1);
+  const [checkedAt,setCheckedAt]=useState(null);
+  const request=useRef(null);
+  const actionLock=useRef(false);
 
   const loadLeads = useCallback(async (isRefresh = false) => {
+    request.current?.abort();const controller=new AbortController();request.current=controller;
     if (!supabase) {
       setError("Supabase is not configured.");
       setLoading(false);
@@ -176,13 +157,12 @@ export default function LeadManagementPage() {
       setLoading(true);
     }
 
-    setError("");
-
+    setError("");setLeads([]);setPartnerUids({});
     try {
-      const { data, error: queryError } = await supabase
+      const leadRows = await readLeadPages((start,end)=>supabase
         .from("lead_submissions")
         .select(`
-          *,
+          id,partner_user_id,campaign_id,lead_code,task_code,lead_type,customer_name,customer_mobile,customer_email,pan_number,reward_amount,status,admin_note,rejection_reason,reviewed_by,reviewed_at,created_at,updated_at,
           campaigns (
             title,
             campaign_code,
@@ -191,13 +171,9 @@ export default function LeadManagementPage() {
             reward_amount
           )
         `)
-        .order("created_at", { ascending: false });
-
-      if (queryError) throw queryError;
-
-      const leadRows = data || [];
-
-      setLeads(leadRows);
+        .order("created_at",{ascending:false}).order("id",{ascending:false}).range(start,end).abortSignal(controller.signal),controller.signal);
+      if(controller.signal.aborted)return;
+      setLeads(leadRows);setCheckedAt(new Date().toISOString());
 
       // Fetch public SPL UIDs separately.
       // This avoids depending on a foreign-key relationship
@@ -211,37 +187,27 @@ export default function LeadManagementPage() {
       ];
 
       if (partnerIds.length > 0) {
-        const { data: profileRows, error: profileError } = await supabase
-          .from("profiles")
-          .select("id, public_uid")
-          .in("id", partnerIds);
-
-        if (profileError) {
-          console.warn("Unable to load partner public UIDs:", profileError);
-          setPartnerUids({});
-        } else {
-          const uidMap = {};
-
-          (profileRows || []).forEach((profile) => {
-            uidMap[profile.id] = profile.public_uid || "";
-          });
-
-          setPartnerUids(uidMap);
+        const uidMap={};
+        for(let offset=0;offset<partnerIds.length;offset+=100){
+          const {data:profileRows,error:profileError}=await supabase.from("profiles").select("id,public_uid").in("id",partnerIds.slice(offset,offset+100)).abortSignal(controller.signal);
+          if(controller.signal.aborted)return;
+          if(profileError){console.warn("Partner UIDs unavailable");continue;}
+          for(const profile of profileRows||[])uidMap[profile.id]=profile.public_uid||"";
         }
-      } else {
-        setPartnerUids({});
+        setPartnerUids(uidMap);
       }
     } catch (err) {
-      setError(err.message || "Unable to load leads.");
+      if(controller.signal.aborted)return;
+      setLeads([]);setCheckedAt(null);setError(err.message || "Unable to load leads.");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if(!controller.signal.aborted){setLoading(false);setRefreshing(false);}
     }
   }, []);
 
   useEffect(() => {
-    loadLeads();
+    loadLeads();return ()=>request.current?.abort();
   }, [loadLeads]);
+  useEffect(()=>setPage(1),[search,filter]);
 
   const counts = useMemo(
     () => ({
@@ -288,6 +254,7 @@ export default function LeadManagementPage() {
     });
   }, [leads, partnerUids, filter, search]);
 
+  const pageCount=Math.max(1,Math.ceil(filteredLeads.length/15));const currentPage=Math.min(page,pageCount);const pageLeads=filteredLeads.slice((currentPage-1)*15,currentPage*15);
   const openLead = (lead) => {
     setSelectedLead(lead);
     setAdminNote(lead.admin_note || "");
@@ -305,7 +272,7 @@ export default function LeadManagementPage() {
   // Secure server-side review.
   // Never update lead status directly from the client.
   const updateLead = async (nextStatus) => {
-    if (!selectedLead || saving) return;
+    if (!selectedLead || saving || actionLock.current || !["pending","in_progress"].includes(selectedLead.status)) return;
 
     if (!["approved", "rejected", "in_progress"].includes(nextStatus)) {
       return;
@@ -321,7 +288,7 @@ export default function LeadManagementPage() {
 
     if (!confirmed) return;
 
-    setSaving(true);
+    actionLock.current=true;setSaving(true);
     setActionError("");
 
     try {
@@ -338,7 +305,7 @@ export default function LeadManagementPage() {
 
       const updatedLead = Array.isArray(data) ? data[0] : data;
 
-      if (!updatedLead) {
+      if (!updatedLead || updatedLead.id!==selectedLead.id || updatedLead.status!==nextStatus) {
         throw new Error("No updated lead was returned by the server.");
       }
 
@@ -366,7 +333,7 @@ export default function LeadManagementPage() {
     } catch (err) {
       setActionError(err.message || "Unable to update this lead.");
     } finally {
-      setSaving(false);
+      actionLock.current=false;setSaving(false);
     }
   };
 
@@ -399,6 +366,7 @@ export default function LeadManagementPage() {
       label: "Pending",
       icon: Clock3,
     },
+    {key:"in_progress",label:"Under review",icon:Clock3},
     {
       key: "approved",
       label: "Approved",
@@ -435,12 +403,12 @@ export default function LeadManagementPage() {
       </section>
 
       {/* Statistics */}
-      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         {statCards.map((item) => (
           <StatCard
             key={item.key}
             label={item.label}
-            value={counts[item.key]}
+            value={loading || refreshing || error ? "—":counts[item.key]}
             icon={item.icon}
             active={filter === item.key}
             onClick={() => setFilter(item.key)}
@@ -468,7 +436,7 @@ export default function LeadManagementPage() {
           <button
             type="button"
             onClick={() => loadLeads(true)}
-            disabled={refreshing}
+            disabled={refreshing || loading || saving}
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-slate-300 transition hover:bg-white/5 disabled:opacity-50"
           >
             <RefreshCw
@@ -517,12 +485,12 @@ export default function LeadManagementPage() {
 
       {/* Lead list */}
       <section className="space-y-3">
-        {loading ? (
+        {loading || refreshing ? (
           <div className="flex min-h-48 items-center justify-center gap-3 text-sm text-slate-400">
             <LoaderCircle size={20} className="animate-spin" />
             Loading lead submissions...
           </div>
-        ) : filteredLeads.length === 0 ? (
+        ) : error ? null : filteredLeads.length === 0 ? (
           <div className="flex min-h-56 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 px-5 text-center">
             <ClipboardList size={30} className="text-slate-500" />
 
@@ -533,7 +501,7 @@ export default function LeadManagementPage() {
             </p>
           </div>
         ) : (
-          filteredLeads.map((lead) => {
+          pageLeads.map((lead) => {
             const campaign = lead.campaigns || {};
             const partnerUid = partnerUids[lead.partner_user_id] || "";
             const taskCode = lead.task_code || campaign.task_code || "";
@@ -579,7 +547,7 @@ export default function LeadManagementPage() {
 
                       <span className="inline-flex items-center gap-1.5">
                         <CalendarDays size={13} />
-                        {formatDate(lead.created_at)}
+                        {leadDate(lead.created_at)}
                       </span>
                     </div>
 
@@ -595,7 +563,7 @@ export default function LeadManagementPage() {
                       )}
 
                       <span className="rounded-lg border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300">
-                        Reward: {formatReward(lead.reward_amount)}
+                        Reward: {formatLeadAmount(lead.reward_amount)}
                       </span>
                     </div>
                   </div>
@@ -616,6 +584,7 @@ export default function LeadManagementPage() {
       </section>
 
       {/* Lead review panel */}
+      {!loading && !refreshing && !error && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-3 text-xs text-slate-400"><span>{filteredLeads.length} matching · {checkedAt?leadDate(checkedAt):"Not refreshed"}</span><div className="flex gap-3 items-center"><button type="button" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)} className="text-yellow-300 disabled:opacity-40">Previous</button><span>{currentPage} / {pageCount}</span><button type="button" disabled={currentPage===pageCount} onClick={()=>setPage(currentPage+1)} className="text-yellow-300 disabled:opacity-40">Next</button></div></div>}
       {selectedLead && (
         <div
           className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-5"
@@ -773,7 +742,7 @@ export default function LeadManagementPage() {
                 <InfoRow
                   icon={CheckCircle2}
                   label="Lead Reward"
-                  value={formatReward(selectedLead.reward_amount)}
+                  value={formatLeadAmount(selectedLead.reward_amount)}
                 />
               </div>
             </div>
@@ -788,19 +757,19 @@ export default function LeadManagementPage() {
                 <InfoRow
                   icon={CalendarDays}
                   label="Submitted On"
-                  value={formatDate(selectedLead.created_at)}
+                  value={leadDate(selectedLead.created_at)}
                 />
 
                 <InfoRow
                   icon={CalendarDays}
                   label="Last Updated"
-                  value={formatDate(selectedLead.updated_at)}
+                  value={leadDate(selectedLead.updated_at)}
                 />
 
                 <InfoRow
                   icon={ShieldCheck}
                   label="Reviewed On"
-                  value={formatDate(selectedLead.reviewed_at)}
+                  value={leadDate(selectedLead.reviewed_at)}
                 />
 
                 <InfoRow

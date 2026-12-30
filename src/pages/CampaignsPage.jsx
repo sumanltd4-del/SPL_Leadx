@@ -17,6 +17,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { campaignDateInput, campaignInputToIso, campaignPublishError } from "../lib/campaignAvailability.js";
 
 const BUCKET_NAME = "campaign-assets";
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
@@ -56,31 +57,6 @@ function cleanText(value) {
   return String(value ?? "").trim() || null;
 }
 
-function toDateInput(value) {
-  if (!value) return "";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-
-  const localDate = new Date(
-    date.getTime() - date.getTimezoneOffset() * 60000
-  );
-
-  return localDate.toISOString().slice(0, 16);
-}
-
-function toISOStringOrNull(value) {
-  if (!value) return null;
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    throw new Error("Please enter a valid campaign date.");
-  }
-
-  return date.toISOString();
-}
-
 function normalizeCampaign(campaign) {
   return {
     ...emptyForm,
@@ -99,8 +75,8 @@ function normalizeCampaign(campaign) {
     terms_conditions: String(campaign.terms_conditions ?? ""),
     eligibility: String(campaign.eligibility ?? ""),
     rejection_rules: String(campaign.rejection_rules ?? ""),
-    start_date: toDateInput(campaign.start_date),
-    end_date: toDateInput(campaign.end_date),
+    start_date: campaignDateInput(campaign.start_date),
+    end_date: campaignDateInput(campaign.end_date),
     status: String(campaign.status ?? "draft"),
     visibility: String(campaign.visibility ?? "all"),
     featured: Boolean(campaign.featured),
@@ -343,14 +319,14 @@ export default function CampaignsPage() {
         banner_url: cleanText(form.banner_url),
         short_description: cleanText(form.short_description),
         full_description: cleanText(form.full_description),
-        reward_amount: Number(form.reward_amount) || 0,
+        reward_amount: form.reward_amount === "" ? 0 : Number(form.reward_amount),
         reward_type: cleanText(form.reward_type) || "fixed",
         external_link: cleanText(form.external_link),
         terms_conditions: cleanText(form.terms_conditions),
         eligibility: cleanText(form.eligibility),
         rejection_rules: cleanText(form.rejection_rules),
-        start_date: toISOStringOrNull(form.start_date),
-        end_date: toISOStringOrNull(form.end_date),
+        start_date: campaignInputToIso(form.start_date),
+        end_date: campaignInputToIso(form.end_date),
         status: cleanText(form.status) || "draft",
         visibility: cleanText(form.visibility) || "all",
         featured: Boolean(form.featured),
@@ -398,13 +374,8 @@ export default function CampaignsPage() {
         throw new Error("Please enter a valid reward amount.");
       }
 
-      if (
-        payload.start_date &&
-        payload.end_date &&
-        new Date(payload.end_date) < new Date(payload.start_date)
-      ) {
-        throw new Error("End date cannot be earlier than start date.");
-      }
+      const publishError=campaignPublishError(payload);
+      if(publishError)throw new Error(publishError);
 
       let request;
 
@@ -513,6 +484,8 @@ export default function CampaignsPage() {
     setSuccess("");
 
     try {
+      const publishError=campaignPublishError({...campaign,status});
+      if(publishError)throw new Error(publishError);
       const { data, error: updateError } = await withTimeout(
         supabase
           .from("campaigns")
@@ -1185,7 +1158,7 @@ export default function CampaignsPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className={labelClass}>Start Date</label>
+                    <label className={labelClass}>Start Date (IST)</label>
                     <input
                       type="datetime-local"
                       value={form.start_date ?? ""}
@@ -1197,7 +1170,7 @@ export default function CampaignsPage() {
                   </div>
 
                   <div>
-                    <label className={labelClass}>End Date</label>
+                    <label className={labelClass}>End Date (IST)</label>
                     <input
                       type="datetime-local"
                       value={form.end_date ?? ""}
@@ -1236,7 +1209,7 @@ export default function CampaignsPage() {
                       className={inputClass}
                     >
                       <option value="all">All Partners</option>
-                      <option value="selected">Selected Partners</option>
+                      <option value="selected">Selected Partners (draft only)</option>
                     </select>
                   </div>
                 </div>
@@ -1255,7 +1228,7 @@ export default function CampaignsPage() {
                         updateField("max_total_submissions", e.target.value)
                       }
                       className={inputClass}
-                      placeholder="Unlimited"
+                      placeholder="Blank = unlimited; 0 = closed"
                     />
                   </div>
 
