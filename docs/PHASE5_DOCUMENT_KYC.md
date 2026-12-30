@@ -1,0 +1,20 @@
+# Phase 5: protected manual PAN document review
+
+This optional workflow is separate from the existing PAN self-report / hosted-provider status. It does not validate a PAN with the government or perform automated liveness/biometric matching. It never updates provider PAN/face status, verified DOB, trusted-name field, bank records or wallet/payout status.
+
+## Operation
+
+- Member uploads their own PAN card image and captures a selfie using getUserMedia. JPEG re-encoding strips source metadata and limits payload size. English Tesseract OCR worker, WASM core and data are built and served from the same site, not sent to a third-party OCR service. User corrects name, PAN and DOB fields locally.
+- Member confirms adult/own-document consent and submits two JPEGs plus name, masked PAN suffix and consent version. Full PAN and DOB are not persisted as separate structured fields.
+- Only the active Super Admin with a verified MFA factor and current AAL2 session can open pending evidence. Existing scoped self-report staff permissions do not grant this sensitive permission. Owner cannot review their own case.
+- Reviewer visually compares the PAN and selfie, manually transcribes printed name and last four PAN characters, attests age/name/photo review and approves/rejects. A preexisting conflicting trusted profile name blocks approval; manual approval does not overwrite that trusted field. A successful approval updates profiles.full_legal_name and shows manual document status in profile.
+- Cases expire in seven days; evidence becomes inaccessible at decision/expiry and is scheduled for deletion 30 days post decision. Users may withdraw pending requests or erase retained reviewed evidence earlier. The reviewed name, masked PAN suffix and audit record remain. Backups/WAL can retain encrypted copies according to infrastructure retention.
+- Evidence is stored as AES-256 OpenPGP encrypted bytes in a private RLS schema with a server-generated Vault key. Authenticated users cannot directly select private tables, decrypt images, invoke key or scheduler functions. Review opens and decisions are audited. No public bucket or permanent document URL.
+- Collection defaults disabled, requires a verified Super Admin factor, current scheduled retention sweep, encryption key and restrictive SQL logging settings. Super Admin must explicitly enable collection from KYC review centre. No paid plan, third-party KYC API or new project required.
+- Strict server cap: 50 retained cases, one pending / one approved per member, three submissions per week, <=512 KiB per JPEG. This is deliberately conservative until capacity planning is complete. No server-side proof of document authenticity or camera liveness; malicious clients can submit fabricated evidence. Review and operational/legal suitability must be assessed by the owner before accepting actual documents.
+
+## Smoke tests
+
+- Client parser tests with synthetic inputs; browser-only OCR assets verified during build.
+- Run a transaction-rolled-back test with synthetic image bytes, fixture auth sessions, no real personal document, and assert restrictions and lifecycle. Never enroll a real MFA factor programmatically or query decrypted secrets.
+- Production check: ensure retention cron active and last sweep recent, no unexpected evidence, no unauthorized table/function grants, owner enrolled MFA. Then owner can enable collection. Check browser capture using synthetic image and camera only with a willing test user, not real identity data during testing.
