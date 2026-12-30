@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 
 import { Routes, Route, Navigate, Outlet } from "react-router-dom";
 
@@ -21,8 +22,8 @@ import NotFoundPage from "./pages/NotFoundPage";
 
 import AdminPersonalInfoRequests from "./components/AdminPersonalInfoRequests";
 
-import UserLayout from "./layouts/UserLayout";
-import AdminLayout from "./layouts/AdminLayout";
+const UserLayout = lazy(() => import("./layouts/UserLayout"));
+const AdminLayout = lazy(() => import("./layouts/AdminLayout"));
 
 function ProtectedUserRoute() {
   const { user, loading } = useAuth();
@@ -71,6 +72,7 @@ function ProtectedAdminRoute({ children }) {
 
 export function App() {
   return (
+    <Suspense fallback={<div role="status" className="min-h-screen bg-[#080f19] p-6 text-slate-200">Loading workspace…</div>}>
     <Routes>
       {/* Public Pages */}
       <Route path="/" element={<LandingPage />} />
@@ -182,6 +184,7 @@ export function App() {
       {/* Not Found */}
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+    </Suspense>
   );
 }
 

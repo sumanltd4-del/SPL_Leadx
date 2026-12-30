@@ -1,0 +1,10 @@
+# Phase 4 — Partner and business intelligence
+Database migration: 20261230085619_phase4_partner_business_intelligence.
+New routes: /app/insights and /admin/intelligence. Home dashboard links Partner Intelligence. Existing routes and business workflows unchanged. Lazy-load portal layouts to separate initial public bundle from portal code.
+- Monthly targets (IST, ₹0–10 lakh, 0 clears target) are user-owned planning values; writes cannot affect wallet records.
+- Partner insights explicitly filter to the requesting user even for admins. Completed task/referral credits exclude refunds. Six months of IST credit-date history. Approval rate is approved / (approved + rejected), lifetime. Recommendations use the live marketplace and own cap; actual submission guards still enforce remaining global availability and eligibility. Rule-based, no external AI.
+- Admin report requires active admin, uses RLS/invoker, shows campaign volume/credits (up to 25), referral summary, stale review indicators and aggregate comparison of stored balance to completed ledger. Review indicators don't trigger messages/payments. Absolute variance is a signal, not proof of error or bank reconciliation.
+- New table RLS and column privileges restrict clients to their own targets. All 3 new RPCs deny anonymous execution, use fixed search_path and SECURITY INVOKER. No new roles or broad privilege changes.
+- Verify with PGLITE_MODULE=<path> node tests/phase4-postgres-fixture.mjs and npm run build; run prior Phase 3 fixture and frontend regressions.
+- DB migration applied before frontend deployment; backward-compatible. Rollback frontend via prior known-good commit; new unused goals table/RPCs are additive (preserve target rows).
+- Not enabled: paid/LLM AI, public leaderboard, email delivery beyond Resend sandbox, unattended reminders, auto payouts, bank settlement, additional admin roles. Existing legacy security advisor findings and leaked-password protection need separate assessment. Normal partner authenticated hosted smoke test must use authorized partner login (fixture covers authorization).

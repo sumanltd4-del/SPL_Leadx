@@ -49,6 +49,7 @@ import BankManagementPage from "../pages/admin/BankManagementPage";
 import AdminUsersPage from "../pages/admin/AdminUsersPage";
 import AdminSupportPage from "../pages/admin/AdminSupportPage";
 import AdminNotificationsPage from "../pages/admin/AdminNotificationsPage";
+import BusinessIntelligencePage from "../pages/admin/BusinessIntelligencePage";
 import AnalyticsPage from "../pages/admin/AnalyticsPage";
 import WalletManagementPage from "../pages/admin/WalletManagementPage";
 import AdminSettingsPage from "../pages/AdminSettings";
@@ -62,6 +63,12 @@ const adminNavigation = [
     path: "/admin",
     icon: LayoutDashboard,
     end: true,
+    group: "MAIN MENU",
+  },
+  {
+    label: "Business Intelligence",
+    path: "/admin/intelligence",
+    icon: BarChart3,
     group: "MAIN MENU",
   },
   {
@@ -846,6 +853,7 @@ function AdminRoutes() {
   return (
     <Routes>
       <Route index element={<AdminOverview />} />
+      <Route path="intelligence" element={<BusinessIntelligencePage />} />
 
       <Route path="campaigns" element={<CampaignsPage />} />
       <Route path="users" element={<AdminUsersPage />} />
