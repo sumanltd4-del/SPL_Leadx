@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -18,9 +18,59 @@ import {
   ChevronRight,
   Coins,
   Gift,
+  RefreshCw,
+  Clock3,
+  AlertCircle,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { supabase } from "../lib/supabase";
+
+const EMPTY_DASHBOARD = {
+  availableBalance: null, totalEarnings: null, approvedLeads: null,
+  pendingLeads: null, referralsCount: null,
+};
+
+function dashboardNumber(value) {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && !value.trim()) return null;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+function dashboardCount(result) {
+  if (!result || result.error) return null;
+  return Number.isSafeInteger(result.count) && result.count >= 0 ? result.count : null;
+}
+
+function formatDashboardValue(value, currency = false) {
+  if (value === null || value === undefined) return "—";
+  return (currency ? "₹" : "") + value.toLocaleString("en-IN",
+    currency ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {});
+}
+
+async function readDashboardSummary(client, userId, signal) {
+  if (!userId) return { ...EMPTY_DASHBOARD };
+  const reads = [
+    () => client.from("wallet_accounts").select("balance,total_earned")
+      .eq("user_id", userId).maybeSingle().abortSignal(signal),
+    () => client.from("lead_submissions").select("id", { count: "exact", head: true })
+      .eq("partner_user_id", userId).eq("status", "approved").abortSignal(signal),
+    () => client.from("lead_submissions").select("id", { count: "exact", head: true })
+      .eq("partner_user_id", userId).in("status", ["pending", "in_progress"]).abortSignal(signal),
+    () => client.from("referral_relationships").select("id", { count: "exact", head: true })
+      .eq("referrer_user_id", userId).abortSignal(signal),
+  ];
+  const responses = await Promise.allSettled(reads.map((read) => Promise.resolve().then(read)));
+  const [wallet, approved, pending, referrals] = responses.map((response) =>
+    response.status === "fulfilled" ? response.value : null);
+  return {
+    availableBalance: wallet && !wallet.error ? dashboardNumber(wallet.data?.balance) : null,
+    totalEarnings: wallet && !wallet.error ? dashboardNumber(wallet.data?.total_earned) : null,
+    approvedLeads: dashboardCount(approved),
+    pendingLeads: dashboardCount(pending),
+    referralsCount: dashboardCount(referrals),
+  };
+}
 
 const containerStagger = {
   hidden: { opacity: 0 },
@@ -105,6 +155,9 @@ function CompactCoinVault3D() {
         .spl-home-coin-b {
           animation: splHomeCoinDropB 3.1s ease-in-out 0.9s infinite;
         }
+        @media (prefers-reduced-motion: reduce) {
+          .spl-home-vault-float, .spl-home-coin-a, .spl-home-coin-b { animation: none !important; }
+        }
       `}</style>
 
       <div className="pointer-events-none absolute inset-1 rounded-full bg-gradient-to-tr from-emerald-400/25 via-amber-300/20 to-sky-400/25 blur-lg" />
@@ -145,80 +198,53 @@ function CompactCoinVault3D() {
 ========================================= */
 
 export default function HomePage() {
-  const { user } = useAuth();
+  const { user, accountStatusLoading } = useAuth();
 
   const firstName =
     user?.user_metadata?.full_name?.split(" ")[0] ||
     user?.user_metadata?.name?.split(" ")[0] ||
     "Partner";
 
-  // LIVE WALLET DATA
-  const [availableBalance, setAvailableBalance] = useState(null);
-  const [totalEarnings, setTotalEarnings] = useState(null);
-
-  // Other dashboard counters will be connected separately.
-  const completedTasks = 0;
-  const referralsCount = 0;
-
-  const fetchWalletSummary = useCallback(async () => {
-    if (!user?.id) {
-      setAvailableBalance(0);
-      setTotalEarnings(0);
-      return;
-    }
-
-    try {
-      const { data, error } = await supabase
-        .from("wallet_accounts")
-        .select("balance, total_earned")
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-      if (error) {
-        throw error;
-      }
-
-      setAvailableBalance(Number(data?.balance) || 0);
-      setTotalEarnings(Number(data?.total_earned) || 0);
-    } catch (error) {
-      console.error("Home wallet fetch error:", error);
-    }
-  }, [user?.id]);
+  const userId = user?.id;
+  const [summary, setSummary] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const current = !accountStatusLoading && summary?.userId === userId && summary?.revision === revision ? summary : null;
+  const loading = !current && Boolean(userId);
+  const values = current?.values || EMPTY_DASHBOARD;
+  const unavailable = Boolean(current) && Object.values(values).some((value) => value === null);
 
   useEffect(() => {
-    fetchWalletSummary();
+    if (!userId || accountStatusLoading) return;
+    const controller = new AbortController();
+    readDashboardSummary(supabase, userId, controller.signal).then((data) => {
+      if (!controller.signal.aborted) setSummary({ userId, revision, values: data, checkedAt: new Date() });
+    });
+    return () => controller.abort();
+  }, [userId, revision, accountStatusLoading]);
 
-    const handleFocus = () => {
-      fetchWalletSummary();
-    };
-
-    window.addEventListener("focus", handleFocus);
-
-    return () => {
-      window.removeEventListener("focus", handleFocus);
-    };
-  }, [fetchWalletSummary]);
+  useEffect(() => {
+    if (!userId) return;
+    const refresh = () => setRevision((value) => value + 1);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [userId]);
 
   const overviewCards = [
     {
       label: "Total Earnings",
-      value:
-        totalEarnings === null
-          ? "Loading..."
-          : `₹${Number(totalEarnings).toLocaleString("en-IN", {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}`,
+      value: formatDashboardValue(values.totalEarnings, true),
       subtitle: "Earned rewards",
+      to: "/app/wallet",
       icon: TrendingUp,
       cardBg:
         "bg-gradient-to-br from-[#092b28] via-[#071929] to-[#050e1c] border-emerald-400/25",
       badgeStyle: "bg-emerald-400/15 text-emerald-300 border-emerald-300/25",
     },
     {
-      label: "Completed Tasks",
-      value: String(completedTasks),
-      subtitle: "Tasks done",
+      label: "Approved Leads",
+      value: formatDashboardValue(values.approvedLeads),
+      subtitle: "Successfully reviewed",
+      to: "/app/leads",
       icon: BriefcaseBusiness,
       cardBg:
         "bg-gradient-to-br from-[#12204a] via-[#09162e] to-[#050c1a] border-sky-400/25",
@@ -226,12 +252,22 @@ export default function HomePage() {
     },
     {
       label: "My Referrals",
-      value: String(referralsCount),
-      subtitle: "Invited friends",
+      value: formatDashboardValue(values.referralsCount),
+      subtitle: "Registered referrals",
+      to: "/app/referrals",
       icon: Users,
       cardBg:
         "bg-gradient-to-br from-[#332009] via-[#1c1409] to-[#080c14] border-amber-400/30",
       badgeStyle: "bg-amber-400/15 text-amber-300 border-amber-300/25",
+    },
+    {
+      label: "Leads in Progress",
+      value: formatDashboardValue(values.pendingLeads),
+      subtitle: "Awaiting review",
+      to: "/app/leads",
+      icon: Clock3,
+      cardBg: "bg-gradient-to-br from-[#252019] via-[#111929] to-[#080c14] border-amber-300/25",
+      badgeStyle: "bg-amber-400/15 text-amber-200 border-amber-300/25",
     },
   ];
 
@@ -275,14 +311,8 @@ export default function HomePage() {
               </p>
 
               <div className="mt-1 flex items-center gap-1.5">
-                <span className="text-3xl font-black tracking-tight text-white sm:text-4xl">
-                  ₹
-                  {availableBalance === null
-                    ? "..."
-                    : Number(availableBalance).toLocaleString("en-IN", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
+                <span className="min-w-0 break-words text-2xl font-black tracking-tight text-white sm:text-4xl">
+                  {formatDashboardValue(values.availableBalance, true)}
                 </span>
 
                 <Sparkles
@@ -299,9 +329,9 @@ export default function HomePage() {
             <CompactCoinVault3D />
           </div>
 
-          <div className="relative z-10 mt-4 flex items-center gap-2 border-t border-white/10 pt-3.5">
+          <div className="relative z-10 mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3.5">
             <NavLink
-              to="/app/wallet"
+              to="/app/withdrawal"
               className="spl-cta-emerald inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs"
             >
               <ArrowDownToLine size={14} />
@@ -309,7 +339,7 @@ export default function HomePage() {
             </NavLink>
 
             <NavLink
-              to="/app/wallet"
+              to="/app/withdrawal#withdrawal-history"
               className="spl-cta-ghost inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs"
             >
               Withdrawal History
@@ -380,22 +410,25 @@ export default function HomePage() {
             </p>
           </div>
 
-          <NavLink
-            to="/app/leads"
-            className="inline-flex items-center gap-1 text-xs font-bold text-emerald-300 hover:text-emerald-200"
-          >
-            View All <ArrowUpRight size={13} />
-          </NavLink>
+          <button type="button" disabled={loading || accountStatusLoading} onClick={() => setRevision((value) => value + 1)}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-xs font-bold text-emerald-300 disabled:opacity-50">
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
+          </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+        <p role="status" className="mb-3 text-xs leading-5 text-slate-400">
+          {loading || accountStatusLoading ? "Loading your latest activity…" : current ? "Updated " + current.checkedAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) + " IST" : "Activity unavailable"}
+        </p>
+        {unavailable && <p role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-amber-300/20 bg-amber-400/10 p-3 text-xs text-amber-200"><AlertCircle size={15} className="shrink-0" /> Some data could not be verified. Refresh to try again; unavailable figures are shown as —.</p>}
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
           {overviewCards.map((card) => {
             const Icon = card.icon;
 
             return (
-              <div
+              <NavLink
                 key={card.label}
-                className={`relative overflow-hidden rounded-2xl border p-3 transition duration-200 hover:-translate-y-0.5 sm:p-4 ${card.cardBg}`}
+                to={card.to}
+                className={`min-w-0 relative overflow-hidden rounded-2xl border p-3 transition duration-200 hover:-translate-y-0.5 sm:p-4 ${card.cardBg}`}
               >
                 <div
                   className={`flex h-8 w-8 items-center justify-center rounded-lg border sm:h-9 sm:w-9 ${card.badgeStyle}`}
@@ -403,18 +436,18 @@ export default function HomePage() {
                   <Icon size={16} />
                 </div>
 
-                <p className="mt-3 truncate text-base font-black tracking-tight text-white sm:text-xl">
+                <p className="mt-3 break-words text-base font-black tracking-tight text-white sm:text-xl">
                   {card.value}
                 </p>
 
-                <p className="mt-0.5 truncate text-[11px] font-bold text-slate-100 sm:text-xs">
+                <p className="mt-0.5 text-[11px] font-bold text-slate-100 sm:text-xs">
                   {card.label}
                 </p>
 
                 <p className="mt-0.5 hidden truncate text-[10px] text-slate-400 sm:block">
                   {card.subtitle}
                 </p>
-              </div>
+              </NavLink>
             );
           })}
         </div>
