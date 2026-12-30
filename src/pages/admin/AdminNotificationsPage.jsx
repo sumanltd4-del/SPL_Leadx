@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import supabase, { isSupabaseConfigured } from "../../lib/supabase";
+import ResendIntegrationCard from "../../components/admin/ResendIntegrationCard";
 
 const notificationTypes = [
   "general",
@@ -214,6 +215,8 @@ export default function AdminNotificationsPage() {
           Refresh
         </button>
       </div>
+
+      <ResendIntegrationCard />
 
       {/* Statistics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
