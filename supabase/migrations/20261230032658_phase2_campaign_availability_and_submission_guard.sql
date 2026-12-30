@@ -1,5 +1,4 @@
--- Phase 2 staged migration, NOT applied to production.
--- Run as database migration owner in a non-production Supabase clone first.
+-- Phase 2 campaign guard; applied to production 2026-12-30 after isolated fixture tests.
 -- No customer rows are modified by this script. No financial approvals or credits occur.
 -- Existing admin, ownership, restricted-account, review and wallet RPC policies remain intact.
 BEGIN;
@@ -96,8 +95,8 @@ BEGIN
   NEW.task_code:=v_campaign.task_code;
   NEW.reward_amount:=v_campaign.reward_amount;
   NEW.status:='pending';
-  NEW.created_at:=v_now;
-  NEW.updated_at:=v_now;
+  NEW.created_at:=pg_catalog.now();
+  NEW.updated_at:=pg_catalog.now();
   NEW.admin_note:=NULL; NEW.rejection_reason:=NULL;
   NEW.reviewed_by:=NULL; NEW.reviewed_at:=NULL;
   RETURN NEW;
