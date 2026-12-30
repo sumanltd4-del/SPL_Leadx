@@ -23,8 +23,12 @@ begin
   perform set_config('request.jwt.claim.sub',owner_uid::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',owner_uid,'role','authenticated','aal','aal1','session_id',owner_session)::text,true);
   payload:=public.spl_access_context();
-  if payload->>'role'<>'super_admin' or (payload->>'mfa')::boolean then raise exception 'Owner context or MFA gate invalid';end if;
+  if payload->>'role'<>'super_admin' or (payload->>'session_valid')::boolean is not true or (payload->>'mfa')::boolean then raise exception 'Owner context or MFA gate invalid';end if;
   begin perform public.spl_access_manage();raise exception 'AAL1 owner accessed role records';exception when insufficient_privilege then null;end;
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',owner_uid,'role','authenticated','aal','aal2','session_id',gen_random_uuid())::text,true);
+  payload:=public.spl_access_context();
+  if payload->>'role'<>'super_admin' or (payload->>'session_valid')::boolean or (payload->>'mfa')::boolean or payload->'permissions'<>'[]'::jsonb then raise exception 'Stale session context disclosed privileges';end if;
+  begin perform public.spl_access_manage();raise exception 'Stale owner session accessed role records';exception when insufficient_privilege then null;end;
   -- JWT alone cannot bypass actual session AAL.
   perform set_config('request.jwt.claims',jsonb_build_object('sub',owner_uid,'role','authenticated','aal','aal2','session_id',owner_session)::text,true);
   begin perform public.spl_access_manage();raise exception 'Claim elevation bypassed DB session';exception when insufficient_privilege then null;end;

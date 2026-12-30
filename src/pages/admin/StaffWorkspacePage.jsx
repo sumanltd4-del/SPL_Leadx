@@ -4,6 +4,7 @@ import { ShieldCheck,ArrowLeft,ArrowRight,RefreshCw,LockKeyhole,BriefcaseBusines
 import { supabase } from "../../lib/supabase";
 import { useStaffAccess } from "../../hooks/useStaffAccess";
 import AccessMfaGate from "../../components/AccessMfaGate";
+import AccessSessionGate from "../../components/AccessSessionGate";
 import { permissions,formatTime } from "../../components/StaffPermissionCatalog";
 const icons={campaigns:BriefcaseBusiness,leads:ClipboardList,support:Headset,finance:Wallet,members:Users,kyc:FileCheck2};
 const btn="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-bold disabled:opacity-40";
@@ -13,7 +14,7 @@ export default function StaffWorkspacePage(){
   const allowed=access?.role==="staff"||access?.role==="super_admin";
   return <main className="min-h-screen bg-[#050d1a] text-slate-100 p-4 sm:p-8"><div className="mx-auto max-w-6xl space-y-5"><header className="flex items-center justify-between gap-3"><Link to="/app" className={btn}><ArrowLeft size={16}/>Partner dashboard</Link>{access?.role==="super_admin"&&<Link className={btn} to="/admin/access">Access control</Link>}</header>
     <div className="rounded-3xl border border-sky-300/20 bg-gradient-to-br from-[#153149] via-[#0e2136] to-[#071422] p-5 sm:p-7"><div className="flex items-center gap-3"><span className="rounded-2xl bg-sky-300/10 p-3 text-sky-100"><ShieldCheck size={28}/></span><div><h1 className="text-2xl font-extrabold sm:text-3xl">Staff workspace</h1><p className="mt-1 text-sm text-slate-300">{allowed?access.label:"Assigned access only"}</p></div></div></div>
-    {error?<div className={panel}><p role="alert">Unable to verify staff access.</p><button className={btn+" mt-3"} onClick={refresh}>Retry</button></div>:!access?<div className={panel} role="status">Checking staff permissions…</div>:!allowed?<section className={panel}><LockKeyhole className="mb-3 text-slate-400" size={24}/><h2 className="font-bold">No staff assignment</h2><p className="mt-2 text-sm text-slate-300">The Super Admin must assign a role before you can use this workspace.</p></section>:!access.mfa?<AccessMfaGate onVerified={refresh}/>:<ScopedModules key={access.user_id+":"+access.permissions.join(",")} access={access} onAccessError={refresh}/>}
+    {error?<div className={panel}><p role="alert">Unable to verify staff access.</p><button className={btn+" mt-3"} onClick={refresh}>Retry</button></div>:!access?<div className={panel} role="status">Checking staff permissions…</div>:!allowed?<section className={panel}><LockKeyhole className="mb-3 text-slate-400" size={24}/><h2 className="font-bold">No staff assignment</h2><p className="mt-2 text-sm text-slate-300">The Super Admin must assign a role before you can use this workspace.</p></section>:!access.session_valid?<AccessSessionGate/>:!access.mfa?<AccessMfaGate onVerified={refresh}/>:<ScopedModules key={access.user_id+":"+access.permissions.join(",")} access={access} onAccessError={refresh}/>}
   </div></main>;
 }
 function ScopedModules({access,onAccessError}){
