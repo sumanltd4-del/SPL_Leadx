@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
 import { useStaffAccess } from "../../hooks/useStaffAccess";
 import AccessMfaGate from "../../components/AccessMfaGate";
+import AccessSessionGate from "../../components/AccessSessionGate";
 import { permissions,templates,readablePermission,formatTime } from "../../components/StaffPermissionCatalog";
 
 const btn="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-bold disabled:opacity-40";
@@ -17,7 +18,7 @@ export default function AccessManagementPage(){
       <div className="flex flex-wrap items-start justify-between gap-4"><div className="flex items-center gap-3"><div className="rounded-2xl border border-sky-300/25 bg-sky-300/10 p-3 text-sky-100"><ShieldCheck size={28}/></div><div><h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Access control centre</h1><p className="mt-1 text-sm text-slate-300">Super Admin · Role-based permissions</p></div></div>
       <Link to="/staff" className={btn}><Users size={16}/>Scoped workspace</Link></div>
     </div>
-    {error?<div className={panel}><p role="alert">Could not verify access.</p><button className={btn+" mt-3"} onClick={refresh}>Retry</button></div>:!access?<p role="status" className={panel}>Verifying your access…</p>:access.role!=="super_admin"?<div className={panel}>Only the designated Super Admin can manage staff access.</div>:!access.mfa?<AccessMfaGate onVerified={refresh}/>:<StaffManager key={access.user_id}/>}
+    {error?<div className={panel}><p role="alert">Could not verify access.</p><button className={btn+" mt-3"} onClick={refresh}>Retry</button></div>:!access?<p role="status" className={panel}>Verifying your access…</p>:access.role!=="super_admin"?<div className={panel}>Only the designated Super Admin can manage staff access.</div>:!access.session_valid?<AccessSessionGate admin/>:!access.mfa?<AccessMfaGate onVerified={refresh}/>:<StaffManager key={access.user_id}/>}
   </section>;
 }
 function StaffManager(){

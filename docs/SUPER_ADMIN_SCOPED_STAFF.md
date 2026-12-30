@@ -13,3 +13,5 @@ Staff use /staff, visible in partner navigation when assigned. Every RPC verifie
 No PAN image access, document OCR, selfie vault, lead/write/payment approval or arbitrary unrestricted admin role delegation is included. These must be ported individually with server-side scopes and security tests.
 
 MFA enrollment uses Supabase TOTP on the live page, user controls QR and code. Do not ask for setup secret or OTP in chat. Real grant requires the owner to complete MFA; no real staff assigned during automated testing. Test synthetic auth session/role fixtures in a single rolled-back transaction. Production rollout: apply migration 20261230160238 before frontend; verify PR/Vercel; keep additive private authority records if frontend rolled back.
+
+Session status migration 20261230161345 separates informational owner/role label from live session authority. Expired or revoked sessions display a fresh sign-in prompt, no scopes, no MFA and no data. All sensitive operations still enforce actual AAL2 and live session.
