@@ -346,6 +346,10 @@ function MemberWallet({user}) {
     navigate("/app/withdrawal");
   };
 
+  const openWithdrawalHistory = () => {
+    navigate("/app/withdrawal#withdrawal-history");
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -454,7 +458,7 @@ function MemberWallet({user}) {
 
           <button
             type="button"
-            onClick={openWithdrawal}
+            onClick={openWithdrawalHistory}
             className="spl-cta-ghost flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs transition hover:bg-white/10 active:scale-95 sm:text-sm"
           >
             <History size={16} />
