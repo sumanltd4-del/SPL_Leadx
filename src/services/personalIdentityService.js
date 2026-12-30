@@ -294,6 +294,14 @@ export async function uploadIdentityFile(userId, folder, file) {
     };
   }
 
+  const validation = validateSupportingDocFile(file);
+  if (!validation.valid || file.size <= 0) {
+    return {
+      path: null,
+      error: new Error(validation.valid ? "Empty files are not allowed." : validation.message),
+    };
+  }
+
   const ext = (file.name.split(".").pop() || "bin")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
