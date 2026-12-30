@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Activity, TrendingUp, Target, Users, ClipboardList, Gift, Clock3, CheckCircle2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { LevelMiniCard } from "../components/levels/LevelUI";
 import { supabase } from "../lib/supabase";
 import { useInsight, Header, ReportState, Metric, Action, panel, muted, money, number, monthLabel, button } from "../components/intelligence/InsightKit";
 
@@ -49,6 +50,7 @@ export default function PartnerIntelligencePage(){
  <Header title="Partner intelligence" subtitle="Understand your progress, set an earning target and discover relevant live campaigns." icon={Activity} refresh={refresh} loading={loading}/>
  {(loading||error)&&<ReportState loading={loading} error={error} refresh={refresh}/>}
  {data&&!loading&&!error&&<>
+ <LevelMiniCard/>
  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
  <Metric icon={TrendingUp} label="Earned this month" value={money(data.earned)} detail="Completed reward credits only"/>
  <Metric icon={ClipboardList} label="Approved leads" value={number(leads.approved)} detail={number(leads.total)+" submitted in total"}/>

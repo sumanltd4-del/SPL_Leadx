@@ -22,6 +22,7 @@ import {
   Info,
 } from "lucide-react";
 
+import { CampaignLevelQuote } from "../components/levels/LevelUI";
 import { supabase } from "../lib/supabase";
 
 import { isCampaignAvailable, formatCampaignReward, safeCampaignUrl, formatCampaignDate } from "../lib/campaignAvailability.js";
@@ -82,6 +83,7 @@ function CampaignDetailsPage() {
           full_description,
           reward_amount,
           reward_type,
+          level_bonus_enabled,
           external_link,
           terms_conditions,
           eligibility,
@@ -317,6 +319,7 @@ function CampaignDetailsPage() {
                   ? "Variable reward; see campaign terms"
                   : "Reward subject to campaign terms and approval"}
               </p>
+              <CampaignLevelQuote campaignId={campaign.id} enabled={campaign.level_bonus_enabled}/>
             </div>
 
             <div className="rounded-2xl border border-sky-300/15 bg-sky-400/[0.06] p-4">

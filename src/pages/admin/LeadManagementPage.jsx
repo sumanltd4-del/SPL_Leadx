@@ -162,7 +162,7 @@ export default function LeadManagementPage() {
       const leadRows = await readLeadPages((start,end)=>supabase
         .from("lead_submissions")
         .select(`
-          id,partner_user_id,campaign_id,lead_code,task_code,lead_type,customer_name,customer_mobile,customer_email,pan_number,reward_amount,reward_basis,fixed_reward_snapshot,status,admin_note,rejection_reason,reviewed_by,reviewed_at,created_at,updated_at,
+          id,partner_user_id,campaign_id,lead_code,task_code,lead_type,customer_name,customer_mobile,customer_email,pan_number,reward_amount,reward_basis,fixed_reward_snapshot,partner_level_snapshot,base_fixed_reward_snapshot,level_bonus_percent,level_bonus_amount,status,admin_note,rejection_reason,reviewed_by,reviewed_at,created_at,updated_at,
           campaigns (
             title,
             campaign_code,
@@ -744,6 +744,7 @@ export default function LeadManagementPage() {
                   label={selectedLead.reward_basis === "fixed_snapshot" ? "Locked submission reward" : "Recorded / estimated reward"}
                   value={formatLeadAmount(selectedLead.reward_basis === "fixed_snapshot" ? selectedLead.fixed_reward_snapshot : selectedLead.reward_amount)}
                 />
+                {selectedLead.partner_level_snapshot && selectedLead.reward_basis==="fixed_snapshot" && <InfoRow icon={CheckCircle2} label="Level bonus at submission" value={selectedLead.partner_level_snapshot+" · "+selectedLead.level_bonus_percent+"% · "+formatLeadAmount(selectedLead.level_bonus_amount)+" (base "+formatLeadAmount(selectedLead.base_fixed_reward_snapshot)+")"} />}
               </div>
             </div>
 

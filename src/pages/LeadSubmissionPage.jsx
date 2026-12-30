@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext.jsx";
+import { CampaignLevelQuote } from "../components/levels/LevelUI";
 import { supabase } from "../lib/supabase.js";
 import { readPlatformAccess, platformAccessMessage } from "../lib/platformAccess.js";
 import { isCampaignAvailable, formatCampaignReward, safeCampaignUrl } from "../lib/campaignAvailability.js";
@@ -174,6 +175,7 @@ export default function LeadSubmissionPage() {
               task_code,
               reward_amount,
               reward_type,
+              level_bonus_enabled,
               external_link,
               status,
               visibility,
@@ -535,6 +537,7 @@ export default function LeadSubmissionPage() {
                 {formatCampaignReward(campaign.reward_amount, campaign.reward_type)}
                 <span className="block mt-1 text-xs text-slate-400">{campaign.reward_type === "fixed" ? "Locked at submission; paid only after approval." : "Final reward determined at review."}</span>
               </p>
+              <CampaignLevelQuote campaignId={campaign.id} enabled={campaign.level_bonus_enabled}/>
             </div>
 
             <div className="rounded-xl border border-white/[0.06] bg-black/20 p-3">

@@ -135,6 +135,7 @@ export default function LeadDetailsPage() {
           reward_amount,
           reward_basis,
           fixed_reward_snapshot,
+          partner_level_snapshot,base_fixed_reward_snapshot,level_bonus_percent,level_bonus_amount,
           status,
           admin_note,
           rejection_reason,
@@ -380,6 +381,7 @@ export default function LeadDetailsPage() {
             <p className="text-xs text-gray-500 mt-2">
               {lead.reward_basis === "fixed_snapshot" ? "Fixed at submission; payable only on approval." : lead.status === "approved" ? "Check verified wallet credit below." : "Final amount determined at review; subject to approval."}
             </p>
+            {lead.partner_level_snapshot && lead.reward_basis==="fixed_snapshot" && <div className="mt-4 rounded-xl border border-emerald-300/15 bg-emerald-300/5 p-3 text-xs text-slate-300"><p className="font-semibold capitalize text-emerald-200">{lead.partner_level_snapshot} at submission · +{lead.level_bonus_percent}%</p><p className="mt-2">Base {formatLeadAmount(lead.base_fixed_reward_snapshot)} + bonus {formatLeadAmount(lead.level_bonus_amount)}</p></div>}
           </div>
 
           <div className="rounded-2xl border border-white/[0.07] bg-[#111722] p-5">
