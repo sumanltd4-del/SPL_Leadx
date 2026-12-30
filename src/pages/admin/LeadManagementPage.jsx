@@ -162,7 +162,7 @@ export default function LeadManagementPage() {
       const leadRows = await readLeadPages((start,end)=>supabase
         .from("lead_submissions")
         .select(`
-          id,partner_user_id,campaign_id,lead_code,task_code,lead_type,customer_name,customer_mobile,customer_email,pan_number,reward_amount,status,admin_note,rejection_reason,reviewed_by,reviewed_at,created_at,updated_at,
+          id,partner_user_id,campaign_id,lead_code,task_code,lead_type,customer_name,customer_mobile,customer_email,pan_number,reward_amount,reward_basis,fixed_reward_snapshot,status,admin_note,rejection_reason,reviewed_by,reviewed_at,created_at,updated_at,
           campaigns (
             title,
             campaign_code,
@@ -280,7 +280,7 @@ export default function LeadManagementPage() {
 
     const confirmed = window.confirm(
       nextStatus === "approved"
-        ? "Approve this lead?"
+        ? (selectedLead.reward_basis === "fixed_snapshot" ? "Approve this lead using its locked submission reward?" : "Approve this lead using the campaign reward at review time?")
         : nextStatus === "rejected"
           ? "Reject this lead?"
           : "Move this lead to in progress?"
@@ -741,8 +741,8 @@ export default function LeadManagementPage() {
 
                 <InfoRow
                   icon={CheckCircle2}
-                  label="Lead Reward"
-                  value={formatLeadAmount(selectedLead.reward_amount)}
+                  label={selectedLead.reward_basis === "fixed_snapshot" ? "Locked submission reward" : "Recorded / estimated reward"}
+                  value={formatLeadAmount(selectedLead.reward_basis === "fixed_snapshot" ? selectedLead.fixed_reward_snapshot : selectedLead.reward_amount)}
                 />
               </div>
             </div>

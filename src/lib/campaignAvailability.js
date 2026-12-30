@@ -1,7 +1,8 @@
 // Presentation and preflight checks only. Server-side RLS and mutation
 // policies must independently enforce campaign availability and access.
+// Selected rows must come only from the authenticated my_available_campaigns feed or an RLS-filtered lead join.
 export function isCampaignAvailable(campaign, now = Date.now()) {
-  if (!campaign || campaign.status !== "live" || campaign.visibility !== "all") return false;
+  if (!campaign || campaign.status !== "live" || !["all", "selected"].includes(campaign.visibility)) return false;
   const start = campaign.start_date == null ? null : Date.parse(campaign.start_date);
   const end = campaign.end_date == null ? null : Date.parse(campaign.end_date);
   if (start !== null && (!Number.isFinite(start) || start > now)) return false;
@@ -73,7 +74,7 @@ export function campaignInputToIso(value) {
 export function campaignPublishError(campaign,now=Date.now()) {
   if (campaign?.start_date && campaign?.end_date && Date.parse(campaign.start_date)>=Date.parse(campaign.end_date)) return "End date must be later than start date.";
   if (campaign?.external_link && !safeCampaignUrl(campaign.external_link)) return "Enter a valid HTTPS partner link without embedded credentials.";
-  if (campaign?.status==="live" && campaign.visibility!=="all") return "Selected-partner access is not configured. Save as draft or choose All Partners before publishing.";
+  if (campaign?.status==="live" && !["all","selected"].includes(campaign.visibility)) return "Choose a valid campaign audience.";
   if (campaign?.status==="live" && campaign.end_date && Date.parse(campaign.end_date)<=now) return "A campaign with a past end date cannot be published.";
   return "";
 }

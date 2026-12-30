@@ -180,6 +180,7 @@ function CampaignCard({ campaign, onSelect }) {
             </span>
           </div>
 
+          {campaign.visibility === "selected" && <p className="mt-2 text-xs font-semibold text-yellow-300">Selected partner access</p>}
           {campaign.description && (
             <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-slate-400">
               {campaign.description}
@@ -249,12 +250,11 @@ export default function TasksPage() {
 
     try {
       const { data, error: fetchError } = await supabase
-        .from("campaigns")
+        .rpc("my_available_campaigns")
         .select(
           "id, task_code, campaign_code, title, provider, category, reward_amount, reward_type, short_description, full_description, eligibility, status, visibility, featured, top_offer, is_new, banner_url, logo_url, duration, start_date, end_date, created_at"
         )
         .eq("status", "live")
-        .eq("visibility", "all")
         .order("created_at", { ascending: false })
         .abortSignal(controller.signal);
 
@@ -281,7 +281,9 @@ export default function TasksPage() {
   useEffect(() => {
     fetchCampaigns();
     const timer = window.setInterval(() => setNow(Date.now()), 30000);
-    return () => { request.current?.abort(); window.clearInterval(timer); };
+    const refreshOnFocus=()=>fetchCampaigns();
+    window.addEventListener("focus",refreshOnFocus);
+    return () => { request.current?.abort(); window.clearInterval(timer); window.removeEventListener("focus",refreshOnFocus); };
   }, [fetchCampaigns]);
 
   const availableCampaigns = useMemo(() => campaigns.filter((campaign) => isCampaignAvailable(campaign, now)), [campaigns, now]);

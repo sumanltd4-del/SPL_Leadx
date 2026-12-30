@@ -133,6 +133,8 @@ export default function LeadDetailsPage() {
           customer_email,
           pan_number,
           reward_amount,
+          reward_basis,
+          fixed_reward_snapshot,
           status,
           admin_note,
           rejection_reason,
@@ -291,7 +293,7 @@ export default function LeadDetailsPage() {
 
   const taskCode = lead.task_code || campaign?.task_code;
   const leadCode = lead.lead_code || "Generating...";
-  const reward = lead.reward_amount;
+  const reward = lead.reward_basis === "fixed_snapshot" ? lead.fixed_reward_snapshot : lead.reward_amount;
 
   return (
     <div className="min-h-screen bg-[#080b12] text-white pb-28">
@@ -370,13 +372,13 @@ export default function LeadDetailsPage() {
           <div className="rounded-2xl border border-white/[0.07] bg-[#111722] p-5">
             <div className="flex items-center gap-2 text-gray-400 text-xs mb-3">
               <Gift size={15} />
-              Campaign Reward
+              {lead.reward_basis === "fixed_snapshot" ? "Locked submission reward" : lead.status === "approved" ? "Recorded reward" : "Estimated reward"}
             </div>
             <p className="text-2xl font-bold text-emerald-400">
               {formatLeadAmount(reward)}
             </p>
             <p className="text-xs text-gray-500 mt-2">
-              Subject to campaign eligibility and approval
+              {lead.reward_basis === "fixed_snapshot" ? "Fixed at submission; payable only on approval." : lead.status === "approved" ? "Check verified wallet credit below." : "Final amount determined at review; subject to approval."}
             </p>
           </div>
 

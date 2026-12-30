@@ -68,7 +68,7 @@ function CampaignDetailsPage() {
 
     try {
       const { data, error: fetchError } = await supabase
-        .from("campaigns")
+        .rpc("my_available_campaigns")
         .select(`
           id,
           title,
@@ -99,7 +99,6 @@ function CampaignDetailsPage() {
         `)
         .eq("id", campaignId)
         .eq("status", "live")
-        .eq("visibility", "all")
         .abortSignal(controller.signal)
         .maybeSingle();
 

@@ -9,7 +9,7 @@ assert.equal(isCampaignAvailable({ ...open, start_date: new Date(now).toISOStrin
 assert.equal(isCampaignAvailable({ ...open, end_date: new Date(now).toISOString() }, now), false);
 assert.equal(isCampaignAvailable({ ...open, start_date: "2026-12-31T12:00:00Z" }, now), false);
 assert.equal(isCampaignAvailable({ ...open, end_date: "2026-12-29T12:00:00Z" }, now), false);
-assert.equal(isCampaignAvailable({ ...open, visibility: "selected" }, now), false);
+assert.equal(isCampaignAvailable({ ...open, visibility: "selected" }, now), true);
 assert.equal(isCampaignAvailable({ ...open, visibility: undefined }, now), false);
 assert.equal(isCampaignAvailable({ ...open, status: "paused" }, now), false);
 assert.equal(isCampaignAvailable({ ...open, start_date: "invalid" }, now), false);
@@ -34,7 +34,7 @@ assert.equal(formatCampaignDate("invalid"), "Unavailable");
 assert.match(formatCampaignDate("2026-12-30T12:00:00Z"), /IST$/);
 for (const page of ["TasksPage", "CampaignDetailsPage", "LeadSubmissionPage"]) {
   const source = readFileSync(new URL("../src/pages/" + page + ".jsx", import.meta.url), "utf8");
-  assert.match(source, /\.eq\("visibility", "all"\)/);
+  assert.match(source, /\.rpc\("my_available_campaigns"\)/);
   assert.match(source, /isCampaignAvailable\(/);
   assert.match(source, /formatCampaignReward\(/);
   assert.match(source, /abortSignal\(controller.signal\)/);

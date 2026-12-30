@@ -1,10 +1,10 @@
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Wallet, TrendingUp, TrendingDown, Users, Search, RefreshCw,
   ArrowDownLeft, ArrowUpRight, Clock, ChevronLeft, ChevronRight,
   History, AlertCircle, Loader2, Download, Filter, X,
-  CalendarDays, FileSpreadsheet, ShieldCheck, Activity
+  CalendarDays, FileSpreadsheet, FileText, ShieldCheck, Activity
 } from "lucide-react";
 
 import { supabase, isSupabaseConfigured } from "../../lib/supabase";
@@ -22,7 +22,7 @@ const dateTime = (value) =>
   value
     ? new Date(value).toLocaleString("en-IN", {
         day: "2-digit", month: "short", year: "numeric",
-        hour: "2-digit", minute: "2-digit",
+        hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata",
       })
     : "—";
 
@@ -33,14 +33,14 @@ const statusClass = (status) => ({
 }[String(status || "").toLowerCase()] || "bg-slate-500/10 text-slate-400 border-white/10");
 
 const dateStart = (value) =>
-  value ? new Date(`${value}T00:00:00`).toISOString() : null;
+  value ? new Date(`${value}T00:00:00+05:30`).toISOString() : null;
 
 const dateEnd = (value) =>
-  value ? new Date(`${value}T23:59:59.999`).toISOString() : null;
+  value ? new Date(`${value}T23:59:59.999+05:30`).toISOString() : null;
 
 function csvCell(value) {
   let text = String(value ?? "");
-  if (/^[=+\-@]/.test(text)) text = "'" + text;
+  if (/^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/.test(text)) text = "'" + text;
   return `"${text.replace(/"/g, '""')}"`;
 }
 
@@ -156,6 +156,7 @@ export default function WalletManagementPage() {
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [transactionLoading, setTransactionLoading] = useState(false);
   const [exportLoading, setExportLoading] = useState(false);
+  const exportLock=useRef(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const [overviewError, setOverviewError] = useState("");
@@ -263,19 +264,10 @@ export default function WalletManagementPage() {
   };
 
   const setQuickDate = (days) => {
-    const today = new Date();
-    const start = new Date();
-    start.setDate(today.getDate() - (days - 1));
-
-    const toLocalDate = (date) => {
-      const y = date.getFullYear();
-      const m = String(date.getMonth() + 1).padStart(2, "0");
-      const d = String(date.getDate()).padStart(2, "0");
-      return `${y}-${m}-${d}`;
-    };
-
-    setFromDate(toLocalDate(start));
-    setToDate(toLocalDate(today));
+    const today = new Date(Date.now()+330*60000);
+    const start = new Date(today.getTime()-(days-1)*86400000);
+    setFromDate(start.toISOString().slice(0,10));
+    setToDate(today.toISOString().slice(0,10));
     setTransactionPage(0);
   };
 
@@ -285,8 +277,9 @@ export default function WalletManagementPage() {
     setRefreshing(false);
   };
 
-  const exportTransactions = async () => {
-    if (exportLoading) return;
+  const exportTransactions = async (format="csv") => {
+    if (exportLock.current) return;
+    exportLock.current=true;
 
     setExportLoading(true);
     try {
@@ -294,7 +287,7 @@ export default function WalletManagementPage() {
         "admin_get_wallet_transactions_advanced",
         {
           p_search: search.trim() || null,
-          p_limit: 5000,
+          p_limit: format==="pdf" ? 1 : 5000,
           p_offset: 0,
           p_transaction_type: type || null,
           p_category: category || null,
@@ -309,6 +302,12 @@ export default function WalletManagementPage() {
 
       if (error) throw error;
 
+      if(format==="pdf"){
+        const {adminWalletReportPDF}=await import("../../lib/adminWalletReport.mjs");
+        const bytes=await adminWalletReportPDF(data,{search,type,category,status,fromDate,toDate,minAmount,maxAmount});
+        const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
+        const link=document.createElement("a");link.href=url;link.download="SPL-LEADX-Wallet-Audit-Summary.pdf";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return;
+      }
       const rows = data?.transactions || [];
       if (!rows.length) {
         window.alert("No matching transactions to export.");
@@ -323,9 +322,9 @@ export default function WalletManagementPage() {
         );
       }
     } catch (error) {
-      window.alert(error.message || "CSV export failed.");
+      window.alert(error.message || "Report export failed.");
     } finally {
-      setExportLoading(false);
+      exportLock.current=false;setExportLoading(false);
     }
   };
 
@@ -493,16 +492,17 @@ export default function WalletManagementPage() {
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <h2 className="text-lg font-semibold">Transaction Intelligence</h2>
-              <p className="text-sm text-slate-400">Advanced filtering, analytics and audit export.</p>
+              <p className="text-sm text-slate-400">Advanced filtering, analytics and audit export. Totals include all matching statuses; dates use IST.</p>
             </div>
+            <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>exportTransactions("pdf")} disabled={exportLoading||transactionLoading} className="flex items-center justify-center gap-2 rounded-xl border border-yellow-400/30 px-4 py-3 text-sm font-semibold text-yellow-300 hover:bg-yellow-400/10 disabled:opacity-50"><FileText size={17}/> PDF Summary</button>
             <button
-              onClick={exportTransactions}
+              onClick={()=>exportTransactions("csv")}
               disabled={exportLoading || transactionLoading}
               className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
             >
               {exportLoading ? <Loader2 size={17} className="animate-spin" /> : <FileSpreadsheet size={17} />}
-              {exportLoading ? "Preparing CSV..." : "Export Filtered CSV"}
-            </button>
+              {exportLoading ? "Preparing report..." : "Export Filtered CSV"}
+            </button></div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

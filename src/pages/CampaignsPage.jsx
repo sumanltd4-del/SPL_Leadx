@@ -15,9 +15,12 @@ import {
   Trash,
   Copy,
   CheckCircle2,
+  UsersRound,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { campaignDateInput, campaignInputToIso, campaignPublishError } from "../lib/campaignAvailability.js";
+
+import CampaignAudience from "../components/admin/CampaignAudience.jsx";
 
 const BUCKET_NAME = "campaign-assets";
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
@@ -112,6 +115,7 @@ function withTimeout(promise, milliseconds = 20000) {
 }
 
 export default function CampaignsPage() {
+  const [audience, setAudience] = useState(null);
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -821,7 +825,7 @@ export default function CampaignsPage() {
                     </p>
 
                     <p className="mt-1 text-sm font-bold text-yellow-300">
-                      ₹{Number(campaign.reward_amount || 0).toFixed(2)} reward
+                      {campaign.reward_type === "variable" ? "Variable reward" : "₹" + Number(campaign.reward_amount || 0).toFixed(2) + " fixed reward"}
                     </p>
                   </div>
                 </div>
@@ -835,6 +839,8 @@ export default function CampaignsPage() {
                     {campaign.status || "draft"}
                   </span>
 
+                  <span className="rounded-full border border-white/10 px-3 py-1 text-xs text-slate-300">{campaign.visibility === "selected" ? "Selected partners" : "All partners"}</span>
+                  <button type="button" onClick={() => setAudience(campaign)} className="inline-flex items-center gap-2 rounded-lg border border-yellow-400/30 px-3 py-2 text-xs font-bold text-yellow-300 hover:bg-yellow-400/10"><UsersRound size={15}/> Manage audience</button>
                   <select
                     value={campaign.status || "draft"}
                     onChange={(e) =>
@@ -1209,8 +1215,9 @@ export default function CampaignsPage() {
                       className={inputClass}
                     >
                       <option value="all">All Partners</option>
-                      <option value="selected">Selected Partners (draft only)</option>
+                      <option value="selected">Selected Partners</option>
                     </select>
+                    {form.visibility === "selected" && <p className="mt-2 text-xs text-amber-300">Only individually granted partners can see and submit this campaign. Save first, then use Manage audience. An empty audience sees nothing.</p>}
                   </div>
                 </div>
 
@@ -1317,6 +1324,7 @@ export default function CampaignsPage() {
           </div>
         </div>
       )}
+      {audience && <CampaignAudience key={audience.id} campaign={audience} onClose={() => setAudience(null)} />}
     </div>
   );
 }
