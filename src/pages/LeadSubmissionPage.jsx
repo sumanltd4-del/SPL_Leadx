@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -20,6 +20,7 @@ import {
 
 import { useAuth } from "../context/AuthContext.jsx";
 import { supabase } from "../lib/supabase.js";
+import { isCampaignAvailable, formatCampaignReward, safeCampaignUrl } from "../lib/campaignAvailability.js";
 
 /* =========================================
    HELPERS
@@ -33,16 +34,6 @@ const normalizeMobile = (value = "") => {
   }
 
   return digits;
-};
-
-const formatAmount = (amount) => {
-  const value = Number(amount || 0);
-
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(value);
 };
 
 const getErrorMessage = (error) => {
@@ -128,6 +119,12 @@ export default function LeadSubmissionPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
+  const pageKey = [user?.id, campaignId, leadType].join(":");
+  const [loadedKey, setLoadedKey] = useState(null);
+  const scope = useRef(pageKey);
+  scope.current = pageKey;
+  const submissionLock = useRef(false);
+  const [now, setNow] = useState(Date.now);
 
   /* =========================================
      FETCH CAMPAIGN + PROFILE
@@ -135,6 +132,15 @@ export default function LeadSubmissionPage() {
 
   useEffect(() => {
     let active = true;
+    scope.current = pageKey;
+    const controller = new AbortController();
+    setCampaign(null);
+    setLoadedKey(null);
+    setForm({ customer_name: "", customer_mobile: "", customer_email: "", pan_number: "" });
+    setConsent(false);
+    setError("");
+    setLoading(true);
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
 
     const loadPage = async () => {
       if (!validLeadType) {
@@ -166,18 +172,24 @@ export default function LeadSubmissionPage() {
               provider,
               task_code,
               reward_amount,
+              reward_type,
               external_link,
               status,
+              visibility,
+              start_date,
+              end_date,
               terms_conditions,
               eligibility
             `)
             .eq("id", campaignId)
             .eq("status", "live")
+            .eq("visibility", "all")
+            .abortSignal(controller.signal)
             .maybeSingle();
 
         if (campaignError) throw campaignError;
 
-        if (!campaignData) {
+        if (!isCampaignAvailable(campaignData)) {
           throw new Error(
             "This campaign is unavailable or is no longer active."
           );
@@ -200,6 +212,7 @@ export default function LeadSubmissionPage() {
                 email
               `)
               .eq("id", user.id)
+              .abortSignal(controller.signal)
               .maybeSingle();
 
           if (!active) return;
@@ -225,6 +238,10 @@ export default function LeadSubmissionPage() {
             pan_number: "",
           });
         }
+        if (active) {
+          setLoadedKey(pageKey);
+          setNow(Date.now());
+        }
       } catch (err) {
         if (active) {
           setError(getErrorMessage(err));
@@ -240,6 +257,9 @@ export default function LeadSubmissionPage() {
 
     return () => {
       active = false;
+      if (scope.current === pageKey) scope.current = null;
+      controller.abort();
+      window.clearInterval(timer);
     };
   }, [campaignId, leadType, user?.id]);
 
@@ -295,6 +315,7 @@ export default function LeadSubmissionPage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (submissionLock.current) return;
 
     setError("");
 
@@ -303,7 +324,7 @@ export default function LeadSubmissionPage() {
       return;
     }
 
-    if (!campaign?.id || campaign.status !== "live") {
+    if (campaign?.id !== campaignId || loadedKey !== pageKey || !isCampaignAvailable(campaign)) {
       setError("This campaign is no longer available.");
       return;
     }
@@ -320,9 +341,23 @@ export default function LeadSubmissionPage() {
       return;
     }
 
+    submissionLock.current = true;
     setSubmitting(true);
 
     try {
+      const { data: currentCampaign, error: availabilityError } = await supabase
+        .from("campaigns")
+        .select("id,status,visibility,start_date,end_date")
+        .eq("id", campaignId)
+        .eq("status", "live")
+        .eq("visibility", "all")
+        .maybeSingle();
+      if (scope.current !== pageKey) return;
+      if (availabilityError) throw availabilityError;
+      if (!isCampaignAvailable(currentCampaign)) {
+        setCampaign(null);
+        throw new Error("This campaign is no longer available.");
+      }
       const payload = {
         campaign_id: campaign.id,
         customer_name: form.customer_name.trim(),
@@ -345,7 +380,7 @@ export default function LeadSubmissionPage() {
       const { data: newLead, error: insertError } = await supabase
         .from("lead_submissions")
         .insert(payload)
-        .select("*")
+        .select("id")
         .single();
 
       if (insertError) throw insertError;
@@ -354,6 +389,7 @@ export default function LeadSubmissionPage() {
         throw new Error("Lead was submitted, but its details could not be loaded.");
       }
 
+      if (scope.current !== pageKey) return;
       navigate(`/app/leads/${newLead.id}`, {
         replace: true,
         state: {
@@ -361,9 +397,10 @@ export default function LeadSubmissionPage() {
         },
       });
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (scope.current === pageKey) setError(getErrorMessage(err));
     } finally {
-      setSubmitting(false);
+      submissionLock.current = false;
+      if (scope.current !== null) setSubmitting(false);
     }
   };
 
@@ -371,7 +408,7 @@ export default function LeadSubmissionPage() {
      LOADING SCREEN
   ========================================= */
 
-  if (loading) {
+  if (loading || (campaign && loadedKey !== pageKey && !error)) {
     return (
       <div className="flex min-h-[65vh] flex-col items-center justify-center text-center">
         <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-green-400/20 bg-green-400/10">
@@ -391,7 +428,7 @@ export default function LeadSubmissionPage() {
      INVALID / ERROR SCREEN
   ========================================= */
 
-  if (!campaign || !validLeadType || !user?.id) {
+  if (campaign?.id !== campaignId || loadedKey !== pageKey || !validLeadType || !user?.id || !isCampaignAvailable(campaign, now)) {
     return (
       <div className="mx-auto max-w-xl py-12">
         <div className="rounded-3xl border border-red-400/20 bg-[#0a1422] p-7 text-center">
@@ -493,7 +530,7 @@ export default function LeadSubmissionPage() {
               </div>
 
               <p className="mt-1 text-lg font-black text-green-300">
-                {formatAmount(campaign.reward_amount)}
+                {formatCampaignReward(campaign.reward_amount, campaign.reward_type)}
               </p>
             </div>
 
@@ -673,9 +710,9 @@ export default function LeadSubmissionPage() {
         </div>
       )}
 
-      {campaign.external_link && (
+      {safeCampaignUrl(campaign.external_link) && (
         <a
-          href={campaign.external_link}
+          href={safeCampaignUrl(campaign.external_link)}
           target="_blank"
           rel="noopener noreferrer"
           className="mt-5 flex items-center justify-center gap-2 rounded-xl border border-sky-300/15 bg-sky-300/[0.05] px-4 py-3 text-xs font-bold text-sky-300 transition hover:bg-sky-300/10"

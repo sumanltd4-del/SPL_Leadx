@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { isCampaignAvailable, fixedRewardAmount, formatCampaignReward, compareCampaigns, safeCampaignUrl, formatCampaignDate } from "../src/lib/campaignAvailability.js";
+
+const now = Date.parse("2026-12-30T12:00:00Z");
+const open = { status: "live", visibility: "all", start_date: "2026-12-29T12:00:00Z", end_date: "2026-12-31T12:00:00Z" };
+assert.equal(isCampaignAvailable(open, now), true);
+assert.equal(isCampaignAvailable({ ...open, start_date: new Date(now).toISOString() }, now), true);
+assert.equal(isCampaignAvailable({ ...open, end_date: new Date(now).toISOString() }, now), false);
+assert.equal(isCampaignAvailable({ ...open, start_date: "2026-12-31T12:00:00Z" }, now), false);
+assert.equal(isCampaignAvailable({ ...open, end_date: "2026-12-29T12:00:00Z" }, now), false);
+assert.equal(isCampaignAvailable({ ...open, visibility: "selected" }, now), false);
+assert.equal(isCampaignAvailable({ ...open, visibility: undefined }, now), false);
+assert.equal(isCampaignAvailable({ ...open, status: "paused" }, now), false);
+assert.equal(isCampaignAvailable({ ...open, start_date: "invalid" }, now), false);
+assert.equal(isCampaignAvailable({ ...open, end_date: "invalid" }, now), false);
+assert.equal(isCampaignAvailable({ ...open, start_date: null, end_date: null }, now), true);
+assert.equal(isCampaignAvailable(null, now), false);
+assert.equal(isCampaignAvailable(open, NaN), false);
+assert.equal(fixedRewardAmount("250.25", "fixed"), 250.25);
+for (const value of [null, "", " ", -1, Infinity, NaN, true, "invalid"]) assert.equal(fixedRewardAmount(value, "fixed"), null);
+assert.equal(formatCampaignReward(999, "variable"), "Variable");
+assert.equal(formatCampaignReward(999, null), "See terms");
+assert.equal(formatCampaignReward(null, "fixed"), "See terms");
+assert.match(formatCampaignReward(250, "fixed"), /₹\s*250/);
+const rows = [{ reward: 50, rewardType: "fixed", isFeatured: false }, { reward: 1000, rewardType: "variable", isFeatured: false }, { reward: 200, rewardType: "fixed", isFeatured: true }];
+assert.deepEqual([...rows].sort((a,b) => compareCampaigns(a,b,"reward")), [rows[2], rows[0], rows[1]]);
+assert.deepEqual([...rows].sort((a,b) => compareCampaigns(a,b,"featured")), [rows[2], rows[0], rows[1]]);
+assert.deepEqual([...rows].sort((a,b) => compareCampaigns(a,b,"latest")), rows);
+assert.equal(safeCampaignUrl("https://example.com/partner"), "https://example.com/partner");
+for (const value of ["http://example.com", "javascript:alert(1)", "//example.com", "https://username:password@example.com", "data:text/html,x", "invalid", null]) assert.equal(safeCampaignUrl(value), null);
+assert.equal(formatCampaignDate(null), "Not specified");
+assert.equal(formatCampaignDate("invalid"), "Unavailable");
+assert.match(formatCampaignDate("2026-12-30T12:00:00Z"), /IST$/);
+for (const page of ["TasksPage", "CampaignDetailsPage", "LeadSubmissionPage"]) {
+  const source = readFileSync(new URL("../src/pages/" + page + ".jsx", import.meta.url), "utf8");
+  assert.match(source, /\.eq\("visibility", "all"\)/);
+  assert.match(source, /isCampaignAvailable\(/);
+  assert.match(source, /formatCampaignReward\(/);
+  assert.match(source, /abortSignal\(controller.signal\)/);
+  assert.doesNotMatch(source, /href=\{campaign.external_link\}/);
+}
+const submission = readFileSync(new URL("../src/pages/LeadSubmissionPage.jsx", import.meta.url), "utf8");
+assert.ok(submission.indexOf("isCampaignAvailable(currentCampaign)") < submission.indexOf(".insert(payload)"));
+assert.match(submission, /\.insert\(payload\)\s*\.select\("id"\)/);
+assert.match(submission, /submissionLock.current/);
+console.log("Campaign marketplace regression checks passed (helpers and source integration; no live writes).");
