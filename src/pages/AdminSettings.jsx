@@ -597,7 +597,11 @@ export default function AdminSettings() {
                     {dirty && <span className="ml-2 rounded-md bg-yellow-400/10 px-2 py-1 text-xs text-yellow-200">Modified</span>}
                     <p id={fieldId + "-description"} className="mt-1 text-sm leading-6 text-slate-400">{item.description}</p>
                     {record?.updatedAt && <p className="mt-1 text-[11px] text-slate-500">Updated {formatDate(record.updatedAt)}</p>}
-                    {item.type === "boolean" && <p className="mt-1 text-xs text-amber-200">Stored preference; enforcement requires separate verification.</p>}
+                    {item.type === "boolean" && (
+                      ["registration_enabled", "maintenance_mode", "in_app_notifications_enabled"].includes(item.key)
+                        ? <p className="mt-1 text-xs text-emerald-300">Server enforced</p>
+                        : <p className="mt-1 text-xs text-amber-200">{item.key === "admin_approval_required" ? "Preference only; mandatory review remains active." : "Stored preference; optional email delivery is not verified."}</p>
+                    )}
                   </div>
                   <div className="min-w-0">
                     {!record ? <p className="rounded-xl border border-white/10 bg-black/15 p-3 text-sm text-slate-400">Unavailable</p>
