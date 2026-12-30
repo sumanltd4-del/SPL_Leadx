@@ -55,6 +55,7 @@ import BusinessIntelligencePage from "../pages/admin/BusinessIntelligencePage";
 import AnalyticsPage from "../pages/admin/AnalyticsPage";
 import WalletManagementPage from "../pages/admin/WalletManagementPage";
 import AdminSettingsPage from "../pages/AdminSettings";
+import AdminKyc from "../pages/admin/AdminKycPage";
 
 import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 import AdminDeletionRequests from "../components/AdminDeletionRequests";
@@ -787,73 +788,6 @@ function MonitorRows({view, page, onPage, action}) {
         <button className={action} disabled={rows.length <= logPageSize} onClick={() => onPage(page+1)}>Next</button>
       </div>
     </div>
-  );
-}
-
-function AdminKyc() {
-  const [page, setPage] = useState(0);
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [revision, setRevision] = useState(0);
-  const [ack, setAck] = useState(null);
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    setLoading(true);
-    setError(false);
-    async function load() {
-      try {
-        const { data, error } = await supabase.rpc("spl_kyc_admin", {
-          p_offset: page * 20, p_ack: ack
-        }).abortSignal(controller.signal);
-        if (error || !Array.isArray(data)) throw new Error();
-        if (active) setRows(data);
-      } catch {
-        if (active) { setRows([]); setError(true); }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    load();
-    return () => { active = false; controller.abort(); };
-  }, [page, revision, ack]);
-  function update(next, id = null) {
-    setLoading(true);
-    setAck(id);
-    setPage(next);
-    setRevision(n=>n+1);
-  }
-  const btn = "rounded-xl border border-white/15 px-4 py-3 text-sm font-bold disabled:opacity-40";
-  return (
-    <section className="space-y-5 rounded-3xl border border-white/10 bg-[#07152c] p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold">KYC Requests</h2>
-        <button className={btn} disabled={loading} onClick={()=>update(0)}>Refresh</button>
-      </div>
-      <p className="text-sm leading-6 text-slate-300">Acknowledge a request to let the member know it was seen. Only provider results can confirm verification.</p>
-      {loading ? <p role="status">Loading requests…</p> : error ?
-        <p role="alert" className="text-rose-300">Could not confirm the queue. Refresh to retry.</p>
-        : rows.length === 0 ? <p className="py-6 text-slate-400">No KYC requests on this page.</p> :
-        <ul className="divide-y divide-white/10">
-        {rows.slice(0,20).map(row=>(
-          <li key={row.request_id} className="flex flex-wrap items-center justify-between gap-3 py-4">
-            <div className="min-w-0 [overflow-wrap:anywhere]">
-              <p className="font-bold">{row.member_code} · {row.request_id.slice(0,8).toUpperCase()}</p>
-              <p className="mt-1 text-xs text-slate-400">{logDate.format(new Date(row.requested_at))} IST</p>
-              <p className="mt-2 text-sm capitalize">PAN · {row.pan_status} &nbsp; Face · {row.face_status}</p>
-            </div>
-            {row.acknowledged_at ? <span className="text-sm text-emerald-300">Acknowledged</span> :
-              <button className={btn} onClick={()=>update(page,row.request_id)}>Acknowledge</button>}
-          </li>
-        ))}
-        </ul>}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button className={btn} disabled={loading || !page} onClick={()=>update(page-1)}>Previous</button>
-        <span className="text-xs">Page {page+1}</span>
-        <button className={btn} disabled={loading || rows.length<=20} onClick={()=>update(page+1)}>Next</button>
-      </div>
-    </section>
   );
 }
 
