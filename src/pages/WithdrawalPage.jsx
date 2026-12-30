@@ -17,7 +17,7 @@ import {
   History,
   Check,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
@@ -40,6 +40,7 @@ function formatDate(value) {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "Asia/Kolkata",
   });
 }
 
@@ -58,6 +59,14 @@ function statusStyle(status) {
 export default function WithdrawalPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const historyRef = useRef(null);
+
+  useEffect(() => {
+    if (location.hash !== "#withdrawal-history") return;
+    historyRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+    historyRef.current?.focus({ preventScroll: true });
+  }, [location.hash, location.key]);
 
   const [balance, setBalance] = useState(0);
   const [method, setMethod] = useState("upi");
@@ -675,10 +684,10 @@ export default function WithdrawalPage() {
       </form>
 
       {/* Withdrawal history */}
-      <section className="spl-panel rounded-3xl p-4 sm:p-6">
+      <section id="withdrawal-history" ref={historyRef} tabIndex={-1} aria-labelledby="withdrawal-history-title" className="spl-panel scroll-mt-24 rounded-3xl p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-extrabold">
+            <h2 id="withdrawal-history-title" className="flex items-center gap-2 text-base font-extrabold">
               <History size={18} className="text-green-300" />
               Withdrawal History
             </h2>
