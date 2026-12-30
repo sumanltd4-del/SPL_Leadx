@@ -264,6 +264,8 @@ function AdminSidebar({ closeMenu, onSignOut }) {
 }
 
 const dashboardCounts = [
+  ["Pending bank accounts", "banks", "user_bank_accounts", "status", "pending"],
+  ["Pending bank changes", "banks", "bank_change_requests", "status", "pending"],
   ["Open support tickets", "support", "support_tickets", "status", "open"],
   ["Submitted identity changes", "identity-requests", "personal_info_change_requests", "status", "submitted"],
   ["Submitted deletions", "deletion-requests", "account_deletion_requests", "request_status", "submitted"],
@@ -324,6 +326,8 @@ function AdminOverview() {
   ];
   const queue = [
     ["Pending leads", "leads", statusCount(metrics?.leads, "pending")],
+    ["Leads under review", "leads", statusCount(metrics?.leads, "in_progress")],
+    ["Pending withdrawals", "withdrawals", statusCount(metrics?.withdrawals, "pending")],
     ["Eligible referrals", "referrals", statusCount(metrics?.referrals, "eligible")],
     ...dashboardCounts.map(([label, path], index) => [label, path, overview?.counts?.[index]]),
   ];
@@ -453,7 +457,7 @@ function AdminOverview() {
         <h2 className="font-bold">Review queue</h2>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {queue.map(([label, path, count]) => (
-            <NavLink key={path} to={"/admin/" + path}
+            <NavLink key={label} to={"/admin/" + path}
               className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-3 text-sm hover:bg-white/10">
               <span className="text-slate-300">{label}</span>
               <span className="flex items-center gap-1 font-bold text-yellow-300">

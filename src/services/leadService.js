@@ -62,7 +62,7 @@ const validateLeadData = ({
 
 export const fetchLiveCampaigns = async () => {
   const { data, error } = await supabase
-    .from("campaigns")
+    .rpc("my_available_campaigns")
     .select("*")
     .eq("status", "live")
     .order("created_at", { ascending: false });
@@ -82,7 +82,7 @@ export const fetchLiveCampaignById = async (campaignId) => {
   }
 
   const { data, error } = await supabase
-    .from("campaigns")
+    .rpc("my_available_campaigns")
     .select("*")
     .eq("id", campaignId)
     .eq("status", "live")

@@ -156,6 +156,8 @@ export default function MyLeadsPage() {
             lead_type,
             customer_name,
             reward_amount,
+            reward_basis,
+            fixed_reward_snapshot,
             status,
             admin_note,
             rejection_reason,
@@ -193,7 +195,8 @@ export default function MyLeadsPage() {
 
             campaign: campaign?.title || (item.task_code ? "Campaign · "+item.task_code : "Campaign unavailable"),
             provider: campaign?.provider || "Partner unavailable",
-            reward: item.reward_amount,
+            reward: item.reward_basis === "fixed_snapshot" ? item.fixed_reward_snapshot : item.reward_amount,
+            rewardBasis: item.reward_basis,
 
             status: mappedStatus,
             rawStatus: item.status,
@@ -569,6 +572,7 @@ export default function MyLeadsPage() {
                     <div className="flex items-center gap-2">
                       <span className="flex items-center gap-0.5 text-sm font-black text-emerald-300">
                         {formatLeadAmount(lead.reward)}
+                        {lead.rewardBasis === "fixed_snapshot" ? <span className="ml-1 text-[10px] font-medium text-slate-400">Locked</span> : ["pending","in_progress"].includes(lead.rawStatus) ? <span className="ml-1 text-[10px] font-medium text-slate-400">Estimate</span> : null}
                       </span>
 
                       <ArrowRight size={16} className="text-emerald-300" />

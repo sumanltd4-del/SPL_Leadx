@@ -166,7 +166,7 @@ export default function LeadSubmissionPage() {
       try {
         const { data: campaignData, error: campaignError } =
           await supabase
-            .from("campaigns")
+            .rpc("my_available_campaigns")
             .select(`
               id,
               title,
@@ -184,8 +184,7 @@ export default function LeadSubmissionPage() {
             `)
             .eq("id", campaignId)
             .eq("status", "live")
-            .eq("visibility", "all")
-            .abortSignal(controller.signal)
+                .abortSignal(controller.signal)
             .maybeSingle();
 
         if (campaignError) throw campaignError;
@@ -350,11 +349,10 @@ export default function LeadSubmissionPage() {
       if(scope.current!==pageKey)return;
       if(blocked)throw new Error(blocked);
       const { data: currentCampaign, error: availabilityError } = await supabase
-        .from("campaigns")
+        .rpc("my_available_campaigns")
         .select("id,status,visibility,start_date,end_date")
         .eq("id", campaignId)
         .eq("status", "live")
-        .eq("visibility", "all")
         .maybeSingle();
       if (scope.current !== pageKey) return;
       if (availabilityError) throw availabilityError;
@@ -535,6 +533,7 @@ export default function LeadSubmissionPage() {
 
               <p className="mt-1 text-lg font-black text-green-300">
                 {formatCampaignReward(campaign.reward_amount, campaign.reward_type)}
+                <span className="block mt-1 text-xs text-slate-400">{campaign.reward_type === "fixed" ? "Locked at submission; paid only after approval." : "Final reward determined at review."}</span>
               </p>
             </div>
 

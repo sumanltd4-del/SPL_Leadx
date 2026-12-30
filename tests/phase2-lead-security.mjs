@@ -37,7 +37,7 @@ assert.equal((await readLeadCampaignLabels(fakeLabels,null)).get("c").title,"His
 assert.equal(campaignDateInput("2026-12-29T18:30:00Z"),"2026-12-30T00:00");
 assert.equal(campaignInputToIso("2026-12-30T00:00"),"2026-12-29T18:30:00.000Z");
 assert.throws(()=>campaignInputToIso("2026-02-30T00:00"));
-assert.match(campaignPublishError({status:"live",visibility:"selected"}),/Selected-partner/);
+assert.equal(campaignPublishError({status:"live",visibility:"selected"}),"");
 assert.match(campaignPublishError({status:"live",visibility:"all",end_date:"2020-01-01"}),/past/);
 assert.match(campaignPublishError({external_link:"javascript:alert(1)"}),/HTTPS/);
 assert.equal(campaignPublishError({status:"live",visibility:"all",start_date:"2099-01-01"}),"");
