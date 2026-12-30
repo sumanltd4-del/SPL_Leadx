@@ -24,6 +24,7 @@ import AdminPersonalInfoRequests from "./components/AdminPersonalInfoRequests";
 
 const UserLayout = lazy(() => import("./layouts/UserLayout"));
 const AdminLayout = lazy(() => import("./layouts/AdminLayout"));
+const StaffWorkspacePage = lazy(() => import("./pages/admin/StaffWorkspacePage"));
 
 function ProtectedUserRoute() {
   const { user, loading } = useAuth();
@@ -147,6 +148,7 @@ export function App() {
           element={<DeleteAccountPage />}
         />
 
+        <Route path="/staff" element={<StaffWorkspacePage />} />
         {/* User App Shell */}
         <Route path="/app/*" element={<UserLayout />} />
       </Route>

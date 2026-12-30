@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext.jsx";
+import { useStaffAccess } from "../hooks/useStaffAccess";
 
 import PartnerLevelsPage from "../pages/PartnerLevelsPage.jsx";
 import PartnerIntelligencePage from "../pages/PartnerIntelligencePage.jsx";
@@ -101,10 +102,11 @@ const BrandMark = memo(function BrandMark({ size = "large" }) {
 const NavItems = memo(function NavItems({
   mobile = false,
   onNavigate,
+  showStaff = false,
 }) {
   return (
     <nav className="space-y-1.5">
-      {navigation.map((item) => {
+      {(showStaff ? [...navigation, { label: "Staff Workspace", path: "/staff", icon: BriefcaseBusiness }] : navigation).map((item) => {
         const Icon = item.icon;
 
         return (
@@ -189,6 +191,8 @@ const BottomNavigation = memo(function BottomNavigation() {
 
 function UserLayout() {
   const { user, logout } = useAuth();
+  const { access } = useStaffAccess({monitor:true});
+  const showStaff = access?.role === "staff" || access?.role === "super_admin";
   const location = useLocation();
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -341,7 +345,7 @@ function UserLayout() {
             <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
           </div>
 
-          <NavItems />
+          <NavItems showStaff={showStaff} />
 
           <div className="mt-auto pt-6">
             <div className="mb-3 rounded-2xl border border-sky-300/15 bg-white/[0.035] p-3">
@@ -470,7 +474,7 @@ function UserLayout() {
                     Navigation
                   </p>
 
-                  <NavItems mobile onNavigate={closeMenu} />
+                  <NavItems mobile onNavigate={closeMenu} showStaff={showStaff} />
 
                   <div className="mt-auto border-t border-white/10 pt-5">
                     <div className="mb-4 flex items-center gap-3">

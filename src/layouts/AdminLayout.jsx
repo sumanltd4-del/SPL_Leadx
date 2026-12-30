@@ -56,6 +56,8 @@ import AnalyticsPage from "../pages/admin/AnalyticsPage";
 import WalletManagementPage from "../pages/admin/WalletManagementPage";
 import AdminSettingsPage from "../pages/AdminSettings";
 import AdminKyc from "../pages/admin/AdminKycPage";
+import AccessManagementPage from "../pages/admin/AccessManagementPage";
+import { useStaffAccess } from "../hooks/useStaffAccess";
 
 import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 import AdminDeletionRequests from "../components/AdminDeletionRequests";
@@ -171,6 +173,13 @@ const adminNavigation = [
     group: "SYSTEM",
   },
   {
+    label: "Access Control",
+    path: "/admin/access",
+    icon: UserCog,
+    ownerOnly: true,
+    group: "SYSTEM",
+  },
+  {
     label: "Admin Settings",
     path: "/admin/settings",
     icon: Settings,
@@ -184,7 +193,7 @@ const adminNavigation = [
   },
 ];
 
-function AdminSidebar({ closeMenu, onSignOut }) {
+function AdminSidebar({ closeMenu, onSignOut, isOwner }) {
   const groups = [
     ...new Set(adminNavigation.map((item) => item.group)),
   ];
@@ -223,7 +232,7 @@ function AdminSidebar({ closeMenu, onSignOut }) {
 
             <nav className="space-y-1">
               {adminNavigation
-                .filter((item) => item.group === group)
+                .filter((item) => item.group === group && (!item.ownerOnly || isOwner))
                 .map((item) => {
                   const Icon = item.icon;
 
@@ -259,7 +268,7 @@ function AdminSidebar({ closeMenu, onSignOut }) {
 
           <div className="min-w-0">
             <p className="truncate text-xs font-bold text-white">
-              Administrator
+              {isOwner ? "Super Admin" : "Administrator"}
             </p>
             <p className="text-[10px] text-slate-500">
               Administrative access
@@ -849,6 +858,7 @@ function AdminRoutes() {
       />
 
       <Route path="kyc" element={<AdminKyc />} />
+      <Route path="access" element={<AccessManagementPage />} />
       <Route path="monitor" element={<AdminMonitor />} />
       <Route path="withdrawals/:requestId" element={<WithdrawalsPage />} />
       <Route path="logs" element={<AdminActivityLogs />} />
@@ -868,6 +878,8 @@ export default function AdminLayout() {
   const navigate = useNavigate();
 
   const { logout } = useAuth();
+  const { access } = useStaffAccess();
+  const isOwner = access?.role === "super_admin";
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -907,6 +919,7 @@ export default function AdminLayout() {
         <AdminSidebar
           closeMenu={() => setMenuOpen(false)}
           onSignOut={handleSignOut}
+          isOwner={isOwner}
         />
       </div>
 
@@ -919,6 +932,7 @@ export default function AdminLayout() {
         <AdminSidebar
           closeMenu={() => setMenuOpen(false)}
           onSignOut={handleSignOut}
+          isOwner={isOwner}
         />
       </div>
 
@@ -960,7 +974,7 @@ export default function AdminLayout() {
               </div>
 
               <span className="hidden text-xs font-bold text-slate-300 sm:block">
-                Administrator
+                {isOwner ? "Super Admin" : "Administrator"}
               </span>
             </div>
           </div>
