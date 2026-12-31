@@ -14,6 +14,7 @@ import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 
 import LegalCenterPage from "./pages/LegalCenterPage";
+import VerifyPartnerCardPage from "./pages/VerifyPartnerCardPage";
 import PolicyDetailPage from "./pages/PolicyDetailPage";
 import SecurityAccountPage from "./pages/SecurityAccountPage";
 import SecuritySessionsPrivacyPage from "./pages/SecuritySessionsPrivacyPage";
@@ -82,6 +83,7 @@ export function App() {
 
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/verify-partner" element={<VerifyPartnerCardPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/partner-login" element={<PartnerLoginPage />} />
 

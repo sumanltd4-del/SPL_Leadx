@@ -53,6 +53,7 @@ import {
 
 import {useProfileAvatar} from "../hooks/useProfileAvatar";
 import ProfilePhotoControl from "../components/ProfilePhotoControl";
+import MaskedPanCard from "../components/MaskedPanCard";
 import {manualIdentityStatus,manualReviewLabel} from "../utils/manualIdentityStatus";
 
 import AddressForm from
@@ -1299,7 +1300,7 @@ function PersonalProfile({ user }) {
             />
           </div>
 
-          {kyc.panMask&&<p className="mt-4 text-xs text-slate-300">Masked PAN: <span className="font-mono">{kyc.panMask}</span></p>}
+          {kyc.panMask&&!kycLoading&&<div className="mt-4"><MaskedPanCard mask={kyc.panMask} status={kyc.status} name={nameVerified?kyc.name:undefined} reviewedAt={kyc.reviewedAt}/></div>}
           <p className="mt-3 text-xs leading-5 text-slate-400">Approval means SPL LEADX manually reviewed both documents. It is not government PAN validation, biometric verification or a change to payout eligibility.</p>
           <button type="button" onClick={()=>setReload(x=>x+1)} className="mt-3 inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs text-cyan-200"><RefreshCw size={14}/>Refresh status</button>
           <Link
@@ -1329,6 +1330,8 @@ function PersonalProfile({ user }) {
             <ChevronRight size={17} />
           </Link>
         </section>
+
+        <Link to="/app/profile/partner-card" className="flex items-center gap-3 rounded-[20px] border border-amber-200/20 bg-gradient-to-br from-[#16363c] to-[#091928] p-4 text-white"><div className="grid size-11 shrink-0 place-items-center rounded-xl bg-amber-200/10 text-amber-200"><CreditCard size={22}/></div><div className="min-w-0 flex-1"><p className="font-bold">My Partner Card</p><p className="mt-1 text-xs text-slate-400">Complete your profile to unlock your digital membership card.</p></div><ChevronRight size={18}/></Link>
 
         {/* =================================
             ACCOUNT PROTECTION

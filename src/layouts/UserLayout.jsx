@@ -24,6 +24,7 @@ import {
   X,
   ClipboardList,
   ChevronRight,
+  IdCard,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext.jsx";
@@ -34,6 +35,7 @@ import PartnerLevelsPage from "../pages/PartnerLevelsPage.jsx";
 import PartnerIntelligencePage from "../pages/PartnerIntelligencePage.jsx";
 import HomePage from "../pages/HomePage.jsx";
 import ProfilePage from "../pages/ProfilePage.jsx";
+import PartnerCardPage from "../pages/PartnerCardPage.jsx";
 import PersonalInformationPage from "../pages/PersonalInformationPage.jsx";
 import BankDetailsPage from "../pages/BankDetailsPage.jsx";
 import KYCPage from "../pages/KYCPage.jsx";
@@ -65,6 +67,7 @@ const navigation = [
   { label: "Referrals", path: "/app/referrals", icon: Users },
   { label: "Notifications", path: "/app/notifications", icon: Bell },
   { label: "Support", path: "/app/support", icon: Headset },
+  { label: "My Partner Card", path: "/app/profile/partner-card", icon: IdCard },
   { label: "My Profile", path: "/app/profile", icon: UserRound },
 ];
 
@@ -105,6 +108,7 @@ const NavItems = memo(function NavItems({
   onNavigate,
   showStaff = false,
 }) {
+  const location=useLocation();
   return (
     <nav className="space-y-1.5">
       {(showStaff ? [...navigation, { label: "Staff Workspace", path: "/staff", icon: BriefcaseBusiness }] : navigation).map((item) => {
@@ -114,7 +118,7 @@ const NavItems = memo(function NavItems({
           <NavLink
             key={item.path}
             to={item.path}
-            end={item.path === "/app"}
+            end={item.path === "/app"||(item.path==="/app/profile"&&location.pathname.startsWith("/app/profile/partner-card"))}
             onClick={onNavigate}
             className={({ isActive }) =>
               `group flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold transition-colors duration-150 ${
@@ -562,6 +566,7 @@ function UserLayout() {
                 {/* PROFILE */}
 
                 <Route path="profile" element={<ProfilePage />} />
+                <Route path="profile/partner-card" element={<PartnerCardPage />} />
 
                 <Route
                   path="profile/personal"
