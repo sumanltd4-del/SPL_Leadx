@@ -1,4 +1,5 @@
 import {supabase} from "../lib/supabase";
+import {FunctionRegion} from "@supabase/supabase-js";
 const DEVICE_KEY="spl_leadx_trusted_device_v2";
 const LEGACY_PREFIX="spl_leadx_pin_hash_v1:";
 export const newSecret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
@@ -9,7 +10,7 @@ const messages={
 };
 export async function onboarding(action,fields={}){
  if(!supabase)throw new Error(messages.unavailable);
- const {data,error}=await supabase.functions.invoke("spl-onboarding",{body:{action,...fields}});
+ const {data,error}=await supabase.functions.invoke("spl-onboarding",{body:{action,...fields},region:FunctionRegion.ApSouth1});
  let payload=data;
  if(error){try{payload=await error.context.json();}catch{}}
  if(error||!payload?.ok){const problem=new Error(messages[payload?.code]||messages.unavailable);problem.code=payload?.code;throw problem;}

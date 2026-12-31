@@ -6,7 +6,7 @@ const random = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b =>
 const hash = async value => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))), b => b.toString(16).padStart(2,"0")).join("");
 export async function handle(req, env, http) {
  const {SUPABASE_URL:url,SUPABASE_SERVICE_ROLE_KEY:key,SUPABASE_ANON_KEY:anon,MSG91_AUTH_KEY:authkey,MSG91_WIDGET_ID:widgetId,SPL_ORIGIN:origin="https://splleadx.vercel.app"}=env;
- const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
+ const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, x-region","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
  const reply=(status,data)=>Response.json(data,{status,headers});
  const fail=(code,status=400)=>reply(status,{ok:false,code});
  if(req.headers.get("origin")!==origin)return fail("origin",403);
@@ -31,7 +31,7 @@ export async function handle(req, env, http) {
    // Allowlisted operational categories only: no phone, OTP, tokens, auth keys or raw response.
    const message=typeof r?.message==="string"?r.message.toLowerCase():"";
    const category=/captcha/.test(message)?"captcha_required":/auth|api.?key|unauthori|credential/.test(message)?"authentication":/widget/.test(message)?"widget_configuration":/credit|balance|wallet|fund|insufficient|quota/.test(message)?"credits_or_quota":/template|dlt|sender|route/.test(message)?"sms_template_or_route":/mobile|identifier|number/.test(message)?"identifier_rejected":/limit|thrott|too many/.test(message)?"provider_rate_limit":/otp|code/.test(message)?"otp_rejected":"provider_rejected";
-   console.warn("spl-onboarding provider",action,response.status,category);
+   console.warn("spl-onboarding provider",action,response.status,category,/^[a-z]{2}-[a-z]+-[0-9]$/.test(env.SB_REGION||"")?env.SB_REGION:"unknown_region");
    throw Error("provider");
   }
   return r;
