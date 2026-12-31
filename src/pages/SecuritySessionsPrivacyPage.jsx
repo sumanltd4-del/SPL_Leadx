@@ -24,6 +24,8 @@ import {
   fetchDataExportRequests,
 } from "../services/securityCenterService";
 
+import {revokeTrustedDevices} from "../services/onboardingService";
+
 const ALERT_ITEMS = [
   { key: "new_login", label: "New login alert" },
   { key: "password_changed", label: "Password changed" },
@@ -122,6 +124,7 @@ export default function SecuritySessionsPrivacyPage({ initialSection = "sessions
 
     setBusy(true);
     try {
+      await revokeTrustedDevices(true);
       const { error } = await supabase.auth.signOut({ scope: "others" });
       if (error) {
         setErrorMsg(error.message || "Could not revoke other sessions.");
@@ -133,7 +136,7 @@ export default function SecuritySessionsPrivacyPage({ initialSection = "sessions
         eventLabel: "Logged out from other devices",
         status: "success",
       });
-      setStatusMsg("Other active sessions have been signed out.");
+      setStatusMsg("Other active sessions and remembered PIN devices have been revoked.");
       await loadSectionData();
     } catch (err) {
       setErrorMsg(err?.message || "Failed to log out from other devices.");
@@ -158,6 +161,7 @@ export default function SecuritySessionsPrivacyPage({ initialSection = "sessions
         eventLabel: "Logged out from all devices",
         status: "success",
       });
+      await revokeTrustedDevices(false);
       const { error } = await supabase.auth.signOut({ scope: "global" });
       if (error) {
         setErrorMsg(error.message || "Could not sign out from all devices.");
