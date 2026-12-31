@@ -34,6 +34,7 @@ import {
 
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+import { useStaffAccess } from "../hooks/useStaffAccess";
 
 import {
   fetchUserIdentityProfile,
@@ -337,6 +338,8 @@ export default function ProfilePage() {
     loading,
   } = useAuth();
 
+  const { access } = useStaffAccess();
+  const portalPath = access?.role === "staff" ? "/staff" : access?.role === "super_admin" ? "/admin" : "/partner-login";
   const [documentReview, setDocumentReview] = useState(null);
 
   const [profile, setProfile] = useState(null);
@@ -1136,7 +1139,7 @@ export default function ProfilePage() {
         <motion.button
           whileTap={{ scale: 0.98 }}
           type="button"
-          onClick={() => navigate("/partner-login")}
+          onClick={() => navigate(portalPath)}
           className="
             mt-5 flex w-full
             items-center justify-center
@@ -1154,7 +1157,7 @@ export default function ProfilePage() {
         >
           <ShieldCheck size={18} />
 
-          Partner Login
+          {access?.role === "staff" ? "Open Staff Workspace" : access?.role === "super_admin" ? "Open Admin Dashboard" : "Partner Login"}
 
           <ChevronRight size={18} />
         </motion.button>

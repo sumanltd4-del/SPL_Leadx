@@ -14,6 +14,7 @@ import {
 
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
+import { portalDestination } from "../utils/accountAccess";
 
 export default function PartnerLoginPage() {
   const navigate = useNavigate();
@@ -56,33 +57,32 @@ export default function PartnerLoginPage() {
         throw new Error("Unable to verify your account.");
       }
 
-      // Step 2: Verify role from the protected user_roles table.
-      const { data: roleData, error: roleError } =
-        await supabase
-          .from("user_roles")
-          .select("role")
-          .eq("id", loggedInUser.id)
-          .maybeSingle();
-
-      if (roleError) {
-        throw new Error(
-          "Unable to verify admin access. Please try again."
-        );
+      // Authoritative scoped access is separate from unrestricted legacy admin.
+      const { data: access, error: accessError } =
+        await supabase.rpc("spl_access_context");
+      if (accessError || !access || access.user_id !== loggedInUser.id) {
+        throw new Error("Unable to confirm this account's portal access. Please retry.");
       }
-
-      // Step 3: Reject accounts without admin role.
-      if (roleData?.role !== "admin") {
-        await supabase.auth.signOut();
-
-        setError(
-          "Access denied. This account is not authorized for the Partner Portal."
-        );
-
+      if (!access.session_valid) {
+        throw new Error("This session is not recognized. Please sign in again.");
+      }
+      const destination = portalDestination(access, loggedInUser.id);
+      if (destination) {
+        // Staff workspace enforces MFA and server-assigned module permissions.
+        navigate(destination, { replace: true });
         return;
       }
 
-      // Step 4: Open Admin Dashboard.
-      navigate("/admin", { replace: true });
+      // Preserve existing unrestricted administrators without elevating scoped staff.
+      const { data: roleData, error: roleError } = await supabase
+        .from("user_roles").select("role").eq("id", loggedInUser.id).maybeSingle();
+      if (roleError) throw new Error("Unable to confirm administrator access. Please retry.");
+      const legacyDestination = portalDestination(access, loggedInUser.id, roleData?.role);
+      if (legacyDestination) {
+        navigate(legacyDestination, { replace: true });
+        return;
+      }
+      setError("This account has no assigned staff or administrator role. Your member dashboard remains available.");
 
     } catch (err) {
       setError(
@@ -128,7 +128,7 @@ export default function PartnerLoginPage() {
             </h1>
 
             <p className="mt-2 text-sm text-slate-400">
-              Authorized partner access only
+              Super Admin and assigned staff access
             </p>
 
           </div>
@@ -144,7 +144,7 @@ export default function PartnerLoginPage() {
 
             <div>
               <label className="mb-2 block text-sm font-medium text-slate-300">
-                Admin Email
+                Account Email
               </label>
 
               <div className="partner-input flex items-center gap-3 rounded-xl px-4">
@@ -154,7 +154,7 @@ export default function PartnerLoginPage() {
                   type="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  placeholder="Enter admin email"
+                  placeholder="Enter account email"
                   autoComplete="username"
                   required
                   className="w-full bg-transparent py-4 text-white outline-none placeholder:text-slate-500"
@@ -218,8 +218,8 @@ export default function PartnerLoginPage() {
           <div className="mt-6 rounded-xl border border-white/10 bg-white/5 p-3 text-center">
             <p className="text-xs leading-5 text-slate-400">
               Restricted Partner Portal.
-              Only authorized SPL LEADX administrators
-              can access this dashboard.
+              Only authorized administrators and assigned staff can enter.
+              Staff use two-step verification and see only their assigned modules.
             </p>
           </div>
 

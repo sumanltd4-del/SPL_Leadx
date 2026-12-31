@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {BadgeCheck, CheckCircle2, ChevronLeft, ChevronRight, Eye, LockKeyhole, RefreshCw, ShieldCheck, X, CircleAlert} from "lucide-react";
 import {supabase} from "../lib/supabase";
 import AccessMfaGate from "./AccessMfaGate";
+import { documentReviewError, matchesSubmittedDocument } from "../utils/accountAccess";
 
 const button="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-bold disabled:opacity-40 focus-visible:outline focus-visible:outline-sky-300";
 const primary=button+" !border-emerald-300/30 !bg-emerald-300 !text-slate-950";
@@ -55,6 +56,8 @@ export default function DocumentKycReview(){
   useEffect(()=>{close();list();},[access?.role,access?.mfa,access?.session_valid,filter,page]);
   async function act(action,row){
     if(locked.current||(action==="enable"&&!health?.can_enable))return;
+    if(row?.own_request){setError("Your own KYC requires an independent reviewer. Self-approval is not allowed.");return;}
+    if(action==="approve"&&(!attest||!matchesSubmittedDocument(row,name,tail))){setError("Transcribe the exact submitted name and PAN ending before approval. If OCR was incorrect, reject as a mismatch and ask the member to resubmit.");return;}
     if(["approve","reject","enable","disable"].includes(action)&&!window.confirm(action==="approve"?"Approve this manual document review and update the member profile name?":action==="reject"?"Reject this request and immediately revoke full image access?":action==="enable"?"Open document collection for signed-in members? The retention and MFA checks must pass.":"Pause new document submissions? Existing cases remain reviewable."))return;
     const id=++seq.current;
     locked.current=true;setBusy(true);setError("");setNotice("");
@@ -64,7 +67,7 @@ export default function DocumentKycReview(){
       if(action==="approve")Object.assign(params,{p_name:name.trim(),p_tail:tail,p_attest:attest});
       if(action==="reject")params.p_reason=reason;
       const {data,error}=await supabase.rpc("spl_document_review",params);
-      if(error||!data)throw new Error();
+      if(error||!data)throw error||new Error();
       if(!live.current||seq.current!==id)return;
       if(action==="open"){
         if(document.hidden||!data.case||!data.pan||!data.selfie)throw new Error();
@@ -75,7 +78,7 @@ export default function DocumentKycReview(){
         if(!Array.isArray(data.cases))throw new Error();
         close();setQueue(data);list();setNotice(action==="approve"?"Manual review approved; profile name updated.":action==="reject"?"Request rejected; images are no longer reviewable.":action==="enable"?"Document collection enabled.":"New submissions paused.");
       }
-    }catch{if(live.current&&seq.current===id){if(action!=="open")close();setError(action==="enable"?"Collection cannot open until MFA, retention, encryption and logging readiness checks pass.":"Action could not be confirmed. Refresh the queue; existing trusted names cannot be overwritten.");}}
+    }catch(err){if(live.current&&seq.current===id){if(action!=="open")close();setError(documentReviewError(action,err));}}
     finally{locked.current=false;if(live.current)setBusy(false);}
   }
   if(!access)return <section className="rounded-3xl border border-white/10 bg-[#0b1c30] p-5 text-sm text-slate-300">Checking document reviewer access…</section>;
@@ -111,13 +114,15 @@ export default function DocumentKycReview(){
       <p className="text-sm text-slate-300">Review legibility, printed name, PAN and date of birth (18+); compare the face visible on the card with the camera selfie. Verify visually, not from the OCR suggestion.</p>
       <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-bold text-slate-300">Transcribe exact printed name<input className={field} value={name} maxLength={120} autoComplete="off" onChange={e=>setName(e.target.value)}/></label><label className="text-xs font-bold text-slate-300">Transcribe last 4 PAN characters<input className={field+" font-mono uppercase"} value={tail} maxLength={4} autoComplete="off" onChange={e=>setTail(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,""))}/></label></div>
       <label className="flex gap-3 text-sm text-slate-300"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-emerald-400" checked={attest} onChange={e=>setAttest(e.target.checked)}/>I personally reviewed both images, the printed details match, and the member appears eligible (18+). I understand this is a manual review.</label>
-      <button type="button" className={primary} disabled={busy||!attest||name.trim().length<2||!/^\d{3}[A-Z]$/.test(tail)} onClick={()=>act("approve",evidence.info)}><BadgeCheck size={18}/>Approve & update name</button>
+      <div className="space-y-2"><p className="text-xs text-slate-300">Submitted details: {evidence.info.name} · {evidence.info.pan_mask}. Compare the printed document yourself, not just the submitted suggestions.</p>
+      {name.trim()&&tail.length===4&&!matchesSubmittedDocument(evidence.info,name,tail)&&<p role="status" className="text-sm text-amber-200">The transcribed name or PAN ending differs from the submission. If the submitted details are wrong, reject as a mismatch and allow correction.</p>}
+      <button type="button" className={primary} disabled={busy||!attest||!matchesSubmittedDocument(evidence.info,name,tail)} onClick={()=>act("approve",evidence.info)}><BadgeCheck size={18}/>Approve & update name</button></div>
       <div className="flex flex-wrap items-end gap-3 border-t border-white/10 pt-4"><label className="min-w-[200px] flex-1 text-xs font-bold text-slate-300">Rejection reason<select className={field} value={reason} onChange={e=>setReason(e.target.value)}><option value="">Choose reason</option>{Object.entries(reasons).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label><button type="button" className={button+" !text-rose-200"} disabled={busy||!reason} onClick={()=>act("reject",evidence.info)}>Reject request</button></div>
     </section>}
     <div className="space-y-3">
       {loading?<p role="status" className="py-6 text-center text-sm text-slate-400">Loading protected queue…</p>:queue&&!rows.length?<p className="py-6 text-center text-sm text-slate-400">No matching document requests.</p>:rows.map(c=><article key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 p-4">
         <div className="min-w-0"><p className="text-sm font-bold break-words">{c.name}</p><p className="mt-1 text-xs font-mono tracking-wide text-slate-300">{c.pan_mask}</p><p className="mt-1 text-xs text-slate-400">{label[c.status]} · {fmt(c.created_at)} · Ref {c.id.slice(0,8).toUpperCase()}</p></div>
-        {c.status==="pending"?<button type="button" disabled={busy||Boolean(evidence)} className={button} onClick={()=>act("open",c)}><Eye size={16}/>Review images</button>:<span className="inline-flex gap-1 rounded-lg bg-white/5 px-3 py-2 text-xs text-slate-300"><LockKeyhole size={14}/>Full images hidden</span>}
+        {c.status==="pending"?(c.own_request?<span className="inline-flex items-center gap-2 rounded-xl border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-xs font-bold text-amber-100"><LockKeyhole size={15}/>Own request · independent review required</span>:<button type="button" disabled={busy||Boolean(evidence)} className={button} onClick={()=>act("open",c)}><Eye size={16}/>Review images</button>):<span className="inline-flex gap-1 rounded-lg bg-white/5 px-3 py-2 text-xs text-slate-300"><LockKeyhole size={14}/>Full images hidden</span>}
       </article>)}
     </div>
     <div className="flex justify-between"><button type="button" disabled={page===0||busy||loading} className={button} onClick={()=>setPage(p=>p-1)}><ChevronLeft size={16}/>Previous</button><span className="self-center text-xs text-slate-400">Page {page+1}</span><button type="button" disabled={(queue?.cases?.length||0)<=20||busy||loading} className={button} onClick={()=>setPage(p=>p+1)}>Next<ChevronRight size={16}/></button></div>
