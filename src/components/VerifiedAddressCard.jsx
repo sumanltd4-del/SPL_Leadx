@@ -37,7 +37,7 @@ const STATUS_CONFIG = {
     style:
       "border-emerald-400/20 bg-emerald-400/10 text-emerald-300",
     description:
-      "Your residential address has been verified.",
+      "Your residential address was manually verified by SPL LEADX.",
   },
 
   pending: {
@@ -73,7 +73,7 @@ const STATUS_CONFIG = {
     style:
       "border-orange-400/20 bg-orange-400/10 text-orange-300",
     description:
-      "Additional verification is required. Please contact support.",
+      "The reviewer requested a correction. Update your address and submit it for a new review.",
   },
 
   unknown: {
@@ -769,6 +769,8 @@ export default function VerifiedAddressCard({
           </button>
         )}
 
+      {status==="verification_required"&&typeof onAddAddress==="function"&&<button type="button" onClick={onAddAddress} className="mt-3 w-full rounded-xl bg-cyan-300 px-4 py-3 text-sm font-bold text-slate-950">Correct and resubmit address</button>}
+      {address?.verification_note&&<p className="mt-3 text-xs text-amber-200">Review note: {({incomplete:"Incomplete address",mismatch:"Address details mismatch",evidence_required:"Independent evidence required",unverifiable:"Could not verify address"})[address.verification_note]||"Please contact support."}</p>}
       {/* Permanent lock notice */}
 
       <div
@@ -790,8 +792,7 @@ export default function VerifiedAddressCard({
             leading-5 text-slate-400
           "
         >
-          Address locked after submission.
-          Editing is disabled.
+          {status==="verification_required"?"Correction authorized by reviewer. Submit the corrected address to lock it again.":"Address locked after submission. Editing is disabled."}
         </p>
       </div>
     </motion.section>

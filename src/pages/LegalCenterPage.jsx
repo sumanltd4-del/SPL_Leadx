@@ -16,8 +16,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { POLICIES_DATA } from "../data/policiesData";
-import { LEGAL_CONFIG } from "../config/legalConfig";
+import {usePublishedPolicies} from "../hooks/usePublishedPolicies";
 
 const ICON_MAP = {
   FileText,
@@ -34,11 +33,12 @@ export default function LegalCenterPage() {
   const navigate = useNavigate();
   const legalBase = useLocation().pathname.startsWith("/app/") ? "/app/legal" : "/legal";
   const [query, setQuery] = useState("");
+  const {data:policies,loading,error,refresh}=usePublishedPolicies();
 
   const filteredPolicies = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return POLICIES_DATA;
-    return POLICIES_DATA.filter(
+    if (!q) return policies;
+    return policies.filter(
       (p) =>
         p.title.toLowerCase().includes(q) ||
         p.cardDescription.toLowerCase().includes(q) ||
@@ -49,8 +49,9 @@ export default function LegalCenterPage() {
             s.paragraphs.some((para) => para.toLowerCase().includes(q))
         )
     );
-  }, [query]);
+  }, [query,policies]);
 
+  if(loading||error)return <main className="min-h-screen bg-[#040914] p-6 text-slate-100"><p role="status">{loading?"Loading published policies…":"Published policies could not be loaded."}</p>{error&&<button className="mt-3 text-cyan-300 underline" onClick={refresh}>Retry</button>}</main>;
   return (
     <main className="relative min-h-screen overflow-x-hidden bg-[#040914] px-4 py-6 text-slate-100 sm:px-6 sm:py-9">
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
@@ -71,7 +72,7 @@ export default function LegalCenterPage() {
           </button>
 
           <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-[11px] font-bold text-emerald-300">
-            Last Updated: {LEGAL_CONFIG.lastUpdated}
+            Published policy versions
           </span>
         </div>
 
@@ -96,7 +97,7 @@ export default function LegalCenterPage() {
             <div>
               <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-cyan-300">
                 <Sparkles size={12} />
-                Legal &amp; Compliance Center · {LEGAL_CONFIG.version}
+                Legal &amp; Compliance Center
               </div>
 
               <h1 className="text-2xl font-black tracking-tight text-white sm:text-4xl">

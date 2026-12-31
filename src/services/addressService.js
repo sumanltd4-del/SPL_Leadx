@@ -113,6 +113,8 @@ export async function fetchMyAddress() {
       post_office,
       pin_code,
       verification_status,
+      verification_note,
+      verification_method,
       verified_at,
       submitted_at,
       updated_at
@@ -155,7 +157,7 @@ export async function fetchMyAddress() {
     district_name:
       district?.district_name || "Unavailable",
 
-    address_locked: true,
+    address_locked: data.verification_status !== "verification_required",
 
     is_verified:
       data.verification_status === "verified",

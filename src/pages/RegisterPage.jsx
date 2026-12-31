@@ -1,5 +1,6 @@
 
-import { useState } from "react";
+import { useState,useRef,useEffect } from "react";
+import {usePublishedPolicies} from "../hooks/usePublishedPolicies";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -141,6 +142,11 @@ export default function RegisterPage() {
 
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const {data:publishedPolicies,loading:policyLoading,error:policyError,refresh:refreshPolicies}=usePublishedPolicies();
+  const termsRevision=publishedPolicies.find(p=>p.slug==="terms")?.revision;
+  const privacyRevision=publishedPolicies.find(p=>p.slug==="privacy")?.revision;
+  const acceptedRevisions=useRef(null);
+  useEffect(()=>{if(!acceptedRevisions.current){setTermsAccepted(false);setPrivacyAccepted(false);}},[termsRevision,privacyRevision]);
 
   const [form, setForm] = useState({
     name: "",
@@ -185,8 +191,8 @@ export default function RegisterPage() {
     try {
       await recordUserPolicyAcceptances({
         userId: uid,
-        acceptedTerms: termsAccepted,
-        acceptedPrivacy: privacyAccepted,
+        termsRevision:acceptedRevisions.current?.terms,
+        privacyRevision:acceptedRevisions.current?.privacy,
       });
     } catch {
       // Keep registration running if policy logging fails.
@@ -213,6 +219,7 @@ export default function RegisterPage() {
       return;
     }
 
+    if(!termsRevision||!privacyRevision){showFormError("Published policies are unavailable. Reload the policies before continuing.");return;}
     if (!termsAccepted) {
       showFormError(
         "Please agree to the Terms & Conditions to continue."
@@ -237,6 +244,7 @@ export default function RegisterPage() {
       return;
     }
 
+    acceptedRevisions.current={terms:termsRevision,privacy:privacyRevision};
     setLoading(true);
 
     try {
@@ -1064,12 +1072,13 @@ export default function RegisterPage() {
                 </div>
 
                 {/* TERMS + PRIVACY */}
+                {policyError&&<button type="button" className="text-sm text-amber-200 underline" onClick={refreshPolicies}>Policies could not be loaded. Retry.</button>}
 
                 <div className="space-y-3 rounded-2xl border border-sky-400/25 bg-[#03152c]/65 p-4">
                   <label className="flex cursor-pointer items-start gap-3">
                     <input
                       type="checkbox"
-                      checked={termsAccepted}
+                      checked={termsAccepted} disabled={!termsRevision||policyLoading}
                       onChange={(event) => {
                         setTermsAccepted(event.target.checked);
                         if (error) setError("");
@@ -1080,10 +1089,10 @@ export default function RegisterPage() {
                     <span className="text-xs leading-6 text-slate-300">
                       I agree to the{" "}
                       <Link
-                        to="/app/legal/terms"
+                        to={"/legal/terms?revision="+termsRevision} target="_blank" rel="noopener noreferrer"
                         className="font-semibold text-cyan-300 hover:underline"
                       >
-                        SPL Leadx Terms &amp; Conditions
+                        SPL Leadx Terms &amp; Conditions (revision {termsRevision||"—"})
                       </Link>
                       .
                     </span>
@@ -1092,7 +1101,7 @@ export default function RegisterPage() {
                   <label className="flex cursor-pointer items-start gap-3">
                     <input
                       type="checkbox"
-                      checked={privacyAccepted}
+                      checked={privacyAccepted} disabled={!privacyRevision||policyLoading}
                       onChange={(event) => {
                         setPrivacyAccepted(event.target.checked);
                         if (error) setError("");
@@ -1103,10 +1112,10 @@ export default function RegisterPage() {
                     <span className="text-xs leading-6 text-slate-300">
                       I acknowledge the{" "}
                       <Link
-                        to="/app/legal/privacy"
+                        to={"/legal/privacy?revision="+privacyRevision} target="_blank" rel="noopener noreferrer"
                         className="font-semibold text-cyan-300 hover:underline"
                       >
-                        Privacy Policy
+                        Privacy Policy (revision {privacyRevision||"—"})
                       </Link>{" "}
                       for account &amp; service processing.
                     </span>

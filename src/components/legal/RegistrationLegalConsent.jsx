@@ -1,49 +1,11 @@
 import { Link } from "react-router-dom";
 import { supabase, isSupabaseConfigured } from "../../lib/supabase";
-import { LEGAL_CONFIG } from "../../config/legalConfig";
 
-export async function recordUserPolicyAcceptances({
-  userId,
-  acceptedTerms = false,
-  acceptedPrivacy = false,
-  policyVersion = LEGAL_CONFIG.version,
-}) {
-  if (!isSupabaseConfigured || !supabase || !userId) {
-    return { error: null };
-  }
-
-  const rows = [];
-  const acceptedAt = new Date().toISOString();
-
-  if (acceptedTerms) {
-    rows.push({
-      user_id: userId,
-      policy_slug: "terms",
-      policy_version: policyVersion,
-      acceptance_type: "terms",
-      accepted_at: acceptedAt,
-    });
-  }
-
-  if (acceptedPrivacy) {
-    rows.push({
-      user_id: userId,
-      policy_slug: "privacy",
-      policy_version: policyVersion,
-      acceptance_type: "privacy",
-      accepted_at: acceptedAt,
-    });
-  }
-
-  if (rows.length === 0) {
-    return { error: null };
-  }
-
-  const { error } = await supabase
-    .from("user_policy_acceptances")
-    .insert(rows);
-
-  return { error };
+export async function recordUserPolicyAcceptances({userId,termsRevision,privacyRevision}){
+ if(!isSupabaseConfigured||!supabase||!userId||!termsRevision||!privacyRevision)return {error:null};
+ const {data,error}=await supabase.auth.getUser();
+ if(error||data?.user?.id!==userId)return {error:error||new Error("Authenticated user required")};
+ return supabase.rpc("spl_accept_policies",{p_terms:termsRevision,p_privacy:privacyRevision});
 }
 
 export default function RegistrationLegalConsent({
