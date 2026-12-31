@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 
 import { supabase, isSupabaseConfigured } from "../../lib/supabase";
+import {ExperienceAccess} from "./ExperienceAccess";
+import {bankNameLabel} from "../../utils/bankIdentity";
 
 const dateTime = (value) =>
   value
@@ -54,11 +56,12 @@ function BankManagementPage() {
     }
 
     setLoading(true);
+    setRequests([]);setSelected(null);
     setError("");
 
     try {
       const { data, error } = await supabase.rpc(
-        "admin_get_bank_account_requests"
+        "spl_admin_bank_queue"
       );
 
       if (error) throw error;
@@ -106,7 +109,7 @@ function BankManagementPage() {
   };
 
   const reviewRequest = async (request, decision) => {
-    if (actionLoading) return;
+    if (actionLoading || (decision==="approve" && !request.name_matches)) return;
 
     let note = null;
 
@@ -218,6 +221,9 @@ function BankManagementPage() {
 
       {[
         ["Account Holder", item.account_holder_name],
+        ["Current Profile Name", item.profile_name],
+        ["Identity Source", bankNameLabel(item.name_source)],
+        ["Name Match", item.name_matches ? "Matched" : "Mismatch — reject and request resubmission"],
         ["Account Number", item.account_number],
         ["IFSC", item.ifsc],
         ["Bank Name", item.bank_name],
@@ -371,6 +377,7 @@ function BankManagementPage() {
                       <h3 className="mt-3 text-lg font-semibold">
                         {item.account_holder_name}
                       </h3>
+                      <p className={item.name_matches?"text-xs text-emerald-300":"text-xs text-amber-300"}>{item.name_matches?"Name matches profile":"Name mismatch — cannot approve"}</p>
                       <p className="mt-1 text-xs text-slate-500">
                         {item.bank_name || "Bank name unavailable"} · {item.ifsc}
                       </p>
@@ -407,8 +414,9 @@ function BankManagementPage() {
                     </button>
 
                     <button
-                      disabled={!!actionLoading}
+                      disabled={!!actionLoading || !item.name_matches}
                       onClick={() => reviewRequest(item, "approve")}
+                      title={item.name_matches?"Name matches current profile":"Name mismatch: reject and request resubmission"}
                       className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-3 text-sm font-semibold hover:bg-emerald-500 disabled:opacity-50"
                     >
                       {actionLoading === item.request_id
@@ -524,8 +532,9 @@ function BankManagementPage() {
 
             <div className="mt-5 flex gap-2">
               <button
-                disabled={!!actionLoading}
+                disabled={!!actionLoading || !selected.name_matches}
                 onClick={() => reviewRequest(selected, "approve")}
+                title={selected.name_matches?"Name matches current profile":"Name mismatch: reject and request resubmission"}
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-3 text-sm font-semibold disabled:opacity-50"
               >
                 <CheckCircle2 size={16} /> Approve
@@ -545,4 +554,4 @@ function BankManagementPage() {
   );
 }
 
-export default BankManagementPage;
+export default function BankManagementAccess(){return <ExperienceAccess Page={BankManagementPage}/>;}

@@ -130,8 +130,8 @@ function formatDateTime(value) {
 
 function getInitials(user) {
   const name =
-    user?.full_legal_name ||
     user?.verified_legal_name ||
+    user?.full_legal_name ||
     user?.email ||
     "User";
 
@@ -804,8 +804,8 @@ export default function AdminUsersPage() {
 
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-bold text-white">
-                        {user.full_legal_name ||
-                          user.verified_legal_name ||
+                        {user.verified_legal_name ||
+                          user.full_legal_name ||
                           "Name not provided"}
                       </p>
 
@@ -887,8 +887,8 @@ export default function AdminUsersPage() {
 
                     <div className="min-w-0 flex-1">
                       <h3 className="break-words text-lg font-black text-white">
-                        {selectedUser.full_legal_name ||
-                          selectedUser.verified_legal_name ||
+                        {selectedUser.verified_legal_name ||
+                          selectedUser.full_legal_name ||
                           "Name not provided"}
                       </h3>
 

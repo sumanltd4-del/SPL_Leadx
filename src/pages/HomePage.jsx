@@ -22,6 +22,7 @@ import {
   Clock3,
   AlertCircle,
 } from "lucide-react";
+import {useCurrentMemberName} from "../hooks/useCurrentMemberName";
 import { useAuth } from "../context/AuthContext.jsx";
 import { LevelMiniCard } from "../components/levels/LevelUI";
 import { supabase } from "../lib/supabase";
@@ -201,10 +202,8 @@ function CompactCoinVault3D() {
 export default function HomePage() {
   const { user, accountStatusLoading } = useAuth();
 
-  const firstName =
-    user?.user_metadata?.full_name?.split(" ")[0] ||
-    user?.user_metadata?.name?.split(" ")[0] ||
-    "Partner";
+  const name=useCurrentMemberName(user?.id,"home");
+  const firstName = name.split(/\s+/)[0] || "Partner";
 
   const userId = user?.id;
   const [summary, setSummary] = useState(null);

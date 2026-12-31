@@ -223,14 +223,10 @@ export default function LeadSubmissionPage() {
             console.warn("Profile prefill unavailable:", profileError.message);
           }
 
-          const metadata = user.user_metadata || {};
-
           setForm({
             customer_name:
               profileData?.verified_legal_name ||
               profileData?.full_legal_name ||
-              metadata.full_name ||
-              metadata.name ||
               "",
             customer_mobile: profileData?.mobile_number || "",
             customer_email:

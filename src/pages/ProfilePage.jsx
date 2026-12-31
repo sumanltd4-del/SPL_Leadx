@@ -461,8 +461,6 @@ export default function ProfilePage() {
 
   const displayName =
     currentProfile?.fullLegalName ||
-    user?.user_metadata?.full_name ||
-    user?.user_metadata?.name ||
     "SPL LEADX Member";
 
   const userEmail =
