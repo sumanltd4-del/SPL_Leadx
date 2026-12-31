@@ -35,6 +35,8 @@ import {
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { useStaffAccess } from "../hooks/useStaffAccess";
+import {useProfileAvatar} from "../hooks/useProfileAvatar";
+import ProfilePhotoControl from "../components/ProfilePhotoControl";
 
 import {
   fetchUserIdentityProfile,
@@ -339,6 +341,7 @@ export default function ProfilePage() {
   } = useAuth();
 
   const { access } = useStaffAccess();
+  const profilePhoto=useProfileAvatar(user?.id);
   const portalPath = access?.role === "staff" ? "/staff" : access?.role === "super_admin" ? "/admin" : "/partner-login";
   const [documentReview, setDocumentReview] = useState(null);
 
@@ -369,10 +372,12 @@ export default function ProfilePage() {
     let active = true;
     setDocumentReview(null);
     supabase.rpc("spl_document_self",{p_action:"status"}).then(({data,error})=>{
-      if(active)setDocumentReview(error?{userId:user.id,error:true}:{userId:user.id,case:data?.case,ready:data?.ready});
+      if(active)setDocumentReview(error||data?.user_id!==user.id?{userId:user.id,error:true}:{userId:user.id,case:data?.case,ready:data?.ready});
     }).catch(()=>{if(active)setDocumentReview({userId:user.id,error:true});});
     return () => { active = false; };
   }, [user?.id, refreshKey]);
+
+  useEffect(()=>{const visible=()=>{if(!document.hidden)setRefreshKey(n=>n+1);};window.addEventListener("focus",visible);document.addEventListener("visibilitychange",visible);return()=>{window.removeEventListener("focus",visible);document.removeEventListener("visibilitychange",visible);};},[]);
 
   /* =========================================
      FETCH REAL USER PROFILE
@@ -468,15 +473,8 @@ export default function ProfilePage() {
     user?.email && user?.email_confirmed_at
   );
 
-  /*
-    Verified selfie will be connected
-    through the trusted KYC backend.
-
-    User-uploaded avatar metadata is not
-    treated as a verified identity photo.
-  */
-
-  const verifiedProfilePhoto = null;
+  // Display-only photo is not KYC evidence.
+  const verifiedProfilePhoto = profilePhoto;
 
   /* =========================================
      COPY PUBLIC UID
@@ -739,7 +737,7 @@ export default function ProfilePage() {
                 {verifiedProfilePhoto ? (
                   <img
                     src={verifiedProfilePhoto}
-                    alt="Verified profile"
+                    alt="Your profile photo"
                     referrerPolicy="no-referrer"
                     className="
                       h-[72px] w-[72px]
@@ -778,7 +776,7 @@ export default function ProfilePage() {
                 bg-[#102d42]
                 text-amber-300
               "
-              title="Protected profile"
+              title="Private profile photo"
             >
               <Lock size={13} />
             </div>
@@ -801,6 +799,7 @@ export default function ProfilePage() {
             </div>
 
             <div className="mt-3 flex flex-wrap gap-2">
+              {documentReview?.userId===user?.id&&documentReview.case?.status==="approved"&&documentReview.case?.name_current===true&&<span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300"><BadgeCheck size={13}/>Name verified · manual</span>}
               {emailVerified ? (
                 <div
                   className="
@@ -837,6 +836,8 @@ export default function ProfilePage() {
             </div>
           </div>
         </div>
+
+        <ProfilePhotoControl key={user?.id} uid={user?.id} hasPhoto={Boolean(profilePhoto)}/>
 
         {/* Public UID */}
 

@@ -38,6 +38,7 @@ import {
   Trash2,
   Gift,
   Landmark,
+  MapPin,
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext";
@@ -55,6 +56,8 @@ import BusinessIntelligencePage from "../pages/admin/BusinessIntelligencePage";
 import AnalyticsPage from "../pages/admin/AnalyticsPage";
 import WalletManagementPage from "../pages/admin/WalletManagementPage";
 import AdminSettingsPage from "../pages/AdminSettings";
+import AdminAddressReviewPage from "../pages/admin/AdminAddressReviewPage";
+import LegalPolicyManager from "../pages/admin/LegalPolicyManager";
 import AdminKyc from "../pages/admin/AdminKycPage";
 import AccessManagementPage from "../pages/admin/AccessManagementPage";
 import { useStaffAccess } from "../hooks/useStaffAccess";
@@ -63,6 +66,8 @@ import AdminPersonalInfoRequests from "../components/AdminPersonalInfoRequests";
 import AdminDeletionRequests from "../components/AdminDeletionRequests";
 
 const adminNavigation = [
+  {label:"Address Verification",path:"/admin/address-verification",icon:MapPin,ownerOnly:true,group:"SYSTEM"},
+  {label:"Legal Policy Studio",path:"/admin/legal-policies",icon:FileText,ownerOnly:true,group:"SYSTEM"},
   {
     label: "Overview",
     path: "/admin",
@@ -858,6 +863,8 @@ function AdminRoutes() {
       />
 
       <Route path="kyc" element={<AdminKyc />} />
+      <Route path="address-verification" element={<AdminAddressReviewPage />} />
+      <Route path="legal-policies" element={<LegalPolicyManager />} />
       <Route path="access" element={<AccessManagementPage />} />
       <Route path="monitor" element={<AdminMonitor />} />
       <Route path="withdrawals/:requestId" element={<WithdrawalsPage />} />

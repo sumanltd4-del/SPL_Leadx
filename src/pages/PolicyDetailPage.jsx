@@ -20,7 +20,7 @@ import {
   AlertCircle,
   BookOpen,
 } from "lucide-react";
-import { POLICIES_DATA, getPolicyBySlug } from "../data/policiesData";
+import {usePublishedPolicies} from "../hooks/usePublishedPolicies";
 import { LEGAL_CONFIG } from "../config/legalConfig";
 
 const ICON_MAP = {
@@ -38,7 +38,11 @@ export default function PolicyDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const legalBase = useLocation().pathname.startsWith("/app/") ? "/app/legal" : "/legal";
-  const policy = getPolicyBySlug(slug);
+  const query=new URLSearchParams(useLocation().search);
+  const revision=query.has("revision")?Number(query.get("revision")):null;
+  const {data,loading,error,refresh}=usePublishedPolicies(slug,revision);
+  const {data:latestPolicies}=usePublishedPolicies();
+  const policy=data[0];
 
   const [openSections, setOpenSections] = useState({});
   const [copied, setCopied] = useState(false);
@@ -56,6 +60,7 @@ export default function PolicyDetailPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [policy]);
 
+  if(loading||error)return <main className="min-h-screen bg-[#040914] p-6 text-slate-100"><p role="status">{loading?"Loading published policy…":"Published policy could not be loaded."}</p>{error&&<button className="mt-3 text-cyan-300 underline" onClick={refresh}>Retry</button>}</main>;
   if (!policy) {
     return (
       <main className="min-h-screen bg-[#040914] px-4 py-10 text-slate-100">
@@ -129,7 +134,7 @@ export default function PolicyDetailPage() {
   }
 
   const relatedPolicies = (policy.relatedSlugs || [])
-    .map((relSlug) => POLICIES_DATA.find((p) => p.slug === relSlug))
+    .map((relSlug) => latestPolicies.find((p) => p.slug === relSlug))
     .filter(Boolean);
 
   return (
@@ -225,7 +230,7 @@ export default function PolicyDetailPage() {
               </div>
               <div>
                 <span className="text-slate-400">Version: </span>
-                <strong className="text-cyan-300">{policy.version}</strong>
+                <strong className="text-cyan-300">{policy.version} · Revision {policy.revision}</strong>
               </div>
             </div>
           </header>
@@ -275,30 +280,6 @@ export default function PolicyDetailPage() {
                 </section>
               );
             })}
-          </div>
-
-          <div className="mt-7 rounded-2xl border border-cyan-400/25 bg-[#051022]/90 p-4 text-xs leading-6 text-slate-300 sm:p-5 sm:text-sm">
-            <h3 className="font-extrabold text-cyan-300">
-              Contact &amp; Official Information
-            </h3>
-            <p className="mt-1">
-              Operator:{" "}
-              <strong className="text-white">{LEGAL_CONFIG.legalEntityName}</strong> ·
-              Support:{" "}
-              <strong className="text-emerald-300">
-                {LEGAL_CONFIG.supportEmail}
-              </strong>{" "}
-              · Privacy:{" "}
-              <strong className="text-cyan-300">
-                {LEGAL_CONFIG.privacyEmail}
-              </strong>
-            </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Grievance Officer: {LEGAL_CONFIG.grievanceOfficerName} (
-              {LEGAL_CONFIG.grievanceOfficerDesignation}) —{" "}
-              {LEGAL_CONFIG.grievanceOfficerContact} · Office:{" "}
-              {LEGAL_CONFIG.registeredOfficeAddress}
-            </p>
           </div>
 
           {relatedPolicies.length > 0 && (

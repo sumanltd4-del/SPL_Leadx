@@ -1,0 +1,44 @@
+-- Run only inside a transaction ending in ROLLBACK; no real identities.
+do $test$
+declare own uuid:=gen_random_uuid(); mem uuid:=gen_random_uuid(); so uuid:=gen_random_uuid(); sm uuid:=gen_random_uuid(); st int; di int; d jsonb; c jsonb; ts timestamptz;
+begin
+insert into auth.users(id,email,email_confirmed_at,created_at,updated_at,raw_user_meta_data) values(own,'test-owner-'||own||'@example.invalid',now(),now(),now(),'{}'),(mem,'test-member-'||mem||'@example.invalid',now(),now(),now(),'{}');
+insert into public.profiles(id,full_legal_name,account_status) values(own,'Synthetic Owner','active'),(mem,'Synthetic Member','active') on conflict(id) do update set account_status='active';
+insert into public.user_roles(id,role) values(own,'admin'),(mem,'user') on conflict(id) do update set role=excluded.role;
+insert into spl_access_private.owners(user_id) values(own);
+insert into auth.sessions(id,user_id,aal,created_at,updated_at) values(so,own,'aal2',now(),now()),(sm,mem,'aal1',now(),now());
+insert into auth.mfa_factors(id,user_id,factor_type,status,created_at,updated_at) values(gen_random_uuid(),own,'totp','verified',now(),now());
+perform set_config('request.jwt.claims',jsonb_build_object('sub',mem,'role','authenticated','session_id',sm,'aal','aal1')::text,true);
+select state_code,district_code into st,di from public.spl_india_districts where is_active limit 1;
+perform public.spl_submit_user_address(st,di,'1','Synthetic Street','Synthetic City',null,'Synthetic Post','123456',true);
+if (public.spl_document_self()->>'user_id')::uuid is distinct from mem then raise exception 'KYC UID missing';end if;
+begin perform public.spl_address_review(); raise exception 'nonowner review incorrectly allowed'; exception when insufficient_privilege then null; end;
+begin perform public.spl_policy_admin(); raise exception 'nonowner policy admin incorrectly allowed'; exception when insufficient_privilege then null; end;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',own,'role','authenticated','session_id',so,'aal','aal1')::text,true);
+begin perform public.spl_address_review(); raise exception 'aal1 review incorrectly allowed'; exception when insufficient_privilege then null; end;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',own,'role','authenticated','session_id',so,'aal','aal2')::text,true);
+if not spl_experience_private.owner_mfa() then raise exception 'owner MFA not valid';end if;
+d:=public.spl_address_review(); if jsonb_typeof(d->'rows')<>'array' then raise exception 'queue failed';end if;
+begin perform public.spl_address_review(p_action=>'open',p_target=>own);raise exception 'self review incorrectly allowed';exception when insufficient_privilege then null;end;
+d:=public.spl_address_review(p_action=>'open',p_target=>mem);
+ts:=(d->>'updated_at')::timestamptz;
+begin perform public.spl_address_review(p_action=>'approve',p_target=>mem,p_expected=>ts);raise exception 'approval lacking attestation';exception when invalid_parameter_value then null;end;
+perform public.spl_address_review(p_action=>'correction',p_target=>mem,p_expected=>ts,p_reason=>'incomplete');
+perform set_config('request.jwt.claims',jsonb_build_object('sub',mem,'role','authenticated','session_id',sm,'aal','aal1')::text,true);
+perform public.spl_submit_user_address(st,di,'2','Synthetic Street','Synthetic City',null,'Synthetic Post','123456',true);
+perform set_config('request.jwt.claims',jsonb_build_object('sub',own,'role','authenticated','session_id',so,'aal','aal2')::text,true);
+d:=public.spl_address_review(p_action=>'open',p_target=>mem);
+perform public.spl_address_review(p_action=>'approve',p_target=>mem,p_expected=>(d->>'updated_at')::timestamptz,p_attest=>true);
+if not exists(select 1 from public.spl_user_addresses where user_id=mem and verification_status='verified') then raise exception 'address not approved';end if;
+d:=public.spl_policy_admin('get','privacy');
+if (d->'published'->>'revision')::int<>1 then raise exception 'baseline absent';end if;
+c:=d->'published'||jsonb_build_object('title','Synthetic policy','cardDescription','Synthetic test','intro','Synthetic intro','importantNotice','','sections',jsonb_build_array(jsonb_build_object('heading','Synthetic section','paragraphs',jsonb_build_array('Synthetic test only'))));
+d:=public.spl_policy_admin('save','privacy',c,1,0);
+if (public.spl_public_policies('privacy')->0->>'revision')::int<>1 then raise exception 'draft exposed';end if;
+begin perform public.spl_policy_admin('publish','privacy',null,1,1,'Synthetic test',false);raise exception 'unattested publish allowed';exception when invalid_parameter_value then null;end;
+d:=public.spl_policy_admin('publish','privacy',null,1,1,'Synthetic test',true);
+if (public.spl_public_policies('privacy')->0->>'revision')::int<>2 or (public.spl_public_policies('privacy',1)->0->>'revision')::int<>1 then raise exception 'policy history failed';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',mem,'role','authenticated','session_id',sm,'aal','aal1')::text,true);
+perform public.spl_accept_policies(1,2);perform public.spl_accept_policies(1,2);
+if (select count(*) from spl_experience_private.policy_acceptances where user_id=mem)<>2 then raise exception 'receipt count wrong';end if;
+end $test$;

@@ -28,6 +28,7 @@ import {
 
 import { useAuth } from "../context/AuthContext.jsx";
 import { useStaffAccess } from "../hooks/useStaffAccess";
+import {useProfileAvatar} from "../hooks/useProfileAvatar";
 
 import PartnerLevelsPage from "../pages/PartnerLevelsPage.jsx";
 import PartnerIntelligencePage from "../pages/PartnerIntelligencePage.jsx";
@@ -191,6 +192,7 @@ const BottomNavigation = memo(function BottomNavigation() {
 
 function UserLayout() {
   const { user, logout } = useAuth();
+  const profilePhoto=useProfileAvatar(user?.id);
   const { access } = useStaffAccess({monitor:true});
   const showStaff = access?.role === "staff" || access?.role === "super_admin";
   const location = useLocation();
@@ -351,7 +353,7 @@ function UserLayout() {
             <div className="mb-3 rounded-2xl border border-sky-300/15 bg-white/[0.035] p-3">
               <div className="flex items-center gap-3">
                 <div className="spl-avatar flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-bold text-green-200">
-                  {avatarLetter}
+                  {profilePhoto?<img src={profilePhoto} alt="" className="h-full w-full rounded-[inherit] object-cover"/>:avatarLetter}
                 </div>
 
                 <div className="min-w-0">
@@ -421,7 +423,7 @@ function UserLayout() {
                 className="spl-avatar flex h-9 w-9 items-center justify-center overflow-hidden rounded-full text-sm font-bold text-green-200"
                 aria-label="Profile"
               >
-                {avatarLetter}
+                {profilePhoto?<img src={profilePhoto} alt="" className="h-full w-full rounded-[inherit] object-cover"/>:avatarLetter}
               </NavLink>
             </div>
           </header>
@@ -479,7 +481,7 @@ function UserLayout() {
                   <div className="mt-auto border-t border-white/10 pt-5">
                     <div className="mb-4 flex items-center gap-3">
                       <div className="spl-avatar flex h-9 w-9 items-center justify-center rounded-xl font-bold text-green-200">
-                        {avatarLetter}
+                        {profilePhoto?<img src={profilePhoto} alt="" className="h-full w-full rounded-[inherit] object-cover"/>:avatarLetter}
                       </div>
 
                       <p className="truncate text-xs text-slate-300">

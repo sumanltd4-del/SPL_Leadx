@@ -51,6 +51,10 @@ import {
   submitUserAddress,
 } from "../services/addressService";
 
+import {useProfileAvatar} from "../hooks/useProfileAvatar";
+import ProfilePhotoControl from "../components/ProfilePhotoControl";
+import {manualIdentityStatus,manualReviewLabel} from "../utils/manualIdentityStatus";
+
 import AddressForm from
   "../components/AddressForm";
 
@@ -64,14 +68,7 @@ import VerifiedAddressCard from
    CONFIGURATION
 ========================================= */
 
-const KYC_ENABLED =
-  import.meta.env.VITE_KYC_ENABLED === "true";
-
-const EMPTY_KYC = {
-  pan: "unavailable",
-  face: "locked",
-  registeredName: "",
-};
+const EMPTY_KYC = {status:"unavailable",nameVerified:false,name:"",panMask:"",steps:0};
 
 /* =========================================
    EMAIL MASKING
@@ -454,6 +451,7 @@ function KYCStep({
 function PersonalProfile({ user }) {
   const navigate = useNavigate();
   const reduceMotion = useReducedMotion();
+  const profilePhoto = useProfileAvatar(user.id);
 
   const copyTimer = useRef(null);
   const submissionLock = useRef(false);
@@ -480,7 +478,7 @@ function PersonalProfile({ user }) {
     useState(EMPTY_KYC);
 
   const [kycLoading, setKycLoading] =
-    useState(KYC_ENABLED);
+    useState(true);
 
   const [address, setAddress] =
     useState(undefined);
@@ -598,92 +596,21 @@ function PersonalProfile({ user }) {
     };
   }, [user.id, reload]);
 
-  /* =====================================
-     LOAD TRUSTED KYC STATUS
-  ===================================== */
-
   useEffect(() => {
-    let cancelled = false;
-
-    async function loadKyc() {
-      if (
-        !KYC_ENABLED ||
-        !supabase ||
-        !isSupabaseConfigured
-      ) {
-        setKyc(EMPTY_KYC);
-        setKycLoading(false);
-        return;
-      }
-
-      setKycLoading(true);
-
-      try {
-        const { data, error } =
-          await supabase.functions.invoke(
-            "kyc-status",
-            {
-              body: {},
-            }
-          );
-
-        if (
-          error ||
-          !data ||
-          data.user_id !== user.id
-        ) {
-          throw new Error();
-        }
-
-        const allowed = [
-          "verified",
-          "pending",
-          "required",
-          "rejected",
-          "unavailable",
-        ];
-
-        const pan = allowed.includes(
-          data.pan_status
-        )
-          ? data.pan_status
-          : "unavailable";
-
-        const face =
-          pan === "verified" &&
-          allowed.includes(data.face_status)
-            ? data.face_status
-            : "locked";
-
-        if (!cancelled) {
-          setKyc({
-            pan,
-            face,
-
-            registeredName:
-              pan === "verified" &&
-              typeof data.registered_name === "string"
-                ? data.registered_name.trim()
-                : "",
-          });
-        }
-      } catch {
-        if (!cancelled) {
-          setKyc(EMPTY_KYC);
-        }
-      } finally {
-        if (!cancelled) {
-          setKycLoading(false);
-        }
-      }
+    let cancelled=false, sequence=0;
+    async function loadKyc(){
+      const request=++sequence;setKycLoading(true);
+      try{const {data,error}=await supabase.rpc("spl_document_self",{p_action:"status"});
+        if(!cancelled&&request===sequence)setKyc(error?EMPTY_KYC:manualIdentityStatus(data,user.id));
+      }catch{if(!cancelled&&request===sequence)setKyc(EMPTY_KYC);}
+      finally{if(!cancelled&&request===sequence)setKycLoading(false);}
     }
-
     loadKyc();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user.id, reload]);
+    const visible=()=>{if(document.visibilityState==="visible")loadKyc();};
+    window.addEventListener("focus",visible);
+    document.addEventListener("visibilitychange",visible);
+    return()=>{cancelled=true;window.removeEventListener("focus",visible);document.removeEventListener("visibilitychange",visible);};
+  },[user.id,reload]);
 
   /* =====================================
      LOAD RESIDENTIAL ADDRESS
@@ -715,7 +642,7 @@ function PersonalProfile({ user }) {
       setAddress(data);
 
       if (data) {
-        confirmedSubmission.current = true;
+        confirmedSubmission.current = data.verification_status !== "verification_required";
         setShowAddressForm(false);
         setReviewAddress(null);
       }
@@ -742,6 +669,9 @@ function PersonalProfile({ user }) {
 
   useEffect(() => {
     loadAddress();
+    const visible=()=>{if(document.visibilityState==="visible"&&!submissionLock.current)loadAddress();};
+    window.addEventListener("focus",visible);
+    return()=>window.removeEventListener("focus",visible);
   }, [user.id]);
 
   /* =====================================
@@ -778,7 +708,7 @@ function PersonalProfile({ user }) {
 
   function openAddressReview(value) {
     if (
-      address !== null ||
+      !(address===null||address?.verification_status==="verification_required") ||
       submitting ||
       confirmedSubmission.current
     ) {
@@ -801,7 +731,7 @@ function PersonalProfile({ user }) {
       confirmed !== true ||
       submissionLock.current ||
       confirmedSubmission.current ||
-      address !== null ||
+      !(address===null||address?.verification_status==="verification_required") ||
       !reviewAddress
     ) {
       return;
@@ -952,7 +882,7 @@ function PersonalProfile({ user }) {
   ===================================== */
 
   const fullName =
-    kyc.registeredName ||
+    kyc.name ||
     profile.verified_legal_name?.trim() ||
     profile.full_legal_name?.trim() ||
     "Name not available";
@@ -976,28 +906,11 @@ function PersonalProfile({ user }) {
   const mobileStatusUnavailable = !profile.mobileProof;
 
 
-  const panVerified =
-    kyc.pan === "verified";
-
-  const faceVerified =
-    kyc.face === "verified";
-
-  const completeKyc =
-    panVerified && faceVerified;
-
-  const completedSteps =
-    Number(panVerified) +
-    Number(faceVerified);
-
-  /*
-    Private verified selfie will be connected
-    after the trusted backend provides a
-    consent-approved photo URL.
-
-    Never use editable user metadata here.
-  */
-
-  const verifiedPhoto = null;
+  const completeKyc=kyc.status==="approved";
+  const nameVerified=!kycLoading&&kyc.nameVerified;
+  const completedSteps=kyc.steps;
+  const documentStep=completeKyc?"verified":kyc.status==="pending"?"pending":kyc.status==="rejected"?"rejected":kyc.status==="unavailable"?"unavailable":"required";
+  const correctionAllowed=address===null||address?.verification_status==="verification_required";
 
   return (
     <main
@@ -1102,10 +1015,12 @@ function PersonalProfile({ user }) {
           name={fullName}
           email={email}
           uid={profile.public_uid}
-          photo={verifiedPhoto}
+          photo={profilePhoto}
+          uidAccount={user.id}
           complete={completeKyc}
+          nameVerified={nameVerified}
           loading={kycLoading}
-          unavailable={kyc.pan === "unavailable"}
+          status={kyc.status}
           copy={copyPublicUid}
           feedback={copyStatus}
         />
@@ -1156,16 +1071,8 @@ function PersonalProfile({ user }) {
               value={fullName}
               badge={
                 <StatusBadge
-                  verified={
-                    panVerified &&
-                    Boolean(kyc.registeredName)
-                  }
-                  label={
-                    panVerified &&
-                    kyc.registeredName
-                      ? "PAN Verified"
-                      : "Not verified"
-                  }
+                  verified={nameVerified}
+                  label={kycLoading?"Checking name…":nameVerified?"Verified · manual review":completeKyc?"Name review required":"Not verified"}
                 />
               }
             />
@@ -1236,7 +1143,7 @@ function PersonalProfile({ user }) {
           )}
 
           {showAddressForm &&
-          address === null &&
+          correctionAllowed &&
           !addressLoading &&
           !addressError ? (
             <AddressForm
@@ -1258,7 +1165,7 @@ function PersonalProfile({ user }) {
               onRetry={loadAddress}
               onAddAddress={() => {
                 if (
-                  address !== null ||
+                  !correctionAllowed ||
                   confirmedSubmission.current ||
                   submitting
                 ) {
@@ -1329,7 +1236,7 @@ function PersonalProfile({ user }) {
                   mt-2 text-xs text-slate-400
                 "
               >
-                Two-step identity verification
+                PAN document and camera selfie · manual review
               </p>
             </div>
 
@@ -1344,7 +1251,7 @@ function PersonalProfile({ user }) {
               "
             >
               {kycLoading ||
-              kyc.pan === "unavailable"
+              kyc.status === "unavailable"
                 ? "—"
                 : `${completedSteps}/2`}
             </div>
@@ -1380,18 +1287,21 @@ function PersonalProfile({ user }) {
             <KYCStep
               number="01"
               icon={CreditCard}
-              title="PAN Verification"
-              status={kyc.pan}
+              title="PAN document review"
+              status={documentStep}
             />
 
             <KYCStep
               number="02"
               icon={ScanFace}
-              title="Face Verification"
-              status={kyc.face}
+              title="Camera selfie review"
+              status={documentStep}
             />
           </div>
 
+          {kyc.panMask&&<p className="mt-4 text-xs text-slate-300">Masked PAN: <span className="font-mono">{kyc.panMask}</span></p>}
+          <p className="mt-3 text-xs leading-5 text-slate-400">Approval means SPL LEADX manually reviewed both documents. It is not government PAN validation, biometric verification or a change to payout eligibility.</p>
+          <button type="button" onClick={()=>setReload(x=>x+1)} className="mt-3 inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs text-cyan-200"><RefreshCw size={14}/>Refresh status</button>
           <Link
             to="/app/profile/kyc"
             className="
@@ -1412,7 +1322,7 @@ function PersonalProfile({ user }) {
             <ShieldCheck size={18} />
 
             {completeKyc ||
-            kyc.pan === "unavailable"
+            kyc.status === "unavailable"
               ? "View KYC Status"
               : "Continue KYC Verification"}
 
@@ -1506,11 +1416,10 @@ export default function PersonalInfoChangesPage() {
   );
 }
 
-function MemberCard({ name, email, uid, photo, complete, loading, unavailable, copy, feedback }) {
+function MemberCard({ name, email, uid, uidAccount, photo, complete, nameVerified, loading, status:reviewStatus, copy, feedback }) {
   const copied = feedback === "Copied";
-  const status = loading ? "Checking KYC…" : complete ? "KYC verified" :
-    unavailable ? "KYC unavailable" : "KYC incomplete";
-  const confirmed = !loading && complete;
+  const status = loading ? "Checking KYC…" : complete&&!nameVerified?"Document approved · name review required":manualReviewLabel(reviewStatus);
+  const confirmed = !loading && complete && nameVerified;
   return (
     <section aria-label="SPL LEADX member profile" className="spl-member">
       <style>{memberCardStyles}</style>
@@ -1527,10 +1436,10 @@ function MemberCard({ name, email, uid, photo, complete, loading, unavailable, c
         </div>
         <div className="spl-member__identity">
           <div className="spl-member__portrait" data-confirmed={confirmed} aria-hidden="true">
-            {photo && confirmed ? (
+            {photo ? (
               <img src={photo} alt="" referrerPolicy="no-referrer" />
             ) : <span>{getInitials(name)}</span>}
-            <div>{confirmed ? <BadgeCheck size={18} /> : <LockKeyhole size={14} />}</div>
+
           </div>
           <div className="spl-member__details">
             <h2 dir="auto">{name}</h2>
@@ -1553,9 +1462,8 @@ function MemberCard({ name, email, uid, photo, complete, loading, unavailable, c
             <span>{copied ? "Copied" : "Copy"}</span>
           </button>
         </div>
-        <p className="spl-member__note" role="status">
-          {feedback || "Profile photos are managed through identity verification."}
-        </p>
+        <ProfilePhotoControl key={uidAccount} uid={uidAccount} hasPhoto={Boolean(photo)}/>
+        {feedback&&<p className="spl-member__note" role="status">{feedback}</p>}
       </div>
     </section>
   );
