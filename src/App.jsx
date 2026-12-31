@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Outlet } from "react-router-dom";
 
 import { useAuth } from "./context/AuthContext";
+import { useStaffAccess } from "./hooks/useStaffAccess";
 
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
@@ -42,8 +43,9 @@ function ProtectedUserRoute() {
 
 function ProtectedAdminRoute({ children }) {
   const { user, loading, roleLoading, isAdmin } = useAuth();
+  const { access, error: accessError } = useStaffAccess();
 
-  if (loading || roleLoading) {
+  if (loading || roleLoading || (user && !isAdmin && !access && !accessError)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#040914] text-white">
         <div className="text-center">
@@ -61,7 +63,7 @@ function ProtectedAdminRoute({ children }) {
   }
 
   if (!isAdmin) {
-    return <Navigate to="/app" replace />;
+    return <Navigate to={access?.role === "staff" ? "/staff" : "/app"} replace />;
   }
 
   if (children) {

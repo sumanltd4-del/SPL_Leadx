@@ -145,15 +145,13 @@ export async function fetchUserIdentityProfile(authUser) {
       authUser?.user_metadata?.full_name ||
       "",
 
-    mobileNumber:
-      authUser?.phone ||
-      authUser?.user_metadata?.mobile_number ||
-      "",
+    // Do not use account metadata as proof of a registered or verified number.
+    mobileNumber: "",
 
     email: authUser?.email || "",
 
     emailVerified: Boolean(authUser?.email_confirmed_at),
-    mobileVerified: Boolean(authUser?.phone_confirmed_at),
+    mobileVerified: false,
 
     dateOfBirth: authUser?.user_metadata?.date_of_birth || "",
     gender: authUser?.user_metadata?.gender || "",
@@ -192,12 +190,21 @@ export async function fetchUserIdentityProfile(authUser) {
       .eq("id", userId)
       .maybeSingle();
 
-    if (error || !data) {
+    if (error || !data || data.id !== userId) {
       return fallback;
     }
 
+    let verifiedMobile = false;
+    if (data.mobile_verified && data.mobile_number) {
+      try {
+        const proof = await supabase.rpc("spl_my_mobile_status");
+        verifiedMobile = !proof.error && proof.data?.user_id === userId &&
+          proof.data?.verified === true && proof.data?.mobile_number === data.mobile_number;
+      } catch { /* Unconfirmed is never shown as verified. */ }
+    }
+
     return {
-      id: data.id || userId,
+      id: data.id,
 
       // Exact public UID generated and stored by Supabase.
       // This is intentionally NOT derived from account_id.
@@ -209,10 +216,7 @@ export async function fetchUserIdentityProfile(authUser) {
         data.full_name ||
         fallback.fullLegalName,
 
-      mobileNumber:
-        data.mobile_number ||
-        data.phone ||
-        fallback.mobileNumber,
+      mobileNumber: data.mobile_number || "",
 
       email: data.email || fallback.email,
 
@@ -220,9 +224,7 @@ export async function fetchUserIdentityProfile(authUser) {
         data.email_verified ?? authUser?.email_confirmed_at
       ),
 
-      mobileVerified: Boolean(
-        data.mobile_verified ?? authUser?.phone_confirmed_at
-      ),
+      mobileVerified: verifiedMobile,
 
       dateOfBirth:
         data.verified_dob ||

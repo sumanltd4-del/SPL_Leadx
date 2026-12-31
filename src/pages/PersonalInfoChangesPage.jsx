@@ -564,16 +564,19 @@ function PersonalProfile({ user }) {
         }
 
         if (!cancelled) {
-          let verifiedBySms = false;
-          if (data.mobile_verified && data.mobile_number) {
-            try {
-              const check = await supabase.functions.invoke("mobile-otp", {
-                body: { action: "status" }
-              });
-              verifiedBySms = !check.error && check.data?.verified === true;
-            } catch { /* Keep the original Auth check available. */ }
-          }
-          if (!cancelled) setProfile({ ...data, verifiedBySms });
+          // Read server-bound phone proof for this exact account; never infer verification
+          // from local state, user metadata, or another session's OTP response.
+          let mobileProof = null;
+          try {
+            const check = await supabase.rpc("spl_my_mobile_status");
+            if (!check.error && check.data?.user_id === user.id &&
+                typeof check.data.verified === "boolean" &&
+                normalizePhone(check.data.mobile_number) === normalizePhone(data.mobile_number)) {
+              mobileProof = check.data;
+            }
+          } catch { /* Fail closed; retry without changing the number or verification state. */ }
+          if (!cancelled) setProfile({ ...data, mobileProof });
+
         }
       } catch {
         if (!cancelled) {
@@ -968,14 +971,10 @@ function PersonalProfile({ user }) {
   const mobile =
     profile.mobile_number || "";
 
-  const mobileVerified = Boolean(
-    profile.mobile_verified === true &&
-    (profile.verifiedBySms || (user.phone_confirmed_at &&
-    user.phone &&
-    mobile &&
-    normalizePhone(user.phone) ===
-      normalizePhone(mobile)))
-  );
+  const mobileVerified = profile.mobileProof?.verified === true &&
+    profile.mobileProof?.user_id === user.id;
+  const mobileStatusUnavailable = !profile.mobileProof;
+
 
   const panVerified =
     kyc.pan === "verified";
@@ -1201,8 +1200,14 @@ function PersonalProfile({ user }) {
               }
             />
 
-            <MobileOtp key={user.id} registered={mobile} verified={mobileVerified}
-              onVerified={() => setReload(value => value + 1)} />
+            {mobileStatusUnavailable ? (
+              <div role="status" className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-4">
+                <p className="text-sm font-bold text-amber-200">Mobile verification status unavailable</p>
+                <p className="mt-2 text-xs text-slate-300">We could not confirm this account’s current verification record. No number was changed.</p>
+                <button type="button" onClick={() => setReload(value => value + 1)} className="mt-3 rounded-xl border border-white/15 px-4 py-2 text-sm font-bold">Check again</button>
+              </div>
+            ) : <MobileOtp key={user.id} registered={mobile} verified={mobileVerified}
+              onVerified={() => setReload(value => value + 1)} />}
           </div>
         </section>
 

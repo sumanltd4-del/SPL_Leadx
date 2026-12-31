@@ -211,6 +211,7 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [user, setUser] = useState(null);
   const [role, setRole] = useState(null);
+  const [roleSubject, setRoleSubject] = useState(null);
   const [loading, setLoading] = useState(true);
   const [roleLoading, setRoleLoading] = useState(true);
   const [accountStatus, setAccountStatus] = useState(null);
@@ -230,6 +231,7 @@ export function AuthProvider({ children }) {
       if (!isSupabaseConfigured || !supabase || !userId) {
         if (mountedRef.current) {
           setRole(null);
+          setRoleSubject(null);
           setRoleLoading(false);
         }
 
@@ -266,6 +268,7 @@ export function AuthProvider({ children }) {
             currentUserIdRef.current === userId
           ) {
             setRole(userRole);
+            setRoleSubject(userId);
             setRoleLoading(false);
           }
 
@@ -281,6 +284,7 @@ export function AuthProvider({ children }) {
             currentUserIdRef.current === userId
           ) {
             setRole(null);
+            setRoleSubject(null);
             setRoleLoading(false);
           }
 
@@ -305,6 +309,7 @@ export function AuthProvider({ children }) {
     setSession(null);
     setUser(null);
     setRole(null);
+    setRoleSubject(null);
     setAccountStatus(null);
     setAccountStatusLoading(false);
 
@@ -395,7 +400,7 @@ export function AuthProvider({ children }) {
       });
 
       if (!result.allowed) {
-        if (mountedRef.current) {
+        if (mountedRef.current && currentUserIdRef.current === userId) {
           await supabase.auth.signOut();
           clearLocalAuth();
         }
@@ -498,9 +503,11 @@ export function AuthProvider({ children }) {
             await fetchUserRole(currentUser.id);
           } else {
             setRole(null);
+            setRoleSubject(null);
           }
         } else {
           setRole(null);
+          setRoleSubject(null);
           setRoleLoading(false);
           setAccountStatus(null);
           setAccountStatusLoading(false);
@@ -559,13 +566,13 @@ export function AuthProvider({ children }) {
             event === "USER_UPDATED"
           ) {
             setTimeout(() => {
-              if (!mountedRef.current) return;
+              if (!mountedRef.current || currentUserIdRef.current !== currentUser.id) return;
 
               void (async () => {
                 const statusResult =
                   await enforceAccountStatus(currentUser.id);
 
-                if (statusResult.allowed) {
+                if (statusResult.allowed && currentUserIdRef.current === currentUser.id) {
                   await fetchUserRole(currentUser.id);
                 }
               })();
@@ -577,6 +584,7 @@ export function AuthProvider({ children }) {
           statusRequestRef.current = null;
 
           setRole(null);
+          setRoleSubject(null);
           setRoleLoading(false);
           setAccountStatus(null);
           setAccountStatusLoading(false);
@@ -1231,6 +1239,7 @@ export function AuthProvider({ children }) {
   const refreshRole = useCallback(async () => {
     if (!user?.id) {
       setRole(null);
+      setRoleSubject(null);
       return { role: null, error: null };
     }
 
@@ -1240,13 +1249,13 @@ export function AuthProvider({ children }) {
   const value = {
     user,
     session,
-    role,
+    role: roleSubject === user?.id ? role : null,
     loading,
-    roleLoading,
+    roleLoading: roleLoading || Boolean(user?.id && roleSubject && roleSubject !== user.id),
     accountStatus,
     accountStatusLoading,
 
-    isAdmin: role === "admin" || role === "super_admin",
+    isAdmin: Boolean(user?.id && roleSubject === user.id && (role === "admin" || role === "super_admin")),
     isAuthenticated: Boolean(session?.user),
     isEmailVerified: Boolean(user?.email_confirmed_at),
     isSupabaseConfigured,
