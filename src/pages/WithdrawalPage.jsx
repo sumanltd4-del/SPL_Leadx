@@ -20,6 +20,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { supabase } from "../lib/supabase";
+import {readBankContext} from "../utils/bankIdentity";
 import { useAuth } from "../context/AuthContext";
 
 const MIN_WITHDRAWAL = 50;
@@ -57,7 +58,10 @@ function statusStyle(status) {
 }
 
 export default function WithdrawalPage() {
-  const { user } = useAuth();
+  const {user}=useAuth();
+  return <WithdrawalForm key={user?.id || "signed-out"} user={user}/>;
+}
+function WithdrawalForm({user}) {
   const navigate = useNavigate();
   const location = useLocation();
   const historyRef = useRef(null);
@@ -75,6 +79,8 @@ export default function WithdrawalPage() {
   const [recipientEmail, setRecipientEmail] = useState("");
 
   const [approvedBank, setApprovedBank] = useState(null);
+  const [bankNameMismatch,setBankNameMismatch]=useState(false);
+  const [bankContextUnavailable,setBankContextUnavailable]=useState(false);
   const [requests, setRequests] = useState([]);
 
   const [loading, setLoading] = useState(true);
@@ -97,7 +103,7 @@ export default function WithdrawalPage() {
     setError("");
 
     try {
-      const [walletResult, requestResult, bankResult] =
+      const [walletResult, requestResult, bankResult, contextResult] =
         await Promise.all([
           supabase
             .from("wallet_accounts")
@@ -115,6 +121,7 @@ export default function WithdrawalPage() {
             .limit(30),
 
           supabase.rpc("get_my_bank_accounts"),
+          supabase.rpc("spl_my_bank_context"),
         ]);
 
       if (walletResult.error) throw walletResult.error;
@@ -129,13 +136,16 @@ export default function WithdrawalPage() {
         (bank) => bank.status === "approved"
       );
 
-      setApprovedBank(activeApprovedBank || null);
+      const context=!contextResult.error && readBankContext(contextResult.data,user.id);
+      setBankContextUnavailable(!context || Boolean(activeApprovedBank && context.approvedBankMatches===null));
+      setBankNameMismatch(Boolean(activeApprovedBank && context?.approvedBankMatches===false));
+      setApprovedBank(activeApprovedBank && context?.approvedBankMatches===true ? activeApprovedBank : null);
     } catch (err) {
       console.error("Withdrawal loading error:", err);
       setError(
         err.message || "Unable to load withdrawal information."
       );
-      setApprovedBank(null);
+      setApprovedBank(null);setBankNameMismatch(false);setBankContextUnavailable(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -198,7 +208,7 @@ export default function WithdrawalPage() {
 
     if (method === "bank_transfer" && !approvedBank) {
       setError(
-        "No approved bank account found. Please add your bank details and wait for admin approval."
+        bankContextUnavailable ? "Bank identity could not be confirmed. Refresh and try again." : bankNameMismatch ? "Current bank holder name does not match your profile. Request a bank change." : "No approved bank account found. Please add your bank details and wait for admin approval."
       );
       return;
     }
@@ -594,14 +604,12 @@ export default function WithdrawalPage() {
                 <div className="flex items-center gap-2 text-amber-300">
                   <AlertCircle size={18} />
                   <p className="text-sm font-extrabold">
-                    No Approved Bank Account
+                    {bankContextUnavailable ? "Bank verification unavailable" : bankNameMismatch ? "Bank holder name needs review" : "No Approved Bank Account"}
                   </p>
                 </div>
 
                 <p className="mt-2 text-xs leading-5 text-slate-300">
-                  Your bank account has not been approved yet.
-                  Submit your bank details from your Profile and
-                  wait for SPL LEADX admin verification.
+                  {bankContextUnavailable ? "Your current bank identity could not be confirmed. Refresh the page and try again." : bankNameMismatch ? "The existing approved bank holder name no longer matches your profile. Request a bank change before a new bank withdrawal. Existing payouts stay unchanged." : "Submit your bank details from your Profile and wait for SPL LEADX admin verification."}
                 </p>
 
                 <button

@@ -140,10 +140,7 @@ export async function fetchUserIdentityProfile(authUser) {
     // Never create a fake public UID on the frontend.
     publicUid: "",
 
-    fullLegalName:
-      authUser?.user_metadata?.full_legal_name ||
-      authUser?.user_metadata?.full_name ||
-      "",
+    fullLegalName: "", // Auth signup metadata is not current legal identity.
 
     // Do not use account metadata as proof of a registered or verified number.
     mobileNumber: "",

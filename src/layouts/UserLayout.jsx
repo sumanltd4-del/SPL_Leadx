@@ -29,6 +29,7 @@ import {
 
 import { useAuth } from "../context/AuthContext.jsx";
 import { useStaffAccess } from "../hooks/useStaffAccess";
+import {useCurrentMemberName} from "../hooks/useCurrentMemberName";
 import {useProfileAvatar} from "../hooks/useProfileAvatar";
 
 import PartnerLevelsPage from "../pages/PartnerLevelsPage.jsx";
@@ -206,6 +207,7 @@ function UserLayout() {
   const closeMenu = () => setMenuOpen(false);
 
   const pathname = location.pathname;
+  const currentName=useCurrentMemberName(user?.id,pathname);
 
   const currentPage =
     pathname.startsWith("/app/tasks/") &&
@@ -230,8 +232,7 @@ function UserLayout() {
         )?.label || "Dashboard";
 
   const displayName =
-    user?.user_metadata?.full_name ||
-    user?.user_metadata?.name ||
+    currentName ||
     user?.email ||
     "User Account";
 

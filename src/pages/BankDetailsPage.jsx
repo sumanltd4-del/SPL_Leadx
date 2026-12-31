@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
@@ -19,6 +19,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
+import {readBankContext, bankNameLabel, nameMatches} from "../utils/bankIdentity";
 
 const containerStagger = {
   hidden: { opacity: 0 },
@@ -37,19 +38,16 @@ const itemFadeUp = {
   },
 };
 
-function normalizeName(value = "") {
-  return value.trim().replace(/\s+/g, " ").toLowerCase();
+export default function BankDetailsPage() {
+  const {user}=useAuth();
+  return <BankDetailsForm key={user?.id || "signed-out"} user={user}/>;
 }
 
-export default function BankDetailsPage() {
+function BankDetailsForm({user}) {
   const navigate = useNavigate();
-  const { user } = useAuth();
-
-  const profileName =
-    user?.user_metadata?.full_name ||
-    user?.user_metadata?.name ||
-    "";
-
+  const [identity,setIdentity]=useState(null);
+  const profileName=identity && identity.userId===user?.id ? identity.name : "";
+  const seq=useRef(0);
   const [banks, setBanks] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [formMode, setFormMode] = useState("new");
@@ -78,27 +76,26 @@ export default function BankDetailsPage() {
   const approvedBank = banks.find((bank) => bank.status === "approved");
   const pendingBank = banks.find((bank) => bank.status === "pending");
 
-  const canAddBank = !approvedBank && !pendingBank;
+  const canAddBank = Boolean(profileName) && !approvedBank && !pendingBank;
 
   const loadBankAccounts = useCallback(async () => {
     if (!user?.id) return;
 
+    const request=++seq.current;
     setPageLoading(true);
     setError("");
 
     try {
-      const [bankResult, changeResult] = await Promise.all([
+      const [bankResult, contextResult] = await Promise.all([
         supabase.rpc("get_my_bank_accounts"),
-        supabase
-          .from("bank_change_requests")
-          .select("id, status, reason, created_at")
-          .eq("user_id", user.id)
-          .eq("status", "pending")
-          .maybeSingle(),
+        supabase.rpc("spl_my_bank_context"),
       ]);
-
+      if (request!==seq.current) return;
       if (bankResult.error) throw bankResult.error;
-      if (changeResult.error) throw changeResult.error;
+      if (contextResult.error) throw contextResult.error;
+      const context=readBankContext(contextResult.data,user.id);
+      if (!context) throw new Error("Could not confirm the current account. Please refresh.");
+      setIdentity(context);
 
       setBanks(
         (bankResult.data || []).map((bank) => ({
@@ -114,28 +111,32 @@ export default function BankDetailsPage() {
         }))
       );
 
-      setBankChangePending(Boolean(changeResult.data));
+      setBankChangePending(context.pendingChange);
     } catch (err) {
-      console.error("Bank account loading error:", err);
-      setError(err.message || "Unable to load bank details. Please try again.");
+      if(request!==seq.current)return;
+      setIdentity(null);setBanks([]);setBankChangePending(false);
+      setError("Unable to load secure bank details. Refresh to retry.");
     } finally {
-      setPageLoading(false);
+      if(request===seq.current)setPageLoading(false);
     }
   }, [user?.id]);
 
   useEffect(() => {
     loadBankAccounts();
+    const visible=()=>{if(document.visibilityState==="visible")loadBankAccounts();};
+    window.addEventListener("focus",visible);
+    document.addEventListener("visibilitychange",visible);
+    return ()=>{++seq.current;window.removeEventListener("focus",visible);document.removeEventListener("visibilitychange",visible);};
   }, [loadBankAccounts]);
 
   useEffect(() => {
-    if (profileName && !form.accountHolder) {
-      setForm((prev) => ({ ...prev, accountHolder: profileName }));
-    }
+    if (profileName) setForm(prev=>({...prev, accountHolder:profileName}));
   }, [profileName]);
 
   // IFSC verification
   useEffect(() => {
     const cleanIfsc = form.ifsc.trim().toUpperCase();
+    setIfscLoading(false);
 
     if (!cleanIfsc) {
       setIfscVerified(false);
@@ -206,7 +207,7 @@ export default function BankDetailsPage() {
     setError("");
     setNameMismatch(false);
     setMessage("");
-    setForm((prev) => ({ ...prev, [field]: value }));
+    setForm((prev) => field==="ifsc" && value!==prev.ifsc ? {...prev,ifsc:value,bankName:"",branch:""} : ({ ...prev, [field]: value }));
   };
 
   const handleOpenForm = (mode = "new") => {
@@ -237,8 +238,7 @@ export default function BankDetailsPage() {
     setNameMismatch(false);
     setMessage("");
 
-    const holderNormalized = normalizeName(form.accountHolder);
-    const profileNormalized = normalizeName(profileName);
+    const holderNormalized = form.accountHolder.trim();
     const cleanIfsc = form.ifsc.trim().toUpperCase();
     const cleanAccount = form.accountNumber.replace(/\s/g, "");
 
@@ -247,18 +247,18 @@ export default function BankDetailsPage() {
       return;
     }
 
-    if (!profileNormalized) {
+    if (!profileName) {
       setNameMismatch(true);
       setError(
-        "Your profile name is missing. Please update your profile or contact support."
+        "Current profile name could not be confirmed. Refresh or contact support."
       );
       return;
     }
 
-    if (holderNormalized !== profileNormalized) {
+    if (!nameMatches(holderNormalized, profileName)) {
       setNameMismatch(true);
       setError(
-        `Account holder name must match your profile name (${profileName}).`
+        `Account holder name must match your current profile name (${profileName}).`
       );
       return;
     }
@@ -291,6 +291,16 @@ export default function BankDetailsPage() {
     setLoading(true);
 
     try {
+      // An approval in another tab/device may have changed the legal name.
+      const fresh=await supabase.rpc("spl_my_bank_context");
+      const context=!fresh.error && readBankContext(fresh.data,user.id);
+      if(!context || !context.name) {setIdentity(null);throw new Error("Current profile name could not be confirmed. Refresh and retry.");}
+      setIdentity(context);
+      if(!nameMatches(form.accountHolder, context.name)){
+        setForm(prev=>({...prev,accountHolder:context.name}));
+        setNameMismatch(true);
+        throw new Error("Your profile name has changed. Confirm the updated name and submit again.");
+      }
       let result;
 
       if (formMode === "change") {
@@ -336,7 +346,6 @@ export default function BankDetailsPage() {
 
       await loadBankAccounts();
     } catch (err) {
-      console.error("Bank submission error:", err);
       setError(err.message || "Unable to submit bank details. Please try again.");
     } finally {
       setLoading(false);
@@ -415,13 +424,20 @@ export default function BankDetailsPage() {
               Secure bank verification
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-300/85 sm:text-xs">
-              Your account holder name must match your profile name
-              {profileName ? ` (${profileName})` : ""}. After admin approval,
-              bank details become locked. Contact support to request a change.
+              Bank account holder name must match your current SPL LEADX profile.
+              Bank details remain locked after approval; use the bank change request to update them.
+              IFSC lookup checks bank/branch information, not account ownership.
             </p>
           </div>
         </div>
       </motion.div>
+
+      <section className="rounded-2xl border border-cyan-300/20 bg-[#082336] p-4">
+        <p className="text-xs font-semibold text-cyan-200">{bankNameLabel(identity?.source)}</p>
+        <p className="mt-1 text-lg font-bold break-words">{pageLoading ? "Confirming current name…" : profileName || "Not available"}</p>
+        {!pageLoading && !profileName && <p className="mt-2 text-sm text-amber-200">Refresh or check <button type="button" className="underline" onClick={()=>navigate("/app/profile/personal")}>Personal Information</button>. Bank submissions are disabled until the name can be confirmed.</p>}
+        {identity?.approvedBankMatches===false && <p role="alert" className="mt-3 rounded-lg bg-amber-400/10 p-3 text-sm text-amber-200">Your existing approved bank holder name no longer matches. Request an admin-reviewed bank change before a new bank withdrawal. Existing account records and payouts remain unchanged.</p>}
+      </section>
 
       {/* Saved Accounts */}
       <motion.section variants={itemFadeUp} className="space-y-3.5">
@@ -454,7 +470,7 @@ export default function BankDetailsPage() {
             <LoaderCircle size={18} className="animate-spin" />
             Loading secure bank details...
           </div>
-        ) : banks.length === 0 ? (
+        ) : !identity ? (<p role="alert" className="spl-panel rounded-2xl p-4 text-sm text-amber-200">Bank information unavailable. Refresh to retry.</p>) : banks.length === 0 ? (
           <div className="spl-panel rounded-2xl border-dashed p-7 text-center">
             <Landmark size={28} className="mx-auto text-slate-400" />
             <p className="mt-2.5 text-sm font-bold text-white">
@@ -583,6 +599,7 @@ export default function BankDetailsPage() {
 
       {!pageLoading &&
         approvedBank &&
+        Boolean(profileName) &&
         !bankChangePending &&
         !showForm && (
           <motion.div variants={itemFadeUp}>
@@ -631,12 +648,12 @@ export default function BankDetailsPage() {
               onChange={(e) =>
                 updateField("accountHolder", e.target.value)
               }
-              placeholder={profileName || "Enter account holder name"}
+              placeholder={profileName || "Current profile name unavailable"}
               required
             />
             {profileName && (
               <p className="mt-1 text-[11px] text-slate-400">
-                Profile name:{" "}
+                {bankNameLabel(identity?.source)}:{" "}
                 <span className="font-semibold text-emerald-300">
                   {profileName}
                 </span>
@@ -788,7 +805,7 @@ export default function BankDetailsPage() {
             <motion.button
               whileTap={{ scale: 0.985 }}
               type="submit"
-              disabled={loading || ifscLoading || pageLoading}
+              disabled={loading || ifscLoading || pageLoading || !profileName}
               className="spl-cta-emerald flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-black disabled:opacity-60 sm:text-sm"
             >
               {loading ? (
