@@ -1,6 +1,8 @@
 import {useEffect,useRef,useState} from "react";
 import {BadgeCheck, Camera, CheckCircle2, ChevronRight, CreditCard, ImageUp, LockKeyhole, RefreshCw, ScanLine, ShieldCheck, Timer, X} from "lucide-react";
 import {supabase} from "../lib/supabase";
+import MaskedPanCard from "./MaskedPanCard";
+import {Link} from "react-router-dom";
 import {isAdult,jpegFromCanvas,preparePanFile,PAN_FORMAT,readPanImage} from "../utils/documentKyc";
 
 const button="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 disabled:opacity-40";
@@ -27,7 +29,7 @@ export default function DocumentKycWizard({userId}) {
     setLoading(true);setError("");
     try{
       const {data,error}=await supabase.rpc("spl_document_self",{p_action:"status"});
-      if(error||!data)throw new Error();
+      if(error||!data||data.user_id!==userId)throw new Error();
       if(live.current){setStatus(data);if(!data.ready||["pending","approved"].includes(data.case?.status))clearDraft();}
     }catch{if(live.current){setStatus(null);clearDraft();setError("Document service is unavailable. Refresh to check again.");}}
     finally{if(live.current)setLoading(false);}
@@ -100,7 +102,7 @@ export default function DocumentKycWizard({userId}) {
         p_action:"submit",p_case_id:request.current,p_name:name.trim(),p_tail:pan.slice(-4),
         p_pan:panImage.split(",")[1],p_selfie:selfie.split(",")[1],p_consent:"manual-pan-v1",
       });
-      if(error||data?.case?.status!=="pending")throw new Error();
+      if(error||data?.user_id!==userId||data?.case?.status!=="pending")throw new Error();
       if(live.current){setStatus(data);clearDraft();}
     }catch{if(live.current)setError("Submission could not be confirmed. Refresh status before retrying. Your draft stays on this screen until you leave.");}
     finally{lock.current=false;if(live.current)setBusy(false);}
@@ -110,7 +112,7 @@ export default function DocumentKycWizard({userId}) {
     lock.current=true;setBusy(true);setError("");
     try{
       const {data,error}=await supabase.rpc("spl_document_self",{p_action:action,p_case_id:status.case.id});
-      if(error||!data)throw new Error();
+      if(error||!data||data.user_id!==userId)throw new Error();
       if(live.current)setStatus(data);
     }catch{if(live.current)setError("Action not confirmed. Refresh to check.");}
     finally{lock.current=false;if(live.current)setBusy(false);}
@@ -128,8 +130,10 @@ export default function DocumentKycWizard({userId}) {
       {error&&<p role="alert" className="rounded-xl border border-amber-300/20 bg-amber-300/10 p-3 text-sm text-amber-100">{error}</p>}
       {c&&<div className="space-y-4 rounded-2xl border border-white/10 bg-black/20 p-4">
         <div className="flex items-center gap-2 text-sm font-bold">{c.status==="approved"?<BadgeCheck className="text-emerald-300"/>:<Timer className="text-amber-300"/>}{statusLabels[c.status]||"Review status"}</div>
-        <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs text-slate-400">Name submitted</p><p className="break-words font-bold">{c.name}</p></div><div><p className="text-xs text-slate-400">Masked PAN</p><p className="font-mono font-bold tracking-widest">{c.pan_mask}</p></div><div><p className="text-xs text-slate-400">Submitted</p><p className="text-sm">{dates(c.created_at)}</p></div><div><p className="text-xs text-slate-400">{c.status==="pending"?"Review deadline":"Review date"}</p><p className="text-sm">{dates(c.status==="pending"?c.expires_at:c.reviewed_at)}</p></div></div>
+        <div className="grid gap-3 sm:grid-cols-2"><div><p className="text-xs text-slate-400">Name submitted</p><p className="break-words font-bold">{c.name}</p></div><div><p className="text-xs text-slate-400">Submitted</p><p className="text-sm">{dates(c.created_at)}</p></div><div><p className="text-xs text-slate-400">{c.status==="pending"?"Review deadline":"Review date"}</p><p className="text-sm">{dates(c.status==="pending"?c.expires_at:c.reviewed_at)}</p></div></div>
+        <MaskedPanCard mask={c.pan_mask} status={c.status} name={c.name} reviewedAt={c.reviewed_at}/>
         {c.status==="approved"&&<p className="text-sm text-emerald-200">{c.name_current?"Your profile name has been confirmed by manual document review.":"Your current profile name differs from the approved name. Contact support for correction."} This is not government PAN validation or biometric verification.</p>}
+        {c.status==="approved"&&<Link to="/app/profile/partner-card" className={secondary}>My Partner Card <ChevronRight size={15}/></Link>}
         {c.reason&&<p className="text-sm text-amber-200">{reasonLabels[c.reason]}</p>}
         <p className="text-xs text-slate-400">Full images are available to the authorized reviewer only while the request is pending. {c.evidence_retained&&c.delete_after?"Scheduled deletion: "+dates(c.delete_after)+".":"No full PAN or DOB shown here."}</p>
         {c.status==="pending"&&<button type="button" className={secondary} disabled={busy} onClick={()=>remove("withdraw")}>Withdraw request</button>}

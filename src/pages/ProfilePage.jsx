@@ -61,9 +61,15 @@ const profileOptions = [
   },
   {
     title: "KYC Verification",
-    description: "PAN and face verification",
+    description: "Manual PAN document and selfie review",
     icon: ShieldCheck,
     path: "/app/profile/kyc",
+  },
+  {
+    title: "My Partner Card",
+    description: "Verified digital membership · download and share",
+    icon: CreditCard,
+    path: "/app/profile/partner-card",
   },
   {
     title: "Wallet & Payments",
