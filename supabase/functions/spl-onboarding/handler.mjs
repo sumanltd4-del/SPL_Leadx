@@ -22,8 +22,18 @@ export async function handle(req, env, http) {
  }
  const rpc=(action,data={})=>call(url+"/rest/v1/rpc/spl_onboarding_backend",service,{p_action:action,p_data:data});
  const provider=async(action,body)=>{
-  const r=await call("https://api.msg91.com/api/v5/widget/"+action,{authkey},body);
-  if(r.type!=="success")throw Error("provider");
+  let response;
+  try{
+   response=await http("https://api.msg91.com/api/v5/widget/"+action,{method:"POST",headers:{authkey,"Content-Type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(9000)});
+  }catch{console.warn("spl-onboarding provider",action,"network_or_timeout");throw Error("provider");}
+  const r=await response.json().catch(()=>null);
+  if(!response.ok||r?.type!=="success"){
+   // Allowlisted operational categories only: no phone, OTP, tokens, auth keys or raw response.
+   const message=typeof r?.message==="string"?r.message.toLowerCase():"";
+   const category=/captcha/.test(message)?"captcha_required":/auth|api.?key|unauthori|credential/.test(message)?"authentication":/widget/.test(message)?"widget_configuration":/credit|balance|wallet|fund|insufficient|quota/.test(message)?"credits_or_quota":/template|dlt|sender|route/.test(message)?"sms_template_or_route":/mobile|identifier|number/.test(message)?"identifier_rejected":/limit|thrott|too many/.test(message)?"provider_rate_limit":/otp|code/.test(message)?"otp_rejected":"provider_rejected";
+   console.warn("spl-onboarding provider",action,response.status,category);
+   throw Error("provider");
+  }
   return r;
  };
  const outcome=r=>reply(200,r?.ok?r:{ok:false,code:r?.code||"unavailable"});
@@ -47,7 +57,7 @@ export async function handle(req, env, http) {
    try {
     const sent=await provider("sendOtp",{widgetId,identifier:"91"+input.mobile});
     const ref=sent.reqId??sent.message?.reqId??sent.message;
-    if(typeof ref!=="string"||!/^[-\w.]{1,255}$/.test(ref))throw Error("reference");
+    if(typeof ref!=="string"||!/^[-\w.]{1,255}$/.test(ref)){console.warn("spl-onboarding provider sendOtp invalid_reference");throw Error("reference");}
     return outcome(await rpc("phone_sent",{hash:h,provider_ref:ref}));
    }catch{await rpc("phone_sent",{hash:h,provider_ref:null}).catch(()=>{});return fail("sms_unavailable",503);}
   }
