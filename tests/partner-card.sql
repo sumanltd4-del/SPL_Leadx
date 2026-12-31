@@ -6,7 +6,7 @@ begin
  -- Select a synthetic, unoccupied phone for the rollback-only confirmed-auth fixture (no OTP is sent).
  select '+919'||lpad((100000000+floor(random()*899999999))::bigint::text,9,'0') into fixture_phone;
  insert into auth.users(id,email,email_confirmed_at,phone,phone_confirmed_at,created_at,updated_at,raw_user_meta_data)
- values(mem,email,now(),null,null,now(),now(),'{}'),
+ values(mem,email,now(),null,null,'2024-03-01T10:00:00Z',now(),'{}'),
        (reviewer,'reviewer-'||reviewer||'@example.invalid',now(),null,null,now(),now(),'{}');
  insert into public.profiles(id,full_legal_name,account_status,email,email_verified,mobile_number,mobile_verified)
  values(mem,'Synthetic Partner','active',email,true,fixture_phone,true),
@@ -25,7 +25,7 @@ begin
  d:=public.spl_partner_card('status');
  if d->>'eligible'<>'true' or d->'card'<>'null'::jsonb then raise exception 'Expected eligible unissued member: %',d->'checks';end if;
  d:=public.spl_partner_card('issue');ref:=(d->'card'->>'id')::uuid;
- if ref is null or d->'card'->>'name'<>'Synthetic Partner' or (select count(*) from jsonb_object_keys(d->'card'))<>3 then raise exception 'Card payload invalid';end if;
+ if ref is null or d->'card'->>'name'<>'Synthetic Partner' or (select count(*) from jsonb_object_keys(d->'card'))<>4 or (d->'card'->>'joined_at')::timestamptz is distinct from '2024-03-01T10:00:00Z'::timestamptz then raise exception 'Card payload invalid';end if;
  if (public.spl_partner_card('issue')->'card'->>'id')::uuid is distinct from ref then raise exception 'Duplicate issuance changed reference';end if;
  if public.spl_verify_partner_card(ref,'Synthetic Partner') is not true or public.spl_verify_partner_card(ref,'Wrong Name') is not false then raise exception 'Verifier match failure';end if;
  -- Wrong profile/session must not get card data.

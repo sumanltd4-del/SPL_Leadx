@@ -3,7 +3,7 @@ import {Link} from "react-router-dom";
 import {ArrowLeft,BadgeCheck,CheckCircle2,Copy,Download,FileText,IdCard,LockKeyhole,RefreshCw,Share2,ShieldCheck,ChevronRight,Mail,Smartphone,MapPin} from "lucide-react";
 import {useAuth} from "../context/AuthContext";
 import {supabase} from "../lib/supabase";
-import {cardPng,cardPdf,downloadBlob,renderPartnerCard,verifiedCardResponse,formatCardId,issueDate,CARD_VERIFY_URL} from "../utils/partnerCard";
+import {cardPng,cardPdf,downloadBlob,renderPartnerCard,verifiedCardResponse,formatCardId,formatMemberDate,CARD_VERIFY_URL} from "../utils/partnerCard";
 
 const panel="rounded-3xl border border-cyan-200/15 bg-[#0a1b2b] p-4 sm:p-6";
 const btn="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[.06] px-4 py-3 text-sm font-bold text-white hover:border-cyan-200/40 disabled:cursor-not-allowed disabled:opacity-40";
@@ -21,10 +21,10 @@ async function getStatus(uid,action){
 }
 function CardArtwork({card}){
  const ref=useRef(null),[failed,setFailed]=useState(false);
- useEffect(()=>{try{renderPartnerCard(ref.current,card);setFailed(false);}catch{setFailed(true);}},[card.id,card.name,card.issued_at]);
- return <div className="overflow-hidden rounded-[23px] border border-[#e1c882]/35 bg-[#07333b] shadow-2xl shadow-black/40 sm:rounded-[32px]">
-  <canvas ref={ref} role="img" aria-label={"SPL LEADX digital partner card for "+card.name+". Reference "+formatCardId(card.id)+". Issued "+issueDate(card.issued_at)+"."} className="block h-auto w-full" hidden={failed}/>
-  {failed&&<div className="p-6 text-slate-100"><h2 className="text-xl font-bold">SPL LEADX · Verified partner</h2><p className="mt-4 break-words">{card.name}</p><p className="mt-2 break-all font-mono text-xs">{formatCardId(card.id)}</p><p className="mt-3 text-xs text-slate-300">Card preview unavailable on this browser. Try another supported browser.</p></div>}
+ useEffect(()=>{try{renderPartnerCard(ref.current,card);setFailed(false);}catch{setFailed(true);}},[card.id,card.name,card.joined_at]);
+ return <div className="overflow-hidden rounded-[23px] border border-[#d7ba72]/40 bg-[#0b0b0b] shadow-2xl shadow-black/40 sm:rounded-[32px]">
+  <canvas ref={ref} role="img" aria-label={"SPL LEADX digital partner card for "+card.name+". Verified. Joined "+formatMemberDate(card.joined_at)+"."} className="block h-auto w-full" hidden={failed}/>
+  {failed&&<div className="p-6 text-slate-100"><h2 className="text-xl font-bold">SPL LEADX · Verified partner</h2><p className="mt-4 break-words">{card.name}</p><p className="mt-2 text-sm">Joined {formatMemberDate(card.joined_at)}</p><p className="mt-3 text-xs text-slate-300">Card preview unavailable on this browser. Try another supported browser.</p></div>}
  </div>;
 }
 function MemberCardWorkspace({uid}){
@@ -73,7 +73,7 @@ function MemberCardWorkspace({uid}){
     if(kind==="share"){
      const file=typeof File==="function"?new File([blob],filename,{type:"image/png"}):null;
      if(file&&navigator.share&&navigator.canShare?.({files:[file]})){
-      try{await navigator.share({files:[file],title:"SPL LEADX Partner Card",text:"Digital platform membership. Check validity at "+CARD_VERIFY_URL});if(live.current)setNotice("Share dialog completed.");}
+      try{await navigator.share({files:[file],title:"SPL LEADX Partner Card",text:"SPL LEADX Partner Card. Verify at "+CARD_VERIFY_URL+"?card="+encodeURIComponent(card.id)});if(live.current)setNotice("Share dialog completed.");}
       catch(e){if(e?.name==="AbortError")return;if(!live.current)return;downloadBlob(blob,filename);setNotice("Direct sharing is unavailable. The PNG is ready to share from your downloads.");}
      }else{downloadBlob(blob,filename);setNotice("PNG downloaded. Attach it to your preferred sharing app.");}
     }else{downloadBlob(blob,filename);setNotice(kind==="pdf"?"PDF download started.":"PNG download started.");}
@@ -90,7 +90,7 @@ function MemberCardWorkspace({uid}){
   {loading?<section role="status" className={panel}>Checking verified profile and card status…</section>:!state?<section className={panel}><button className={btn} onClick={refresh}>Check again</button></section>:card?<section className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3"><div className="inline-flex items-center gap-2 rounded-full border border-emerald-300/25 bg-emerald-300/10 px-3 py-1.5 text-xs font-bold text-emerald-100"><BadgeCheck size={15}/> Active membership card</div><span className="text-xs text-slate-400">Current eligibility confirmed</span></div>
     <CardArtwork card={card}/>
-    <div className={panel+" space-y-4"}><div><h2 className="text-lg font-bold">Card actions</h2><p className="mt-1 text-xs leading-5 text-slate-400">Share your card only with people you trust. Exports contain the verified name, card reference and issue date—no DOB, PAN, contact details, address or selfie.</p></div><div className="grid gap-2 sm:grid-cols-3"><button className={primary} onClick={()=>action("png")} disabled={!!busy}><Download size={17}/>{busy==="png"?"Preparing…":"Download PNG"}</button><button className={btn} onClick={()=>action("pdf")} disabled={!!busy}><FileText size={17}/>{busy==="pdf"?"Preparing…":"Download PDF"}</button><button className={btn} onClick={()=>action("share")} disabled={!!busy}><Share2 size={17}/>{busy==="share"?"Preparing…":"Share card"}</button></div>
+    <div className={panel+" space-y-4"}><div><h2 className="text-lg font-bold">Card actions</h2><p className="mt-1 text-xs leading-5 text-slate-400">Share your card only with people you trust. The gold card shows only the SPL LEADX brand, verified name, joined date and verified badge. The verification reference stays separate from the artwork.</p></div><div className="grid gap-2 sm:grid-cols-3"><button className={primary} onClick={()=>action("png")} disabled={!!busy}><Download size={17}/>{busy==="png"?"Preparing…":"Download PNG"}</button><button className={btn} onClick={()=>action("pdf")} disabled={!!busy}><FileText size={17}/>{busy==="pdf"?"Preparing…":"Download PDF"}</button><button className={btn} onClick={()=>action("share")} disabled={!!busy}><Share2 size={17}/>{busy==="share"?"Preparing…":"Share card"}</button></div>
       <div className="rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-xs font-bold text-slate-400">Partner Card ID</p><div className="mt-2 flex items-center gap-2"><p className="min-w-0 flex-1 select-all break-all font-mono text-sm text-cyan-100">{formatCardId(card.id)}</p><button className={btn+" !min-h-9 !px-3 !py-2"} onClick={()=>action("copy")} disabled={!!busy} aria-label="Copy Partner Card ID"><Copy size={15}/></button></div></div>
       <div className="flex flex-wrap gap-2"><button className={btn} disabled={!!busy} onClick={()=>action("verifyLink")}><Copy size={15}/>Copy verification link</button><Link className={btn} to={"/verify-partner?card="+card.id} target="_blank" rel="noopener noreferrer">Verify card<ChevronRight size={15}/></Link></div>
     </div>
