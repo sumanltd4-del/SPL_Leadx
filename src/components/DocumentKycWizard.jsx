@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {BadgeCheck, Camera, CheckCircle2, ChevronRight, CreditCard, ImageUp, LockKeyhole, RefreshCw, ScanLine, ShieldCheck, Timer, X} from "lucide-react";
 import {supabase} from "../lib/supabase";
-import {isAdult,jpegFromCanvas,jpegFromFile,PAN_FORMAT,readPanImage} from "../utils/documentKyc";
+import {isAdult,jpegFromCanvas,preparePanFile,PAN_FORMAT,readPanImage} from "../utils/documentKyc";
 
 const button="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 disabled:opacity-40";
 const primary=button+" bg-emerald-300 text-slate-950";
@@ -15,12 +15,13 @@ export default function DocumentKycWizard({userId}) {
   const [status,setStatus]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(true);
   const [step,setStep]=useState(0),[panImage,setPanImage]=useState(""),[selfie,setSelfie]=useState("");
   const [name,setName]=useState(""),[pan,setPan]=useState(""),[dob,setDob]=useState(""),[consent,setConsent]=useState(false);
+  const [scanHint,setScanHint]=useState("");
   const [scan,setScan]=useState(null),[camera,setCamera]=useState(false),[busy,setBusy]=useState(false);
-  const live=useRef(true),worker=useRef(null),serial=useRef(0),stream=useRef(null),video=useRef(null),request=useRef(null),lock=useRef(false);
+  const live=useRef(true),scanAbort=useRef(null),scanInput=useRef(null),serial=useRef(0),stream=useRef(null),video=useRef(null),request=useRef(null),lock=useRef(false);
   const file=useRef(null);
   const stopCamera=()=>{stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(video.current)video.current.srcObject=null;};
-  function stopScan(){serial.current++;worker.current?.terminate().catch(()=>{});worker.current=null;}
-  function clearDraft(){stopCamera();stopScan();setCamera(false);setPanImage("");setSelfie("");setName("");setPan("");setDob("");setScan(null);setConsent(false);setStep(0);request.current=null;if(file.current)file.current.value="";}
+  function stopScan(){serial.current++;scanAbort.current?.abort();scanAbort.current=null;}
+  function clearDraft(){stopCamera();stopScan();scanInput.current=null;setScanHint("");setCamera(false);setPanImage("");setSelfie("");setName("");setPan("");setDob("");setScan(null);setConsent(false);setStep(0);request.current=null;if(file.current)file.current.value="";}
   async function refresh() {
     if(!userId||!supabase)return;
     setLoading(true);setError("");
@@ -33,20 +34,45 @@ export default function DocumentKycWizard({userId}) {
   }
   useEffect(()=>{live.current=true;refresh();return()=>{live.current=false;stopCamera();stopScan();};},[userId]);
   useEffect(()=>{if(camera&&video.current&&stream.current){video.current.srcObject=stream.current;video.current.play().catch(()=>{});}},[camera]);
-  async function choose(event) {
+  async function runScan(image,id,compatibility=false){
+    const controller=new AbortController();
+    scanAbort.current=controller;setScan({phase:"Preparing scanner",percent:0});setScanHint("");
+    try{
+      const extracted=await readPanImage(image,{signal:controller.signal,compatibility,onProgress:(phase,percent)=>{
+        if(live.current&&id===serial.current)setScan({phase,percent});
+      }});
+      if(live.current&&id===serial.current&&extracted){
+        setName(current=>extracted.name||current);setPan(current=>extracted.pan||current);setDob(current=>extracted.dob||current);
+        const detected=["name","pan","dob"].filter(key=>extracted[key]).length;
+        setScanHint(detected===3?"All 3 fields auto-filled. Match them with the printed card.":detected?"Auto-filled "+detected+" of 3 fields. Check them and complete any missing details.":"No reliable text found. Try a clearer, well-lit image or enter the details yourself.");
+      }
+    }catch(e){
+      if(live.current&&id===serial.current&&e?.name!=="AbortError"){
+        setScanHint("Scanner could not finish. Tap Scan again to use compatibility mode, or enter the details manually.");
+      }
+    }finally{
+      if(live.current&&id===serial.current){scanAbort.current=null;setScan(null);}
+    }
+  }
+  async function choose(event){
     const chosen=event.target.files?.[0];event.target.value="";
     if(!chosen||busy||!status?.ready)return;
-    stopScan();const id=serial.current;
-    setError("");setScan(0);setName("");setPan("");setDob("");setPanImage("");setConsent(false);request.current=null;
+    stopScan();const id=serial.current;scanInput.current=null;
+    setError("");setScanHint("");setScan({phase:"Preparing image",percent:0});setName("");setPan("");setDob("");setPanImage("");setConsent(false);request.current=null;
     try{
-      const image=await jpegFromFile(chosen);
+      const prepared=await preparePanFile(chosen);
       if(!live.current||id!==serial.current)return;
-      setPanImage(image);
-      const extracted=await readPanImage(image,p=>{if(live.current&&id===serial.current)setScan(p);},w=>{if(!live.current||id!==serial.current)return false;worker.current=w;return true;});
-      if(live.current&&id===serial.current&&extracted){setName(extracted.name);setPan(extracted.pan);setDob(extracted.dob);}
-    }catch{if(live.current&&id===serial.current)setError("Image reading did not complete. You can enter the details manually, or choose a clearer image.");}
-    finally{if(live.current&&id===serial.current){worker.current=null;setScan(null);}}
+      setPanImage(prepared.image);scanInput.current=prepared.scan;
+      await runScan(prepared.scan,id);
+    }catch{
+      if(live.current&&id===serial.current){setError("Could not read this image. Choose a clear JPG, PNG or WebP up to 8 MB.");setScan(null);}
+    }
   }
+  function retryScan(){
+    if(!scanInput.current||scan!==null||busy)return;
+    stopScan();setError("");request.current=null;runScan(scanInput.current,serial.current,true);
+  }
+  function cancelScan(){stopScan();setScan(null);setScanHint("Scan stopped. Scan again or fill the fields manually.");}
   async function startCamera(){
     if(!status?.ready||busy||camera)return;
     setError("");setBusy(true);
@@ -112,14 +138,15 @@ export default function DocumentKycWizard({userId}) {
       {!loading&&!status?.ready&&!["approved","pending"].includes(c?.status)&&<div className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-4"><p className="flex items-center gap-2 font-bold text-amber-200"><LockKeyhole size={18}/>Secure document collection is not open yet</p><p className="mt-2 text-sm leading-6 text-slate-300">The authorized reviewer must activate the protected workflow. No document or selfie can be submitted until then.</p></div>}
       {canStart&&!loading&&<>
         <div className="grid grid-cols-3 gap-2">{[[CreditCard,"PAN card"],[Camera,"Camera selfie"],[ShieldCheck,"Confirm"]].map(([Icon,label],i)=><div key={label} className={"rounded-xl border p-3 "+(step===i?"border-emerald-300/40 bg-emerald-300/10":step>i?"border-emerald-300/15 bg-emerald-300/5":"border-white/10 bg-white/5")}><Icon size={19} className={step>=i?"text-emerald-200":"text-slate-400"}/><p className="mt-2 text-xs font-bold">{label}</p></div>)}</div>
-        {step===0&&<div className="space-y-4"><p className="text-sm leading-6 text-slate-300">Upload your own PAN card. Text recognition runs in your browser and suggests details for you to correct; it does not check a government database.</p>
-          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-emerald-300/30 bg-black/20 p-5 text-center"><ImageUp size={26} className="text-emerald-200"/><span className="font-bold">{panImage?"Replace PAN image":"Choose PAN card image"}</span><span className="text-xs text-slate-400">JPG, PNG or WebP · up to 8 MB</span><input ref={file} type="file" accept="image/jpeg,image/png,image/webp" onChange={choose} className="sr-only" disabled={busy}/></label>
+        {step===0&&<div className="space-y-4"><p className="text-sm leading-6 text-slate-300">Upload a clear image of your PAN card. Name, PAN number and DOB will be auto-filled when detected; check each field before continuing.</p>
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-emerald-300/30 bg-black/20 p-5 text-center"><ImageUp size={26} className="text-emerald-200"/><span className="font-bold">{panImage?"Replace PAN image":"Choose PAN card image"}</span><span className="text-xs text-slate-400">JPG, PNG or WebP · up to 8 MB</span><input ref={file} type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={choose} className="sr-only" disabled={busy}/></label>
           {panImage&&<img src={panImage} alt="Private PAN image preview" className="mx-auto max-h-56 max-w-full rounded-xl object-contain"/>}
-          {scan!==null&&<div role="status" className="flex items-center gap-2 rounded-xl bg-emerald-300/10 p-3 text-sm text-emerald-200"><ScanLine size={17}/>Reading on this device… {scan}% <button className="ml-auto underline" onClick={()=>{stopScan();setScan(null);}}>Stop</button></div>}
+          {scan!==null&&<div role="status" className="space-y-2 rounded-xl border border-emerald-300/20 bg-emerald-300/10 p-3 text-sm text-emerald-200"><div className="flex items-center gap-2"><ScanLine size={17} className="shrink-0"/><span className="flex-1">{scan.phase}…</span><span className="tabular-nums">{scan.percent}%</span><button type="button" className="ml-2 text-xs underline" onClick={cancelScan}>Stop</button></div><div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-emerald-300 transition-all" style={{width:Math.max(2,scan.percent)+"%"}}/></div></div>}
+          {scan===null&&panImage&&<div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-white/10 bg-white/5 p-3"><p role="status" className="max-w-sm text-xs leading-5 text-slate-300">{scanHint||"Check your details against the PAN card."}</p><button type="button" className="flex items-center gap-1 text-xs font-bold text-emerald-200 underline" onClick={retryScan}><RefreshCw size={14}/>Scan again</button></div>}
           <label className="block text-xs font-bold text-slate-300">Name exactly as printed<input className={field} value={name} maxLength={120} onChange={e=>{setName(e.target.value);request.current=null;}} autoComplete="off" disabled={scan!==null}/></label>
           <label className="block text-xs font-bold text-slate-300">PAN number<input className={field+" font-mono uppercase"} value={pan} maxLength={10} onChange={e=>{setPan(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,""));request.current=null;}} autoComplete="off" spellCheck={false} disabled={scan!==null}/></label>
           <label className="block text-xs font-bold text-slate-300">Date of birth (18+)<input className={field} type="date" value={dob} onChange={e=>{setDob(e.target.value);request.current=null;}} disabled={scan!==null}/></label>
-          <p className="text-xs leading-5 text-slate-400">Confirm OCR suggestions against your card. Full PAN and DOB fields remain on this device; the image itself contains those details.</p>
+          <p className="text-xs leading-5 text-slate-400">Confirm any auto-filled suggestions against your card. Full PAN and DOB fields remain on this device; the image itself contains those details.</p>
           <button type="button" className={primary+" w-full"} disabled={!valid||scan!==null} onClick={()=>{setError("");setStep(1);}}>Continue to camera <ChevronRight size={17}/></button>
         </div>}
         {step===1&&<div className="space-y-4"><p className="text-sm leading-6 text-slate-300">Use your front camera in bright light. Remove face coverings and keep your face centered. This is a camera capture, not automated liveness detection.</p>

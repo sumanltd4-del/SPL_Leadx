@@ -337,7 +337,6 @@ export default function ProfilePage() {
     loading,
   } = useAuth();
 
-  const [kyc, setKyc] = useState(null);
   const [documentReview, setDocumentReview] = useState(null);
 
   const [profile, setProfile] = useState(null);
@@ -365,16 +364,10 @@ export default function ProfilePage() {
   useEffect(() => {
     if (!user?.id || !supabase) return;
     let active = true;
-    setKyc(null);
     setDocumentReview(null);
-    supabase.rpc("spl_document_self",{p_action:"status"}).then(({data,error})=>{if(active&&!error)setDocumentReview({userId:user.id,case:data?.case});}).catch(()=>{});
-    async function refresh() {
-      try {
-        const {data, error} = await supabase.rpc("spl_kyc_self", {p_action: "status"});
-        if (active) setKyc(!error && data?.user_id === user.id ? data : {error:true});
-      } catch { if (active) setKyc({error:true}); }
-    }
-    refresh();
+    supabase.rpc("spl_document_self",{p_action:"status"}).then(({data,error})=>{
+      if(active)setDocumentReview(error?{userId:user.id,error:true}:{userId:user.id,case:data?.case,ready:data?.ready});
+    }).catch(()=>{if(active)setDocumentReview({userId:user.id,error:true});});
     return () => { active = false; };
   }, [user?.id, refreshKey]);
 
@@ -991,11 +984,12 @@ export default function ProfilePage() {
             </h2>
 
             <p className="mt-1 text-xs text-slate-400">
-              {documentReview?.userId === user?.id && documentReview.case?.status === "approved" && documentReview.case?.name_current ? "Document approved · profile name confirmed" : documentReview?.userId === user?.id && documentReview.case?.status === "pending" ? "Document review pending" : kyc?.error ? "Status unavailable" : kyc?.user_id !== user?.id ? "Checking status…" :
-                !kyc?.request_id ? "Not started" : kyc.face_status === "verified" && kyc.pan_status === "verified"
-                  ? "Identity verified" : kyc.pan_status === "verified" ? "PAN checked · Face check pending"
-                  : kyc.pan_status === "pending" ? "PAN check in progress" : kyc.pan_status === "rejected" ? "PAN check unsuccessful"
-                  : kyc.acknowledged_at ? "Request acknowledged" : "Request received"}
+              {documentReview?.userId!==user?.id?"Checking status…":documentReview.error?"Status unavailable":
+                documentReview.case?.status==="approved"?(documentReview.case?.name_current?"Document approved · profile name confirmed":"Approved document · name needs correction"):
+                documentReview.case?.status==="pending"?"Document review pending":
+                documentReview.case?.status==="rejected"?"Document rejected · resubmit":
+                documentReview.case?.status==="expired"?"Request expired · resubmit":
+                documentReview.case?.status==="withdrawn"?"Request withdrawn":documentReview.ready?"Not started":"Collection paused"}
             </p>
           </div>
         </div>
@@ -1012,7 +1006,7 @@ export default function ProfilePage() {
             </p>
 
             <h3 className="mt-1 text-xs font-bold text-white">
-              PAN Verification
+              PAN document
             </h3>
           </div>
 
@@ -1027,7 +1021,7 @@ export default function ProfilePage() {
             </p>
 
             <h3 className="mt-1 text-xs font-bold text-white">
-              Face Verification
+              Camera selfie
             </h3>
           </div>
         </div>
