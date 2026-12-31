@@ -1,3 +1,4 @@
+set local lock_timeout='5s';
 -- Mobile-first registration. No public access to registration proofs or trusted-device credentials.
 create schema spl_onboard_private;
 revoke all on schema spl_onboard_private from public,anon,authenticated;
