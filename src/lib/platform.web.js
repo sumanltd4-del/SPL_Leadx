@@ -1,6 +1,11 @@
 // Browser implementation: preserve the existing web workflow.
 export const isNative = false;
 export const authStorage = undefined;
+const DEVICE_KEY = "spl_leadx_trusted_device_v2";
+export const initializeTrustedDevice = async () => {};
+export const readTrustedDevice = () => localStorage.getItem(DEVICE_KEY);
+export async function writeTrustedDevice(value) { localStorage.setItem(DEVICE_KEY,value); if(localStorage.getItem(DEVICE_KEY)!==value)throw new Error("Device storage is unavailable."); }
+export async function removeTrustedDevice() { localStorage.removeItem(DEVICE_KEY); }
 export const authRedirectUrl = (path = "") => typeof window === "undefined" ? undefined : window.location.origin + path;
 export const publicSiteOrigin = () => window.location.origin;
 export const markNativeAuthPending = () => {};

@@ -39,7 +39,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm ci --prefix mobile --no-audit --no-fund
-          node --test mobile/native-auth-rules.test.mjs
+          node --test mobile/native-auth-rules.test.mjs tests/mobile-onboarding.test.mjs
       - name: Build original app as local Android assets
         env:
           VITE_SUPABASE_URL: https://iquauabpgpacfzsajkdf.supabase.co
@@ -104,6 +104,7 @@ jobs:
               config=json.loads(apk.read("assets/capacitor.config.json"))
               assert config.get("server",{}).get("url") is None
               assert config.get("server",{}).get("androidScheme")=="https"
+              assert config.get("server",{}).get("hostname")=="splleadx.localhost"
               assert "Content-Security-Policy" in apk.read("assets/public/index.html").decode()
               print("Local bundled SPA assets and native configuration verified.")
           PY

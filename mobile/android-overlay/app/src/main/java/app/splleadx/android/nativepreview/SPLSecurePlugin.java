@@ -31,7 +31,8 @@ public final class SPLSecurePlugin extends Plugin {
     private static final int MAX_BYTES = 10 * 1024 * 1024;
 
     private boolean allowedKey(String key) {
-        return key != null && key.length() <= 120 && key.startsWith(KEY_PREFIX)
+        return key != null && key.length() <= 120
+            && (key.equals("spl_leadx_trusted_device_v2") || key.startsWith(KEY_PREFIX))
             && key.matches("[a-zA-Z0-9_-]+");
     }
 

@@ -11,6 +11,22 @@ test('non-approved origin and malformed secret cannot use service credentials',a
  assert.equal((await handle(req({action:'pin_login',secret:'short',pin:'591837'}),env,fetch)).status,400);
  assert.equal(called,0);
 });
+test('only web and dedicated native origins get preflight support; native PIN still needs server validation',async()=>{
+ const native='https://splleadx.localhost';
+ let called=0;
+ const fetch=async(target,options)=>{called++;assert.match(target,/rpc/);assert.equal(JSON.parse(options.body).p_action,'pin_login');return json({ok:false,code:'incorrect_pin'});};
+ for(const source of [origin,native]){
+  const response=await handle(new Request(url,{method:'OPTIONS',headers:{origin:source}}),env,fetch);
+  assert.equal(response.status,204);assert.equal(response.headers.get('access-control-allow-origin'),source);
+ }
+ for(const source of ['https://localhost','https://splleadx.localhost.evil.invalid','http://splleadx.localhost','null']){
+  const response=await handle(new Request(url,{method:'OPTIONS',headers:{origin:source}}),env,fetch);
+  assert.equal(response.status,403);assert.notEqual(response.headers.get('access-control-allow-origin'),source);
+ }
+ assert.equal(called,0);
+ const denied=await handle(req({action:'pin_login',secret,pin:'591837'},{origin:native}),env,fetch);
+ assert.equal((await denied.json()).code,'incorrect_pin');assert.equal(called,1);
+});
 test('SMS sending first reserves a rate-limited ticket and never returns provider ref',async()=>{
  const actions=[];
  const fetch=async(target,options)=>{
@@ -66,3 +82,4 @@ test('a wrong PIN or unauthenticated enrollment never enters auth session creati
  assert.equal((await handle(req({action:'enroll_pin',secret,pin:'591837'}),env,fetch)).status,401);
  assert.equal(calls.length,1);
 });
+

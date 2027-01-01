@@ -10,6 +10,8 @@ const PUBLIC_ORIGIN = "https://splleadx.vercel.app";
 const SUPABASE_ORIGIN = "https://iquauabpgpacfzsajkdf.supabase.co";
 const PENDING = "spl.native.pending-auth.v1";
 const Secure = registerPlugin("SPLSecure");
+const DEVICE_KEY = "spl_leadx_trusted_device_v2";
+let trustedDevice = null;
 let initialized = false;
 let processing = false;
 export const isNative = Capacitor.isNativePlatform();
@@ -21,6 +23,23 @@ export const authStorage = isNative ? {
     async setItem(key, value) { await Secure.setItem({ key, value }); },
     async removeItem(key) { await Secure.removeItem({ key }); }
 } : undefined;
+export async function initializeTrustedDevice() {
+    if (!isNative) return;
+    try {
+        const {value} = await Secure.getItem({key: DEVICE_KEY});
+        trustedDevice = /^[a-f0-9]{64}$/.test(value || "") ? value : null;
+    } catch { trustedDevice = null; }
+}
+export const readTrustedDevice = () => trustedDevice;
+export async function writeTrustedDevice(value) {
+    if (!/^[a-f0-9]{64}$/.test(value || "")) throw new Error("Invalid trusted device credential.");
+    await Secure.setItem({key: DEVICE_KEY, value});
+    trustedDevice = value;
+}
+export async function removeTrustedDevice() {
+    await Secure.removeItem({key: DEVICE_KEY});
+    trustedDevice = null;
+}
 export function markNativeAuthPending(route) {
     if (!isNative) return;
     if (!["/login","/reset-password"].includes(route)) throw new Error("Invalid sign-in destination.");

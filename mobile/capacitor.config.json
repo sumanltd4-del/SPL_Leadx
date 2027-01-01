@@ -4,7 +4,7 @@
   "webDir": "../dist",
   "backgroundColor": "#080B14",
   "server": {
-    "hostname": "localhost",
+    "hostname": "splleadx.localhost",
     "androidScheme": "https",
     "cleartext": false
   },
