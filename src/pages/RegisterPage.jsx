@@ -19,10 +19,11 @@ const digits=(value,max)=>value.replace(/\D/g,"").slice(0,max);
 export default function RegisterPage(){
  const navigate=useNavigate(),[params]=useSearchParams();
  const [step,S]=useState(0),[mobile,M]=useState(""),[phoneOtp,PO]=useState(""),[name,N]=useState(""),[email,E]=useState(""),[emailOtp,EO]=useState(""),[pin,P]=useState(""),[confirm,C]=useState(""),[referral,R]=useState(params.get("ref")||params.get("referral")||""),[terms,T]=useState(false),[privacy,V]=useState(false),[adult,A]=useState(false),[busy,B]=useState(false),[error,Err]=useState(""),[notice,NoticeSet]=useState(""),[location,Location]=useState("not requested"),[status,Status]=useState(null),[ready,Ready]=useState(false),[mailVerified,MailVerified]=useState(false);
+ const [statusLoading,StatusLoading]=useState(true),[statusRetry,StatusRetry]=useState(0);
  const secret=useRef(null),revisions=useRef(null),inProgress=useRef(false),lastSent=useRef(0);
  const policy=usePublishedPolicies();const termsRev=policy.data.find(p=>p.slug==="terms")?.revision,privacyRev=policy.data.find(p=>p.slug==="privacy")?.revision;
  useEffect(()=>{T(false);V(false);},[termsRev,privacyRev]);
- useEffect(()=>{let active=true;onboarding("status").then(v=>{if(active)Status(v);}).catch(e=>{if(active)Err(e.message);});return()=>{active=false;};},[]);
+ useEffect(()=>{let active=true;Status(null);StatusLoading(true);onboarding("status").then(v=>{if(active)Status(v);}).catch(e=>{if(active)Err(e.message);}).finally(()=>{if(active)StatusLoading(false);});return()=>{active=false;};},[statusRetry]);
  useEffect(()=>{
   if(step!==2||!window.OTPCredential||!navigator.credentials)return;
   const controller=new AbortController();
@@ -39,9 +40,10 @@ export default function RegisterPage(){
  const sendPhone=()=>run(async()=>{
   if(!/^[6-9]\d{9}$/.test(mobile))throw Error("Enter a valid 10-digit Indian mobile number.");
   if(Date.now()-lastSent.current<60000)throw Error("Please wait one minute before requesting another code.");
-  secret.current=newSecret();lastSent.current=Date.now();
-  await onboarding("send_phone",{secret:secret.current,mobile});
-  PO("");go(2);
+  // Keep the last usable proof if a resend fails or is rate-limited.
+  const nextSecret=newSecret();lastSent.current=Date.now();
+  await onboarding("send_phone",{secret:nextSecret,mobile});
+  secret.current=nextSecret;PO("");go(2);
  });
  const resendEmail=()=>run(async()=>{const {error}=await supabase.auth.resend({type:"signup",email:email.trim().toLowerCase()});if(error)throw Error("Unable to resend yet. Check your inbox and try later.");NoticeSet("Verification email requested again.");});
  async function submit(event){
@@ -81,7 +83,7 @@ export default function RegisterPage(){
  <div className="space-y-3"><div className="flex items-start gap-3 rounded-2xl border border-slate-700 bg-[#0b1b28] p-4"><MessageSquare className="mt-1 shrink-0 text-emerald-300"/><div><h2 className="font-semibold">SMS code autofill</h2><p className="mt-1 text-sm leading-5 text-slate-400">Supported browsers can offer the code automatically. No access to your SMS inbox is requested; manual entry always works.</p></div></div>
  <div className="rounded-2xl border border-slate-700 bg-[#0b1b28] p-4"><div className="flex items-start gap-3"><MapPin className="mt-1 shrink-0 text-cyan-300"/><div><h2 className="font-semibold">Location <span className="text-xs font-normal text-slate-400">· optional</span></h2><p className="mt-1 text-sm leading-5 text-slate-400">You may grant browser location access for future address assistance. Your coordinates are not saved or used as address verification here.</p></div></div><button type="button" onClick={requestLocation} disabled={location==="requesting"||location==="allowed"} className={secondary+" mt-4 w-full"}>{location==="allowed"?"Location permission allowed":location==="requesting"?"Waiting for permission…":"Allow location"}</button>{location==="not allowed"&&<p className="mt-2 text-xs text-slate-400">You can continue without location permission.</p>}</div></div>
  <Primary disabled={!status?.registration||!status?.sms}>Continue</Primary>
- {!status?.registration||!status?.sms?<p className="text-sm text-amber-300">Registration availability is being checked. If unavailable, please try later.</p>:null}
+ {statusLoading?<p role="status" className="text-sm text-slate-400">Checking registration availability…</p>:(!status?.registration||!status?.sms)?<div className="space-y-2"><p className="text-sm text-amber-300">Registration is temporarily unavailable. Please try again later.</p><button type="button" className={secondary+" w-full"} onClick={()=>{Err("");StatusRetry(n=>n+1);}}>Check availability again</button></div>:null}
  <p className="text-center text-xs text-slate-400">Camera access will only be requested when you choose to complete KYC.</p></>}
  {step===1&&<><label className="block text-sm font-semibold text-slate-300">Mobile number<div className="mt-2 flex items-center overflow-hidden rounded-2xl border border-slate-700 bg-[#0b1c2b] focus-within:border-emerald-400"><span className="border-r border-slate-700 px-4 py-4 text-slate-300">IN +91</span><input className="min-w-0 flex-1 bg-transparent px-4 py-4 text-lg outline-none" type="tel" inputMode="numeric" autoComplete="tel-national" value={mobile} onChange={e=>M(digits(e.target.value,10))} placeholder="10-digit number" required pattern="[6-9][0-9]{9}"/></div></label><Primary busy={busy}>Send OTP</Primary></>}
  {step===2&&<><p className="flex items-center gap-2 rounded-xl bg-emerald-400/[.06] p-3 text-sm text-emerald-200"><Smartphone size={17}/> +91 {mobile}</p><CodeField value={phoneOtp} onChange={PO} length={6} label="6-digit SMS code"/><Primary busy={busy} disabled={phoneOtp.length!==6}>Verify mobile</Primary><button type="button" className={secondary+" w-full"} disabled={busy} onClick={sendPhone}>Resend SMS</button></>}

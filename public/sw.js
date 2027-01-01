@@ -1,8 +1,8 @@
-
-const CACHE_NAME = "spl-leadx-static-v1";
-
+// Cache only first-party public static assets. Never cache authenticated routes,
+// arbitrary same-origin API responses, auth pages or HTML app documents.
+const CACHE_PREFIX = "spl-leadx-static-";
+const CACHE_NAME = CACHE_PREFIX + "v2";
 const APP_SHELL = [
-  "/",
   "/offline.html",
   "/manifest.webmanifest",
   "/favicon.svg",
@@ -10,84 +10,56 @@ const APP_SHELL = [
   "/icons/spl-leadx-icon-512.png"
 ];
 
-// Install service worker and cache essential assets
+function privateRoute(path) {
+  return /^\/(?:app|admin|staff|api|login|register|partner-login|verify-email|forgot-password|reset-password|security)(?:\/|$)/.test(path);
+}
+
+function publicStatic(request, url) {
+  if (url.search) return false;
+  if (APP_SHELL.includes(url.pathname)) return true;
+  // Vite emits content-hashed static bundles; do not cache requests for
+  // unrelated resources or same-origin responses with unknown contents.
+  return url.pathname.startsWith("/assets/") &&
+    ["script", "style", "font", "image"].includes(request.destination);
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(caches.open(CACHE_NAME)
+    .then((cache) => cache.addAll(APP_SHELL))
+    .then(() => self.skipWaiting()));
 });
 
-// Remove outdated caches
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((cacheNames) =>
-      Promise.all(
-        cacheNames
-          .filter((name) => name !== CACHE_NAME)
-          .map((name) => caches.delete(name))
-      )
-    ).then(() => self.clients.claim())
-  );
+  event.waitUntil(caches.keys().then((names) =>
+    Promise.all(names.filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+      .map((name) => caches.delete(name)))
+  ).then(() => self.clients.claim()));
 });
 
-// Handle network requests
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-
-  // Only handle same-origin GET requests
-  if (
-    request.method !== "GET" ||
-    url.origin !== self.location.origin
-  ) {
-    return;
-  }
-
-  // Never cache private app or admin pages
-  if (
-    url.pathname.startsWith("/app/") ||
-    url.pathname.startsWith("/admin/") ||
-    url.pathname.startsWith("/api/")
-  ) {
-    return;
-  }
-
-  // HTML navigation: network first, offline fallback
+  if (request.method !== "GET" || url.origin !== self.location.origin || privateRoute(url.pathname)) return;
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(async () => {
-        return (
-          await caches.match("/offline.html")
-        ) || Response.error();
-      })
-    );
+    // No navigated HTML is inserted into Cache Storage.
+    event.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(CACHE_NAME);
+      return (await cache.match("/offline.html")) || Response.error();
+    }));
     return;
   }
-
-  // Static assets: cache first, then network
-  event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-
-      return fetch(request).then((networkResponse) => {
-        if (
-          networkResponse &&
-          networkResponse.ok &&
-          networkResponse.type === "basic"
-        ) {
-          const responseCopy = networkResponse.clone();
-
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(request, responseCopy);
-          });
-        }
-
-        return networkResponse;
-      });
-    })
-  );
+  if (!publicStatic(request, url)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.ok && response.type === "basic" &&
+        !/text\/html/i.test(response.headers.get("content-type") || "") &&
+        !/\b(?:no-store|private)\b/i.test(response.headers.get("cache-control") || "")) {
+      // For static assets only. A storage quota failure must not fail navigation.
+      await cache.put(request, response.clone()).catch(() => {});
+    }
+    return response;
+  })());
 });

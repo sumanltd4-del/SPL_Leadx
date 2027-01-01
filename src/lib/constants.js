@@ -26,7 +26,7 @@ export const APP_ROUTES = {
   forgotPassword: "/forgot-password",
 
   dashboard: "/app",
-  campaigns: "/app/campaigns",
+  campaigns: "/app/tasks",
   wallet: "/app/wallet",
   referrals: "/app/referrals",
   notifications: "/app/notifications",

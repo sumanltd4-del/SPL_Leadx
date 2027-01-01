@@ -22,8 +22,6 @@ import DeleteAccountPage from "./pages/DeleteAccountPage";
 import PersonalInfoChangesPage from "./pages/PersonalInfoChangesPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
-import AdminPersonalInfoRequests from "./components/AdminPersonalInfoRequests";
-
 const UserLayout = lazy(() => import("./layouts/UserLayout"));
 const AdminLayout = lazy(() => import("./layouts/AdminLayout"));
 const StaffWorkspacePage = lazy(() => import("./pages/admin/StaffWorkspacePage"));
@@ -42,7 +40,7 @@ function ProtectedUserRoute() {
   return user ? <Outlet /> : <Navigate to="/login" replace />;
 }
 
-function ProtectedAdminRoute({ children }) {
+function ProtectedAdminRoute() {
   const { user, loading, roleLoading, isAdmin } = useAuth();
   const { access, error: accessError } = useStaffAccess();
 
@@ -65,10 +63,6 @@ function ProtectedAdminRoute({ children }) {
 
   if (!isAdmin) {
     return <Navigate to={access?.role === "staff" ? "/staff" : "/app"} replace />;
-  }
-
-  if (children) {
-    return children;
   }
 
   return <Outlet />;
@@ -156,20 +150,6 @@ export function App() {
         {/* User App Shell */}
         <Route path="/app/*" element={<UserLayout />} />
       </Route>
-
-      {/* Dedicated Admin Personal Info Requests */}
-      <Route
-        path="/admin/personal-info-requests"
-        element={
-          <ProtectedAdminRoute>
-            <div className="min-h-screen bg-[#040914] p-4 sm:p-6">
-              <div className="mx-auto max-w-6xl">
-                <AdminPersonalInfoRequests />
-              </div>
-            </div>
-          </ProtectedAdminRoute>
-        }
-      />
 
       {/* Main Admin Shell */}
       <Route element={<ProtectedAdminRoute />}>

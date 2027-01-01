@@ -526,6 +526,7 @@ function UserLayout() {
                 {/* CAMPAIGN ROUTES */}
 
                 <Route path="tasks" element={<TasksPage />} />
+                <Route path="campaigns" element={<Navigate to="/app/tasks" replace />} />
 
                 <Route
                   path="tasks/:campaignId"
