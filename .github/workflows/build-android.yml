@@ -1,0 +1,83 @@
+name: Build SPL LEADX Android preview
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - android/apk-preview
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
+      - 'public/icons/spl-leadx-icon-512.png'
+
+permissions:
+  contents: read
+
+jobs:
+  build-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          gradle-version: '8.13'
+          cache-provider: basic
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Check SDK and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --version
+          test -d "$ANDROID_HOME/platforms/android-36"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          gradle -p android --no-daemon :app:assembleRelease
+      - name: Sign and verify the installable preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="${ANDROID_HOME}/build-tools/36.0.0"
+          unsigned="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$unsigned"
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          export SPL_PREVIEW_PASSWORD="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$temp/preview.p12" -storetype PKCS12 \
+            -storepass:env SPL_PREVIEW_PASSWORD -keypass:env SPL_PREVIEW_PASSWORD \
+            -alias spl_preview -keyalg RSA -keysize 3072 -validity 365 \
+            -dname "CN=SPL LEADX Preview,O=SPL LEADX" -noprompt
+          "$tools/zipalign" -f -p 4 "$unsigned" "$temp/aligned.apk"
+          mkdir -p android/outputs
+          "$tools/apksigner" sign --ks "$temp/preview.p12" --ks-key-alias spl_preview \
+            --ks-pass env:SPL_PREVIEW_PASSWORD --key-pass env:SPL_PREVIEW_PASSWORD \
+            --out android/outputs/SPL-LEADX-Preview.apk "$temp/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs android/outputs/SPL-LEADX-Preview.apk
+          "$tools/zipalign" -c -p 4 android/outputs/SPL-LEADX-Preview.apk
+          "$tools/aapt" dump badging android/outputs/SPL-LEADX-Preview.apk > "$temp/badging.txt"
+          grep -F "package: name='app.splleadx.android.preview'" "$temp/badging.txt"
+          if grep -F 'application-debuggable' "$temp/badging.txt"; then
+            echo "Unexpected debuggable APK"; exit 1
+          fi
+          cp "$temp/badging.txt" android/outputs/build-info.txt
+          printf '\nSource commit: %s\n' "$GITHUB_SHA" >> android/outputs/build-info.txt
+          (cd android/outputs && sha256sum SPL-LEADX-Preview.apk > SPL-LEADX-Preview.apk.sha256)
+      - name: Upload installable APK and verification files
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: SPL-LEADX-Android-Preview
+          path: android/outputs/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
