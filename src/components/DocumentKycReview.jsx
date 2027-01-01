@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {BadgeCheck, CheckCircle2, ChevronLeft, ChevronRight, Eye, LockKeyhole, RefreshCw, ShieldCheck, X, CircleAlert} from "lucide-react";
+import {BadgeCheck, ChevronLeft, ChevronRight, Eye, LockKeyhole, RefreshCw, ShieldCheck, X} from "lucide-react";
 import {supabase} from "../lib/supabase";
 import AccessMfaGate from "./AccessMfaGate";
 import { documentReviewError, matchesSubmittedDocument } from "../utils/accountAccess";
@@ -11,11 +11,6 @@ const fmt=v=>v?new Date(v).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:
 const filters=["pending","approved","rejected","expired","withdrawn","all"];
 const label={pending:"Awaiting review",approved:"Approved",rejected:"Rejected",expired:"Expired",withdrawn:"Withdrawn",all:"All"};
 const reasons={unclear:"Unclear images",mismatch:"Details or selfie do not match",ineligible:"Eligibility not confirmed",other:"Other review issue"};
-const checks=[
-  ["mfa_enrolled","Verified owner authenticator"],["encryption_key","Evidence encryption configured"],
-  ["retention_scheduled","Retention job scheduled (5 min)"],["retention_recent_success","Recent scheduled deletion run"],
-  ["retention_heartbeat","Cleanup heartbeat current"],["logging_safe","Sensitive logging checks passed"],
-];
 const base64Image=v=>"data:image/jpeg;base64,"+String(v||"").replace(/\s/g,"");
 
 export default function DocumentKycReview(){
@@ -54,8 +49,10 @@ export default function DocumentKycReview(){
     finally{if(live.current&&listSeq.current===id)setLoading(false);}
   }
   useEffect(()=>{close();list();},[access?.role,access?.mfa,access?.session_valid,filter,page]);
+  // Keep the readiness and evidence-capacity guards; technical diagnostics are not shown in the review queue.
+  const canEnable=Boolean(health?.can_enable&&Number.isFinite(health.retained_cases)&&Number.isFinite(health.capacity)&&health.retained_cases<health.capacity);
   async function act(action,row){
-    if(locked.current||(action==="enable"&&!health?.can_enable))return;
+    if(locked.current||(action==="enable"&&!canEnable))return;
     if(row?.own_request){setError("Your own KYC requires an independent reviewer. Self-approval is not allowed.");return;}
     if(action==="approve"&&(!attest||!matchesSubmittedDocument(row,name,tail))){setError("Transcribe the exact submitted name and PAN ending before approval. If OCR was incorrect, reject as a mismatch and ask the member to resubmit.");return;}
     if(["approve","reject","enable","disable"].includes(action)&&!window.confirm(action==="approve"?"Approve this manual document review and update the member profile name?":action==="reject"?"Reject this request and immediately revoke full image access?":action==="enable"?"Open document collection for signed-in members? The retention and MFA checks must pass.":"Pause new document submissions? Existing cases remain reviewable."))return;
@@ -85,35 +82,29 @@ export default function DocumentKycReview(){
   if(access.role!=="super_admin"||!access.session_valid)return <section className="rounded-3xl border border-white/10 bg-[#0b1c30] p-5"><h2 className="flex items-center gap-2 font-bold"><LockKeyhole size={18}/>Protected document review</h2><p className="mt-2 text-sm text-slate-300">Only an active Super Admin session can access this document workspace.</p><button className={button+" mt-3"} onClick={checkAccess}>Check access</button></section>;
   if(!access.mfa)return <AccessMfaGate onVerified={checkAccess}/>;
   const rows=queue?.cases?.slice(0,20)||[];
+  const accepting=Boolean(queue?.ready&&canEnable);
   return <section className="space-y-5 rounded-3xl border border-sky-300/20 bg-gradient-to-br from-[#0f2b43] via-[#0b1e32] to-[#071323] p-4 sm:p-6 text-slate-100">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex gap-3"><div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sky-300/10 text-sky-200"><ShieldCheck size={26}/></div><div><h2 className="text-xl font-extrabold">Secure document review</h2><p className="mt-1 text-xs leading-5 text-slate-300">Super Admin · MFA protected · evidence access audited</p></div></div>
+      <div className="flex gap-3"><div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sky-300/10 text-sky-200"><ShieldCheck size={26}/></div><div><h2 className="text-xl font-extrabold">Secure document review</h2><p className="mt-1 text-xs leading-5 text-slate-300">Manual PAN & selfie review · MFA protected</p></div></div>
       <button className={button} disabled={busy||loading} onClick={()=>{close();list();}}><RefreshCw size={15} className={loading?"animate-spin":""}/>Refresh</button>
     </div>
-    <div className="grid gap-3 sm:grid-cols-2">
-      <div className="rounded-2xl border border-white/10 bg-black/20 p-4"><p className="text-xs text-slate-400">Secure collection</p><p className={"mt-1 font-bold "+(queue?.ready?"text-emerald-200":"text-amber-200")}>{loading||!queue?"Checking…":queue.ready?"Accepting requests":queue.enabled?"Paused by readiness checks":"Disabled"}</p><button type="button" className={button+" mt-3"} disabled={busy||loading||!queue||(!queue.enabled&&(!health?.can_enable||health.retained_cases>=health.capacity))} onClick={()=>act(queue?.enabled?"disable":"enable")}>{queue?.enabled?"Pause submissions":"Enable document collection"}</button></div>
-      <div className="rounded-2xl border border-white/10 bg-black/20 p-4"><p className="text-xs text-slate-400">Last retention sweep</p><p className="mt-1 font-bold">{fmt(queue?.last_sweep)}</p><p className="mt-2 text-xs leading-5 text-slate-400">Pending cases expire after 7 days. Reviewed images are scheduled for deletion after 30 days.</p></div>
-    </div>
-    <div className="rounded-2xl border border-white/10 bg-black/20 p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h3 className="font-bold">Collection readiness</h3><p className="mt-1 text-xs text-slate-400">Uploads automatically pause if a required check fails.</p></div>
-        <span className={"rounded-full border px-3 py-1 text-xs font-bold "+(health?.can_enable?"border-emerald-300/20 bg-emerald-300/10 text-emerald-200":"border-amber-300/20 bg-amber-300/10 text-amber-200")}>{health?.can_enable?"Checks passed":health?"Checks pending":"Status unavailable"}</span>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 px-4 py-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-slate-200">New submissions</span>
+        <span role="status" className={"rounded-full border px-3 py-1 text-xs font-bold "+(accepting&&!loading?"border-emerald-300/20 bg-emerald-300/10 text-emerald-200":"border-white/10 bg-white/5 text-slate-300")}>{loading?"Checking…":!queue||(queue.enabled&&queue.ready&&!health)?"Status unavailable":accepting?"Open":queue.enabled?"Temporarily paused":"Paused"}</span>
       </div>
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        {checks.map(([key,label])=>{const ok=health?.checks?.[key]===true;return <div key={key} className="flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-xs font-medium text-slate-200">{ok?<CheckCircle2 size={16} className="shrink-0 text-emerald-300"/>:<CircleAlert size={16} className="shrink-0 text-amber-300"/>}<span>{label}</span><span className={"ml-auto shrink-0 "+(ok?"text-emerald-200":"text-amber-200")}>{ok?"Passed":health?"Pending":"—"}</span></div>;})}
-      </div>
-      <div className="mt-4 grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-2"><div><p className="text-xs text-slate-400">Latest successful scheduled run</p><p className="mt-1 text-sm font-bold">{fmt(health?.checks?.last_cron_success)}</p></div><div><p className="text-xs text-slate-400">Retained evidence capacity</p><p className="mt-1 text-sm font-bold">{health?health.retained_cases+" / "+health.capacity+" requests":"—"}</p>{health&&<div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Document evidence capacity" aria-valuemin={0} aria-valuemax={health.capacity} aria-valuenow={health.retained_cases}><div className="h-full rounded-full bg-sky-300" style={{width:Math.min(100,100*health.retained_cases/health.capacity)+"%"}}/></div>}</div></div>
+      <button type="button" className={button} disabled={busy||loading||!queue||(!queue.enabled&&!canEnable)} onClick={()=>act(queue?.enabled?"disable":"enable")}>{queue?.enabled?"Pause submissions":"Enable submissions"}</button>
+      {!loading&&queue&&!accepting&&((queue.enabled)||!canEnable)&&<p role="status" className="w-full text-xs leading-5 text-amber-200">{queue.enabled&&queue.ready&&!health?"Collection status could not be confirmed. Refresh to retry.":"New submissions are blocked by a security or storage check. Existing requests can still be reviewed."}</p>}
     </div>
-    <p className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-3 text-xs leading-5 text-amber-100">Manual review does not validate PAN with the government or establish biometric liveness. Never download, screenshot or share member images. You cannot review your own request.</p>
-    <div className="flex flex-wrap gap-2">{filters.map(f=><button type="button" key={f} aria-pressed={filter===f} className={button+(f===filter?" !border-sky-300/40 !bg-sky-300/15":"")} disabled={busy} onClick={()=>{close();setPage(0);setFilter(f);}}>{label[f]}</button>)}</div>
+    <div className="flex flex-wrap gap-2" aria-label="Filter document requests">{filters.map(f=><button type="button" key={f} aria-pressed={filter===f} className={button+(f===filter?" !border-sky-300/40 !bg-sky-300/15":"")} disabled={busy} onClick={()=>{close();setPage(0);setFilter(f);}}>{label[f]}</button>)}</div>
     {error&&<p role="alert" className="rounded-xl border border-rose-300/20 bg-rose-300/10 p-3 text-sm text-rose-200">{error}</p>}
     {notice&&<p role="status" className="rounded-xl bg-emerald-300/10 p-3 text-sm text-emerald-200">{notice}</p>}
     {evidence&&<section aria-label="Pending evidence review" className="space-y-4 rounded-2xl border border-sky-300/30 bg-slate-950/75 p-4">
-      <div className="flex justify-between gap-2"><div><h3 className="font-bold">Private evidence preview</h3><p className="text-xs text-slate-400">Automatically closes after 10 minutes or when you hide this tab.</p></div><button type="button" className={button} onClick={close} disabled={busy}><X size={17}/>Close</button></div>
+      <div className="flex justify-between gap-2"><div><h3 className="font-bold">Private evidence preview</h3><p className="text-xs text-slate-400">Do not download, screenshot or share. Closes after 10 minutes or when you hide this tab.</p></div><button type="button" className={button} onClick={close} disabled={busy}><X size={17}/>Close</button></div>
       <div className="grid gap-3 lg:grid-cols-2">{[[evidence.pan,"PAN card"],[evidence.selfie,"Camera selfie"]].map(([src,title])=><div key={title} className="rounded-xl border border-white/10 bg-black/30 p-3"><p className="mb-2 text-xs font-bold text-slate-300">{title}</p><img src={src} alt={title+" submitted for manual review"} className="max-h-[420px] w-full object-contain" draggable={false} onContextMenu={e=>e.preventDefault()}/></div>)}</div>
       <p className="text-sm text-slate-300">Review legibility, printed name, PAN and date of birth (18+); compare the face visible on the card with the camera selfie. Verify visually, not from the OCR suggestion.</p>
       <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-bold text-slate-300">Transcribe exact printed name<input className={field} value={name} maxLength={120} autoComplete="off" onChange={e=>setName(e.target.value)}/></label><label className="text-xs font-bold text-slate-300">Transcribe last 4 PAN characters<input className={field+" font-mono uppercase"} value={tail} maxLength={4} autoComplete="off" onChange={e=>setTail(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,""))}/></label></div>
-      <label className="flex gap-3 text-sm text-slate-300"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-emerald-400" checked={attest} onChange={e=>setAttest(e.target.checked)}/>I personally reviewed both images, the printed details match, and the member appears eligible (18+). I understand this is a manual review.</label>
+      <label className="flex gap-3 text-sm text-slate-300"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-emerald-400" checked={attest} onChange={e=>setAttest(e.target.checked)}/>I personally reviewed both images, the printed details match, and the member appears eligible (18+). This is manual document review, not government PAN validation or biometric verification.</label>
       <div className="space-y-2"><p className="text-xs text-slate-300">Submitted details: {evidence.info.name} · {evidence.info.pan_mask}. Compare the printed document yourself, not just the submitted suggestions.</p>
       {name.trim()&&tail.length===4&&!matchesSubmittedDocument(evidence.info,name,tail)&&<p role="status" className="text-sm text-amber-200">The transcribed name or PAN ending differs from the submission. If the submitted details are wrong, reject as a mismatch and allow correction.</p>}
       <button type="button" className={primary} disabled={busy||!attest||!matchesSubmittedDocument(evidence.info,name,tail)} onClick={()=>act("approve",evidence.info)}><BadgeCheck size={18}/>Approve & update name</button></div>
