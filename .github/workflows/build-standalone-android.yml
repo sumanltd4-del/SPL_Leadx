@@ -39,7 +39,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm ci --prefix mobile --no-audit --no-fund
-          node --test mobile/native-auth-rules.test.mjs tests/mobile-onboarding.test.mjs
+          node --test mobile/native-auth-rules.test.mjs tests/mobile-onboarding.test.mjs tests/native-profile-mobile-otp.test.mjs
       - name: Build original app as local Android assets
         env:
           VITE_SUPABASE_URL: https://iquauabpgpacfzsajkdf.supabase.co
@@ -127,7 +127,16 @@ jobs:
           sudo chmod a+rw /dev/kvm
           sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64"
           "${ANDROID_HOME}/emulator/emulator" -accel-check
-          echo no | avdmanager create avd --force -n spl-native -k "system-images;android-35;google_apis;x86_64"
+          # Use the same explicit directory for both avdmanager and emulator.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/spl-avds"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/spl-android-user"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          printf 'no\n' | avdmanager create avd --force -n spl-native -k "system-images;android-35;google_apis;x86_64" --device "pixel_6" --path "$ANDROID_AVD_HOME/spl-native.avd"
+          avdmanager list avd
+          ls -la "$ANDROID_AVD_HOME"
+          test -s "$ANDROID_AVD_HOME/spl-native.ini"
+          "${ANDROID_HOME}/emulator/emulator" -list-avds | grep -Fx spl-native
           "${ANDROID_HOME}/emulator/emulator" -avd spl-native -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader -accel on > /tmp/spl-emulator.log 2>&1 &
           ep=$!
           trap 'cat /tmp/spl-emulator.log || true; adb emu kill || true; kill "$ep" || true' EXIT
