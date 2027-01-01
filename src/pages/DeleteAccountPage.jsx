@@ -1,3 +1,4 @@
+import { EMAIL_OTP_LENGTH, isEmailOtp, normalizeEmailOtp } from "../lib/emailOtp.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -111,6 +112,7 @@ export default function DeleteAccountPage() {
       setOtpSent(true);
       setOtpCooldown(45);
       setOtpAttempts(0);
+      setOtpInput("");
       setStatusMsg(
         `Verification code sent to ${maskEmailAddress(activeEmail)}.`
       );
@@ -132,8 +134,8 @@ export default function DeleteAccountPage() {
     }
 
     const cleanOtp = otpInput.trim();
-    if (!/^\d{6,8}$/.test(cleanOtp)) {
-      setErrorMsg("Please enter a valid numeric verification OTP.");
+    if (!isEmailOtp(cleanOtp)) {
+      setErrorMsg("Please enter a valid six-digit verification code.");
       return;
     }
 
@@ -461,22 +463,23 @@ export default function DeleteAccountPage() {
             {otpSent && (
               <form onSubmit={handleVerifyIdentityOtp} className="space-y-3 pt-2">
                 <label className="block text-xs font-bold text-slate-300">
-                  Enter Verification OTP
+                  Enter 6-digit Verification Code
                 </label>
                 <input
                   type="text"
                   inputMode="numeric"
-                  maxLength={8}
+                  autoComplete="one-time-code"
+                  maxLength={EMAIL_OTP_LENGTH}
                   value={otpInput}
-                  onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 8))}
-                  placeholder="Enter OTP code"
+                  onChange={(e) => setOtpInput(normalizeEmailOtp(e.target.value))}
+                  placeholder="Enter 6-digit code"
                   className="w-full max-w-xs rounded-xl border border-sky-400/25 bg-[#040d1d] px-4 py-3 font-mono text-sm tracking-[0.25em] text-white outline-none focus:border-emerald-400"
                   required
                 />
                 <div>
                   <button
                     type="submit"
-                    disabled={busy}
+                    disabled={busy || !isEmailOtp(otpInput)}
                     className="rounded-xl bg-emerald-400 px-5 py-2.5 text-xs font-black text-slate-950 disabled:opacity-60"
                   >
                     {busy ? "Verifying..." : "Verify & Continue"}

@@ -1,3 +1,4 @@
+import { EMAIL_OTP_LENGTH, isEmailOtp } from "../lib/emailOtp.js";
 import {useEffect,useRef,useState} from "react";
 import {Link,useNavigate,useSearchParams} from "react-router-dom";
 import {BadgeCheck,CheckCircle2,Fingerprint,Mail,MapPin,MessageSquare,ShieldCheck,Smartphone,UserRound,PartyPopper} from "lucide-react";
@@ -11,7 +12,7 @@ const steps=[
  ["Verify your mobile","Enter the code delivered by SMS.",MessageSquare],
  ["What’s your full name?","Enter your legal name exactly as shown on your PAN or identity card. KYC is a separate process.",UserRound],
  ["Your email address","Your email helps protect your account and recover access on a new device.",Mail],
- ["Verify your email","Enter the verification code from SPL LEADX in your inbox.",Mail],
+ ["Verify your email","Enter the six-digit verification code from SPL LEADX in your inbox.",Mail],
  ["Create your login PIN","Choose a private six-digit PIN for this trusted device.",Fingerprint],
  ["Welcome to SPL LEADX","Your account setup is complete. You’re ready to explore your partner dashboard.",PartyPopper]
 ];
@@ -45,7 +46,7 @@ export default function RegisterPage(){
   await onboarding("send_phone",{secret:nextSecret,mobile});
   secret.current=nextSecret;PO("");go(2);
  });
- const resendEmail=()=>run(async()=>{const {error}=await supabase.auth.resend({type:"signup",email:email.trim().toLowerCase()});if(error)throw Error("Unable to resend yet. Check your inbox and try later.");NoticeSet("Verification email requested again.");});
+ const resendEmail=()=>run(async()=>{const {error}=await supabase.auth.resend({type:"signup",email:email.trim().toLowerCase()});if(error)throw Error("Unable to resend yet. Check your inbox and try later.");EO("");NoticeSet("New six-digit verification code requested.");});
  async function submit(event){
   event.preventDefault();
   if(step===0)return go(1);
@@ -59,7 +60,7 @@ export default function RegisterPage(){
     revisions.current={terms:termsRev,privacy:privacyRev};secret.current=null;go(5);
    }else if(step===5){
     if(!mailVerified){
-     if(!/^\d{6,8}$/.test(emailOtp))throw Error("Enter the verification code from your email.");
+     if(!isEmailOtp(emailOtp))throw Error("Enter the six-digit code from your email. Request a new code if needed.");
      const {data,error}=await supabase.auth.verifyOtp({email:email.trim().toLowerCase(),token:emailOtp,type:"signup"});
      if(error||!data?.session||!data.user?.email_confirmed_at)throw Error("Email code could not be verified. Try again.");
      MailVerified(true);EO("");
@@ -90,7 +91,7 @@ export default function RegisterPage(){
  {step===3&&<><div className="flex items-center gap-2 text-sm font-semibold text-emerald-300"><BadgeCheck size={20}/> Mobile verified</div><label className="block text-sm font-semibold text-slate-300">Legal full name<input className={inputClass+" mt-2"} value={name} onChange={e=>N(e.target.value)} autoComplete="name" maxLength={120} placeholder="As printed on your ID" required/></label><Primary>Continue</Primary></>}
  {step===4&&<><label className="block text-sm font-semibold text-slate-300">Email address<input type="email" className={inputClass+" mt-2"} value={email} onChange={e=>E(e.target.value)} autoComplete="email" maxLength={254} placeholder="name@example.com" required/></label><label className="block text-sm font-semibold text-slate-300">Referral code <span className="text-xs text-slate-500">(optional)</span><input className={inputClass+" mt-2"} value={referral} onChange={e=>R(e.target.value.toUpperCase())} maxLength={40} placeholder="Enter referral code"/></label>
  <div className="space-y-3 rounded-2xl border border-slate-700/80 p-4 text-sm leading-5"><label className="flex items-start gap-3"><input type="checkbox" checked={adult} onChange={e=>A(e.target.checked)} required className="mt-1 accent-emerald-400"/><span>I confirm I am 18 or older.</span></label><label className="flex items-start gap-3"><input type="checkbox" checked={terms} onChange={e=>T(e.target.checked)} disabled={!termsRev} required className="mt-1 accent-emerald-400"/><span>I agree to the <Link className="text-emerald-300 underline" target="_blank" to={"/legal/terms?revision="+termsRev}>Terms & Conditions</Link>.</span></label><label className="flex items-start gap-3"><input type="checkbox" checked={privacy} onChange={e=>V(e.target.checked)} disabled={!privacyRev} required className="mt-1 accent-emerald-400"/><span>I acknowledge the <Link className="text-emerald-300 underline" target="_blank" to={"/legal/privacy?revision="+privacyRev}>Privacy Policy</Link>.</span></label>{policy.error&&<button type="button" onClick={policy.refresh} className="text-amber-300">Reload policies</button>}</div><Primary busy={busy} disabled={!adult||!terms||!privacy||!termsRev||!privacyRev}>Send email OTP</Primary></>}
- {step===5&&<><div className="break-all rounded-xl bg-emerald-400/[.06] p-3 text-sm text-emerald-200">{email}</div>{!mailVerified&&<CodeField value={emailOtp} onChange={EO} length={8} label="Email verification code"/>}<Primary busy={busy} disabled={!mailVerified&&emailOtp.length<6}>{mailVerified?"Confirm account setup":"Verify email"}</Primary>{!mailVerified&&<button type="button" className={secondary+" w-full"} disabled={busy} onClick={resendEmail}>Resend email</button>}</>}
+ {step===5&&<><div className="break-all rounded-xl bg-emerald-400/[.06] p-3 text-sm text-emerald-200">{email}</div>{!mailVerified&&<CodeField value={emailOtp} onChange={EO} length={EMAIL_OTP_LENGTH} label="6-digit email verification code"/>}<Primary busy={busy} disabled={!mailVerified&&!isEmailOtp(emailOtp)}>{mailVerified?"Confirm account setup":"Verify email"}</Primary>{!mailVerified&&<button type="button" className={secondary+" w-full"} disabled={busy} onClick={resendEmail}>Resend email</button>}</>}
  {step===6&&<><div className="flex gap-3 text-sm text-emerald-300"><BadgeCheck size={19}/> Mobile & email verified</div><CodeField name="pin" pin value={pin} onChange={P} label="New PIN"/><CodeField name="confirm-pin" pin value={confirm} onChange={C} label="Confirm PIN"/><p className="text-xs leading-5 text-slate-400">Avoid common patterns like 123456. On a new device, you’ll verify your account again. Never share your PIN.</p><Primary busy={busy} disabled={pin.length!==6||confirm.length!==6}>Create secure PIN</Primary></>}
  {step===7&&ready&&<><div className="rounded-3xl border border-amber-200/35 bg-gradient-to-br from-amber-300/[.16] via-[#142831] to-[#081721] p-6 shadow-xl"><p className="mb-3 text-xs font-bold tracking-[.18em] text-amber-200">SPL LEADX MEMBER</p><h2 className="break-words text-2xl font-bold text-white">{name}</h2><div className="mt-5 space-y-2 text-sm text-emerald-200">{["Mobile verified","Email verified","Secure PIN enabled"].map(v=><div key={v} className="flex items-center gap-2"><CheckCircle2 size={17}/>{v}</div>)}</div></div><Primary type="button" onClick={()=>navigate("/app",{replace:true})}>Open my dashboard</Primary></>}
  </form></AuthFlow>;
