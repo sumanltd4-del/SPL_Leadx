@@ -113,8 +113,6 @@ export async function fetchMyAddress() {
       post_office,
       pin_code,
       verification_status,
-      verification_note,
-      verification_method,
       verified_at,
       submitted_at,
       updated_at
@@ -132,10 +130,20 @@ export async function fetchMyAddress() {
     return null;
   }
 
-  const [states, districts] =
+  // Restricted reviewer fields are not part of the member's table grants.
+  // Only an allow-listed correction reason may be returned by the self RPC.
+  const reasonPromise = ["verification_required", "rejected"].includes(data.verification_status)
+    ? client.rpc("spl_my_address_reason").then(({ data: reason, error }) =>
+        !error && ["incomplete", "mismatch", "evidence_required", "unverifiable"].includes(reason)
+          ? reason : null
+      ).catch(() => null)
+    : Promise.resolve(null);
+
+  const [states, districts, verificationNote] =
     await Promise.all([
       fetchIndiaStates(),
       fetchIndiaDistricts(data.state_code),
+      reasonPromise,
     ]);
 
   const state = states.find(
@@ -150,6 +158,7 @@ export async function fetchMyAddress() {
 
   return {
     ...data,
+    verification_note: verificationNote,
 
     state_name:
       state?.state_name || "Unavailable",
