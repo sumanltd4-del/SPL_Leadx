@@ -1,0 +1,153 @@
+name: Build SPL LEADX standalone Android preview
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - android/standalone-native
+    paths:
+      - 'mobile/**'
+      - 'src/**'
+      - 'vite.config.js'
+      - '.github/workflows/build-standalone-android.yml'
+      - 'public/**'
+      - 'package*.json'
+permissions:
+  contents: read
+jobs:
+  build-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - name: Install locked web and mobile dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --prefix mobile --no-audit --no-fund
+          node --test mobile/native-auth-rules.test.mjs
+      - name: Build original app as local Android assets
+        env:
+          VITE_SUPABASE_URL: https://iquauabpgpacfzsajkdf.supabase.co
+          # Publishable frontend key only. Never use the service role or secret key here.
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_RXa9MgYOgpUBGcWjfcx_fQ_78uMK2XH
+        run: |
+          npm run prepare:ocr
+          npx vite build --mode android
+          test -s dist/index.html
+          grep -F 'Content-Security-Policy' dist/index.html
+          test -d dist/assets
+      - name: Generate Capacitor Android platform and apply native overlay
+        working-directory: mobile
+        run: |
+          npx cap add android
+          node prepare-android.mjs
+          test -s android/app/src/main/assets/public/index.html
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          gradle-version: '8.14.3'
+          cache-provider: basic
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Compile native release
+        run: gradle -p mobile/android --no-daemon :app:assembleRelease
+      - name: Sign and inspect standalone preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="${ANDROID_HOME}/build-tools/36.0.0"
+          unsigned="mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$unsigned"
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          export SPL_PREVIEW_PASSWORD="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$temp/preview.p12" -storetype PKCS12 \
+            -storepass:env SPL_PREVIEW_PASSWORD -keypass:env SPL_PREVIEW_PASSWORD \
+            -alias spl_native_preview -keyalg RSA -keysize 3072 -validity 365 \
+            -dname "CN=SPL LEADX Native Preview,O=SPL LEADX" -noprompt
+          "$tools/zipalign" -f -p 4 "$unsigned" "$temp/aligned.apk"
+          mkdir -p mobile/outputs
+          apk="mobile/outputs/SPL-LEADX-Native-Preview.apk"
+          "$tools/apksigner" sign --ks "$temp/preview.p12" --ks-key-alias spl_native_preview \
+            --ks-pass env:SPL_PREVIEW_PASSWORD --key-pass env:SPL_PREVIEW_PASSWORD --out "$apk" "$temp/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/zipalign" -c -p 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > mobile/outputs/build-info.txt
+          grep -F "package: name='app.splleadx.android.nativepreview'" mobile/outputs/build-info.txt
+          grep -F "launchable-activity: name='app.splleadx.android.nativepreview.MainActivity'" mobile/outputs/build-info.txt
+          ! grep -F "application-debuggable" mobile/outputs/build-info.txt
+          python - <<'PY'
+          import json, zipfile
+          with zipfile.ZipFile("mobile/outputs/SPL-LEADX-Native-Preview.apk") as apk:
+              assert apk.testzip() is None
+              names=apk.namelist()
+              assert "assets/public/index.html" in names
+              assert any(k.startswith("assets/public/assets/") and k.endswith(".js") for k in names)
+              config=json.loads(apk.read("assets/capacitor.config.json"))
+              assert config.get("server",{}).get("url") is None
+              assert config.get("server",{}).get("androidScheme")=="https"
+              assert "Content-Security-Policy" in apk.read("assets/public/index.html").decode()
+              print("Local bundled SPA assets and native configuration verified.")
+          PY
+          printf '\nSource commit: %s\n' "$GITHUB_SHA" >> mobile/outputs/build-info.txt
+          (cd mobile/outputs && sha256sum SPL-LEADX-Native-Preview.apk > SPL-LEADX-Native-Preview.apk.sha256)
+      - name: Upload installable standalone APK
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: SPL-LEADX-Standalone-Android-Preview
+          path: mobile/outputs/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+      - name: Android emulator native startup smoke
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64"
+          "${ANDROID_HOME}/emulator/emulator" -accel-check
+          echo no | avdmanager create avd --force -n spl-native -k "system-images;android-35;google_apis;x86_64"
+          "${ANDROID_HOME}/emulator/emulator" -avd spl-native -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader -accel on > /tmp/spl-emulator.log 2>&1 &
+          ep=$!
+          trap 'cat /tmp/spl-emulator.log || true; adb emu kill || true; kill "$ep" || true' EXIT
+          for i in $(seq 1 80); do
+            kill -0 "$ep" || { echo "Emulator process exited before boot"; exit 1; }
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb install mobile/outputs/SPL-LEADX-Native-Preview.apk
+          adb logcat -c
+          adb shell am start -W -n app.splleadx.android.nativepreview/app.splleadx.android.nativepreview.MainActivity | tee /tmp/spl-start.txt
+          grep -F "Status: ok" /tmp/spl-start.txt
+          sleep 10
+          adb logcat -d -s AndroidRuntime:E > /tmp/spl-runtime.txt
+          if grep -F "Process: app.splleadx.android.nativepreview" /tmp/spl-runtime.txt; then cat /tmp/spl-runtime.txt; exit 1; fi
+          adb shell pidof app.splleadx.android.nativepreview
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F 'app.splleadx.android.nativepreview'
+          adb shell uiautomator dump /sdcard/spl-window.xml
+          adb shell cat /sdcard/spl-window.xml > /tmp/spl-window.xml
+          grep -Fi "Welcome to SPL LEADX" /tmp/spl-window.xml
+          echo "Native app installed, stayed in its own Android activity, and rendered welcome screen."
+

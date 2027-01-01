@@ -1,3 +1,4 @@
+import { authRedirectUrl } from "@spl-platform";
 import { EMAIL_OTP_LENGTH, isEmailOtp } from "../lib/emailOtp.js";
 import {useEffect,useRef,useState} from "react";
 import {Link,useNavigate} from "react-router-dom";
@@ -23,7 +24,7 @@ export default function LoginPage(){
    if(mode==="pin"){await signInDevice(pin);P("");navigate("/app",{replace:true});}
    else if(mode==="email"){
     const status=await onboarding("status");if(!status.login)throw Error("Sign-in is temporarily unavailable.");
-    const {error}=await supabase.auth.signInWithOtp({email:email.trim().toLowerCase(),options:{shouldCreateUser:false,emailRedirectTo:window.location.origin+"/login"}});
+    const {error}=await supabase.auth.signInWithOtp({email:email.trim().toLowerCase(),options:{shouldCreateUser:false,emailRedirectTo:authRedirectUrl("/login")}});
     if(error)throw Error("Unable to request a code. Check your registered email and try later.");
     switchTo("verify");
    }else if(mode==="verify"){
@@ -56,8 +57,9 @@ export default function LoginPage(){
  {(mode==="email"||mode==="password")&&<label className="block text-sm font-semibold text-slate-300">Registered email<input type="email" value={email} onChange={e=>E(e.target.value)} autoComplete="email" className={inputClass+" mt-2"} required placeholder="name@example.com"/></label>}
  {mode==="email"&&<><Primary busy={busy}>Send sign-in code</Primary><button type="button" className={secondary+" w-full"} disabled={busy} onClick={()=>switchTo("password")}>Use existing password</button><button type="button" className={secondary+" w-full"} disabled={busy} onClick={()=>run(async()=>{const {error}=await loginWithGoogle();if(error)throw error;})}>Continue with Google (existing account)</button></>}
  {mode==="password"&&<><label className="block text-sm font-semibold text-slate-300">Password<input type="password" value={password} onChange={e=>W(e.target.value)} autoComplete="current-password" className={inputClass+" mt-2"} required/></label><Primary busy={busy}>Sign in</Primary><Link to="/forgot-password" className="block text-center text-sm text-emerald-300">Forgot your password?</Link></>}
- {mode==="verify"&&<><p className="break-all rounded-xl bg-emerald-400/[.06] p-3 text-sm text-emerald-300">{email}</p><CodeField label="6-digit email code" value={code} onChange={C} length={EMAIL_OTP_LENGTH}/><Primary busy={busy} disabled={!isEmailOtp(code)}>Verify account</Primary><button type="button" className={secondary+" w-full"} onClick={()=>run(async()=>{const {error}=await supabase.auth.signInWithOtp({email:email.trim().toLowerCase(),options:{shouldCreateUser:false,emailRedirectTo:window.location.origin+"/login"}});if(error)throw Error("Could not resend yet. Try later.");C("");Info("New six-digit code requested.");})} disabled={busy}>Resend email</button></>}
+ {mode==="verify"&&<><p className="break-all rounded-xl bg-emerald-400/[.06] p-3 text-sm text-emerald-300">{email}</p><CodeField label="6-digit email code" value={code} onChange={C} length={EMAIL_OTP_LENGTH}/><Primary busy={busy} disabled={!isEmailOtp(code)}>Verify account</Primary><button type="button" className={secondary+" w-full"} onClick={()=>run(async()=>{const {error}=await supabase.auth.signInWithOtp({email:email.trim().toLowerCase(),options:{shouldCreateUser:false,emailRedirectTo:authRedirectUrl("/login")}});if(error)throw Error("Could not resend yet. Try later.");C("");Info("New six-digit code requested.");})} disabled={busy}>Resend email</button></>}
  {mode==="enroll"&&<><CodeField name="pin" label="6-digit PIN" value={pin} onChange={P} pin/><CodeField name="confirm-pin" label="Confirm PIN" value={confirm} onChange={F} pin/><Primary busy={busy} disabled={pin.length!==6||confirm.length!==6}>Enable PIN sign-in</Primary><button type="button" className={secondary+" w-full"} onClick={()=>navigate("/app",{replace:true})}>Continue without device PIN</button><Link to="/app/security" className="block text-center text-sm text-emerald-300">Forgot existing Security PIN? Manage it securely</Link></>}
  {mode==="active"&&<><Primary type="button" onClick={()=>navigate("/app",{replace:true})}>Open dashboard</Primary><Link to="/app/security" className={secondary}>Manage security</Link></>}
  </form></AuthFlow>;
 }
+

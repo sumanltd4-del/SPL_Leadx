@@ -1,5 +1,6 @@
 
 import { createClient } from "@supabase/supabase-js";
+import { isNative, authStorage } from "@spl-platform";
 
 // Supabase Project URL
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "";
@@ -25,10 +26,12 @@ export const supabase = isSupabaseConfigured
       auth: {
         autoRefreshToken: true,
         persistSession: true,
-        detectSessionInUrl: true,
+        detectSessionInUrl: !isNative,
+        ...(authStorage ? { storage: authStorage } : {}),
         flowType: "pkce"
       }
     })
   : null;
 
 export default supabase;
+

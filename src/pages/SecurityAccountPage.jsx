@@ -1,3 +1,4 @@
+import { isNative, authRedirectUrl, markNativeAuthPending } from "@spl-platform";
 import { EMAIL_OTP_LENGTH, isEmailOtp, normalizeEmailOtp } from "../lib/emailOtp.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -406,10 +407,8 @@ export default function SecurityAccountPage() {
 
     setPwBusy(true);
     try {
-      const redirectTo =
-        typeof window !== "undefined"
-          ? `${window.location.origin}/login`
-          : undefined;
+      if (isNative) markNativeAuthPending("/reset-password");
+      const redirectTo = authRedirectUrl(isNative ? "/reset-password" : "/login");
 
       await supabase.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
 
@@ -1414,3 +1413,4 @@ export default function SecurityAccountPage() {
     </main>
   );
 }
+

@@ -1,0 +1,17 @@
+{
+  "appId": "app.splleadx.android.nativepreview",
+  "appName": "SPL LEADX",
+  "webDir": "../dist",
+  "backgroundColor": "#080B14",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false,
+    "captureInput": false
+  },
+  "loggingBehavior": "none"
+}

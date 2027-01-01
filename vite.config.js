@@ -1,5 +1,6 @@
 
 import { defineConfig } from "vite";
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -16,7 +17,7 @@ const usePreviewPair =
   /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(previewUrl || "") &&
   previewKey?.startsWith("sb_publishable_");
 
-export default defineConfig({
+export default defineConfig(({mode}) => ({
   define: usePreviewPair
     ? {
         "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(previewUrl),
@@ -26,7 +27,11 @@ export default defineConfig({
 
   plugins: [
     react(),
-    tailwindcss()
+    tailwindcss(),
+    ...(mode === "android" ? [{
+      name: "spl-android-content-security",
+      transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: "default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: wss:; worker-src 'self' blob:; media-src 'self' blob: data: https:; object-src 'none'; base-uri 'self'; form-action 'self'" }, injectTo: "head-prepend" }]
+    }] : [])
   ],
 
   server: {
@@ -47,7 +52,8 @@ export default defineConfig({
 
   resolve: {
     alias: {
+      "@spl-platform": fileURLToPath(new URL(mode === "android" ? "./mobile/platform-native.js" : "./src/lib/platform.web.js", import.meta.url)),
       "@": "/src"
     }
   }
-});
+}));
