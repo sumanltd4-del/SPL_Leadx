@@ -13,7 +13,7 @@ android {
         minSdk 24
         targetSdk 36
         versionCode (providers.environmentVariable("GITHUB_RUN_NUMBER").orElse("1").get().toInteger())
-        versionName "1.0.0-preview"
+        versionName "1.0.1-preview"
     }
 
     sourceSets {
@@ -44,5 +44,5 @@ tasks.named("preBuild").configure {
 }
 
 dependencies {
-    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+    implementation 'androidx.browser:browser:1.10.0'
 }

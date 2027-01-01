@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - android/apk-preview
+      - android/startup-recovery
     paths:
       - 'android/**'
       - '.github/workflows/build-android.yml'
@@ -15,7 +16,7 @@ permissions:
 jobs:
   build-preview:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout project
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -67,6 +68,7 @@ jobs:
           "$tools/zipalign" -c -p 4 android/outputs/SPL-LEADX-Preview.apk
           "$tools/aapt" dump badging android/outputs/SPL-LEADX-Preview.apk > "$temp/badging.txt"
           grep -F "package: name='app.splleadx.android.preview'" "$temp/badging.txt"
+          grep -F "launchable-activity: name='app.splleadx.android.PreviewLauncherActivity'" "$temp/badging.txt"
           if grep -F 'application-debuggable' "$temp/badging.txt"; then
             echo "Unexpected debuggable APK"; exit 1
           fi
@@ -81,3 +83,32 @@ jobs:
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
+
+      - name: Android emulator startup smoke test
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd --force -n spl-startup -k "system-images;android-35;google_apis;x86_64"
+          "${ANDROID_HOME}/emulator/emulator" -avd spl-startup -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/spl-emulator.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 240 adb wait-for-device
+          timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb install android/outputs/SPL-LEADX-Preview.apk
+          adb logcat -c
+          adb shell am start -W -n app.splleadx.android.preview/app.splleadx.android.PreviewLauncherActivity | tee /tmp/spl-start.txt
+          grep -F 'Status: ok' /tmp/spl-start.txt
+          sleep 8
+          adb logcat -d -s AndroidRuntime:E > /tmp/spl-runtime.txt
+          if grep -F 'Process: app.splleadx.android.preview' /tmp/spl-runtime.txt; then
+            cat /tmp/spl-runtime.txt
+            exit 1
+          fi
+          adb shell pidof app.splleadx.android.preview
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true
+          echo 'Startup activity installed and launched without observed SPL LEADX fatal crash.'
+
