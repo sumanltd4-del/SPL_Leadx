@@ -1,3 +1,4 @@
+import { EMAIL_OTP_LENGTH, isEmailOtp, normalizeEmailOtp } from "../lib/emailOtp.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -226,6 +227,7 @@ export default function SecurityAccountPage() {
 
       setOtpCooldown(45);
       setOtpAttempts(0);
+      setPinOtp("");
       setForgotStep("verify");
       setPinSuccess(
         `Verification code sent to ${maskEmailAddress(activeEmail)}. Valid for a limited time.`
@@ -248,8 +250,8 @@ export default function SecurityAccountPage() {
     }
 
     const cleanOtp = pinOtp.trim();
-    if (!/^\d{6,8}$/.test(cleanOtp)) {
-      setPinError("Please enter the numeric verification OTP sent to your email.");
+    if (!isEmailOtp(cleanOtp)) {
+      setPinError("Please enter the six-digit verification code sent to your email.");
       return;
     }
 
@@ -1077,22 +1079,23 @@ export default function SecurityAccountPage() {
                 {forgotStep === "verify" && (
                   <form onSubmit={handleVerifyForgotPinOtp} className="space-y-3">
                     <label className="block text-xs font-bold text-slate-300">
-                      Enter Email Verification Code
+                      Enter 6-digit Email Verification Code
                     </label>
                     <input
                       type="text"
                       inputMode="numeric"
-                      maxLength={8}
+                      autoComplete="one-time-code"
+                      maxLength={EMAIL_OTP_LENGTH}
                       value={pinOtp}
-                      onChange={(e) => setPinOtp(e.target.value.replace(/\D/g, "").slice(0, 8))}
-                      placeholder="Enter OTP code"
+                      onChange={(e) => setPinOtp(normalizeEmailOtp(e.target.value))}
+                      placeholder="Enter 6-digit code"
                       className="w-full rounded-xl border border-sky-400/25 bg-[#040d1d] px-4 py-3 font-mono text-base tracking-[0.25em] text-white outline-none focus:border-emerald-400"
                       required
                     />
                     <div className="flex gap-2">
                       <button
                         type="submit"
-                        disabled={pinBusy}
+                        disabled={pinBusy || !isEmailOtp(pinOtp)}
                         className="flex-1 rounded-xl bg-emerald-400 py-3 text-xs font-black text-slate-950 disabled:opacity-60"
                       >
                         {pinBusy ? "Verifying..." : "Verify OTP"}

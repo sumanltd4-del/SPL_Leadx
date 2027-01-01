@@ -1,3 +1,4 @@
+import { EMAIL_OTP_LENGTH, isEmailOtp, normalizeEmailOtp } from "../lib/emailOtp.js";
 
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -42,8 +43,8 @@ export default function VerifyEmailPage() {
       return;
     }
 
-    if (!/^\d{8}$/.test(cleanOtp)) {
-      setError("Please enter the valid 8-digit OTP.");
+    if (!isEmailOtp(cleanOtp)) {
+      setError("Please enter the valid 6-digit OTP.");
       return;
     }
 
@@ -142,7 +143,7 @@ export default function VerifyEmailPage() {
             <p className="text-sm text-slate-400 mt-3 leading-6">
               {verified
                 ? "Your email verification is complete. You can now continue to login."
-                : "Enter the 8-digit verification code sent to your registered email address."}
+                : "Enter the 6-digit verification code sent to your registered email address."}
             </p>
           </div>
 
@@ -190,7 +191,7 @@ export default function VerifyEmailPage() {
 
               <div>
                 <label className="text-sm text-slate-300 mb-2 block">
-                  8-Digit Email OTP
+                  6-Digit Email OTP
                 </label>
 
                 <div className="relative">
@@ -202,14 +203,14 @@ export default function VerifyEmailPage() {
                     type="text"
                     inputMode="numeric"
                     autoComplete="one-time-code"
-                    maxLength={8}
+                    maxLength={EMAIL_OTP_LENGTH}
                     value={otp}
                     onChange={(e) =>
                       setOtp(
-                        e.target.value.replace(/\D/g, "").slice(0, 8)
+                        normalizeEmailOtp(e.target.value)
                       )
                     }
-                    placeholder="Enter 8-digit OTP"
+                    placeholder="Enter 6-digit OTP"
                     required
                     className="w-full rounded-xl border border-white/10 bg-[#080F1C] py-4 pl-11 pr-4 text-center text-xl font-bold tracking-[0.35em] outline-none focus:border-amber-400"
                   />
@@ -230,7 +231,7 @@ export default function VerifyEmailPage() {
 
               <button
                 type="submit"
-                disabled={loading || otp.length !== 8}
+                disabled={loading || !isEmailOtp(otp)}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-300 to-yellow-500 py-3.5 font-bold text-[#111827] disabled:opacity-60"
               >
                 {loading ? (

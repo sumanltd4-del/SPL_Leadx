@@ -1,3 +1,4 @@
+import { isEmailOtp } from "../lib/emailOtp.js";
 
 import {
   createContext,
@@ -656,7 +657,7 @@ export function AuthProvider({ children }) {
     [checkConfiguration]
   );
 
-  // Verify 8-digit email OTP.
+  // Verify six-digit email OTP.
   const verifyEmailOtp = useCallback(
     async (email, token) => {
       const config = checkConfiguration();
@@ -669,12 +670,12 @@ export function AuthProvider({ children }) {
 
       if (
         !email?.trim() ||
-        !/^\d{8}$/.test(cleanToken)
+        !isEmailOtp(cleanToken)
       ) {
         return {
           data: null,
           error: new Error(
-            "Please enter a valid 8-digit verification code."
+            "Please enter a valid six-digit verification code."
           ),
         };
       }
