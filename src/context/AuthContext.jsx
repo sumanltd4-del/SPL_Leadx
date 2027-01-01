@@ -14,7 +14,6 @@ import {
 } from "../lib/supabase";
 
 const AuthContext = createContext(null);
-const PIN_CACHE_PREFIX = "spl_leadx_pin_hash_v1:";
 const STATUS_CHECK_INTERVAL = 30000;
 
 const getRedirectUrl = (path = "") => {
@@ -141,69 +140,6 @@ async function recordLoginHistory(activeSession) {
       "SPL LEADX Login Tracking Error:",
       error
     );
-  }
-}
-
-export async function hashSixDigitPin(
-  pin,
-  salt = "spl_leadx_v1"
-) {
-  const cleanPin = String(pin || "").trim();
-  const payload = `${salt}:${cleanPin}`;
-
-  if (
-    typeof window !== "undefined" &&
-    window.crypto?.subtle
-  ) {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(payload);
-
-    const hashBuffer = await window.crypto.subtle.digest(
-      "SHA-256",
-      data
-    );
-
-    return Array.from(new Uint8Array(hashBuffer))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-
-  let hash = 0;
-
-  for (let i = 0; i < payload.length; i += 1) {
-    hash = (hash << 5) - hash + payload.charCodeAt(i);
-    hash |= 0;
-  }
-
-  return `fallback_${Math.abs(hash)}`;
-}
-
-function savePinHashLocally(email, hash) {
-  if (
-    typeof window === "undefined" ||
-    !email ||
-    !hash
-  ) return;
-
-  try {
-    window.localStorage.setItem(
-      `${PIN_CACHE_PREFIX}${email.trim().toLowerCase()}`,
-      hash
-    );
-  } catch {
-    // Ignore storage errors.
-  }
-}
-
-function getLocalPinHash(email) {
-  if (typeof window === "undefined" || !email) return null;
-
-  try {
-    return window.localStorage.getItem(
-      `${PIN_CACHE_PREFIX}${email.trim().toLowerCase()}`
-    );
-  } catch {
-    return null;
   }
 }
 
@@ -484,15 +420,6 @@ export function AuthProvider({ children }) {
 
         currentUserIdRef.current = currentUser?.id ?? null;
 
-        if (
-          currentUser?.email &&
-          currentUser?.user_metadata?.pin_hash
-        ) {
-          savePinHashLocally(
-            currentUser.email,
-            currentUser.user_metadata.pin_hash
-          );
-        }
 
         if (currentUser) {
           const statusResult = await enforceAccountStatus(
@@ -543,15 +470,6 @@ export function AuthProvider({ children }) {
         setSession(currentSession);
         setUser(currentUser);
 
-        if (
-          currentUser?.email &&
-          currentUser?.user_metadata?.pin_hash
-        ) {
-          savePinHashLocally(
-            currentUser.email,
-            currentUser.user_metadata.pin_hash
-          );
-        }
 
         if (currentUser) {
           currentUserIdRef.current = currentUser.id;
@@ -937,175 +855,6 @@ export function AuthProvider({ children }) {
     }
   }, [checkConfiguration]);
 
-  // Set or update the six-digit PIN.
-  const setSixDigitPin = useCallback(
-    async (pin, targetEmail = "") => {
-      const config = checkConfiguration();
-
-      if (!config.configured) {
-        return { data: null, error: config.error };
-      }
-
-      const cleanPin = String(pin || "").trim();
-
-      if (!/^\d{6}$/.test(cleanPin)) {
-        return {
-          data: null,
-          error: new Error("PIN must be exactly 6 digits."),
-        };
-      }
-
-      const effectiveEmail = (
-        targetEmail ||
-        user?.email ||
-        ""
-      ).trim().toLowerCase();
-
-      try {
-        const pinHash = await hashSixDigitPin(
-          cleanPin,
-          "spl_leadx_pin_v1"
-        );
-
-        if (effectiveEmail) {
-          savePinHashLocally(effectiveEmail, pinHash);
-        }
-
-        const { data, error } = await supabase.auth.updateUser({
-          data: {
-            pin_hash: pinHash,
-            pin_set: true,
-          },
-        });
-
-        if (!error && data?.user) {
-          setUser(data.user);
-
-          if (data.user.email) {
-            savePinHashLocally(data.user.email, pinHash);
-          }
-        }
-
-        return { data, error };
-      } catch (error) {
-        return { data: null, error };
-      }
-    },
-    [checkConfiguration, user?.email]
-  );
-
-  // PIN login. PIN alone does not create a new auth session.
-  const loginWithPin = useCallback(
-    async (email, pin) => {
-      const config = checkConfiguration();
-
-      if (!config.configured) {
-        return { data: null, error: config.error };
-      }
-
-      const cleanEmail = String(email || "")
-        .trim()
-        .toLowerCase();
-
-      const cleanPin = String(pin || "").trim();
-
-      if (
-        !cleanEmail ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
-      ) {
-        return {
-          data: null,
-          error: new Error(
-            "Please enter a valid registered email address."
-          ),
-        };
-      }
-
-      if (!/^\d{6}$/.test(cleanPin)) {
-        return {
-          data: null,
-          error: new Error("Please enter your 6-digit PIN."),
-        };
-      }
-
-      try {
-        const enteredHash = await hashSixDigitPin(
-          cleanPin,
-          "spl_leadx_pin_v1"
-        );
-
-        const localHash = getLocalPinHash(cleanEmail);
-
-        if (user?.email?.toLowerCase() === cleanEmail) {
-          const metaHash =
-            user?.user_metadata?.pin_hash || localHash;
-
-          if (!metaHash) {
-            return {
-              data: null,
-              error: new Error(
-                "6-Digit PIN is not set for this account yet. Please sign in with your password."
-              ),
-            };
-          }
-
-          if (metaHash !== enteredHash) {
-            return {
-              data: null,
-              error: new Error(
-                "Incorrect 6-Digit PIN. Please try again."
-              ),
-            };
-          }
-
-          const statusResult = await enforceAccountStatus(user.id);
-
-          if (!statusResult.allowed) {
-            return { data: null, error: statusResult.error };
-          }
-
-          return {
-            data: { user, session },
-            error: null,
-          };
-        }
-
-        if (!localHash) {
-          return {
-            data: null,
-            error: new Error(
-              "6-Digit PIN login requires PIN setup on this device or password sign-in."
-            ),
-          };
-        }
-
-        if (localHash !== enteredHash) {
-          return {
-            data: null,
-            error: new Error(
-              "Incorrect 6-Digit PIN. Please try again."
-            ),
-          };
-        }
-
-        return {
-          data: null,
-          error: new Error(
-            "PIN alone cannot create a secure login session on this device. Please sign in with your password."
-          ),
-        };
-      } catch (error) {
-        return { data: null, error };
-      }
-    },
-    [
-      checkConfiguration,
-      user,
-      session,
-      enforceAccountStatus,
-    ]
-  );
-
   // Send password reset email.
   const resetPassword = useCallback(
     async (email) => {
@@ -1267,9 +1016,7 @@ export function AuthProvider({ children }) {
 
     login,
     loginWithGoogle,
-    loginWithPin,
 
-    setSixDigitPin,
     logout,
 
     resetPassword,

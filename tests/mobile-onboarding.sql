@@ -1,0 +1,43 @@
+-- Privileged rollback-only fixture. Synthetic identities; no provider requests or mail.
+do $$
+declare uid uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); adminuid uuid:=gen_random_uuid();
+ secret text:=repeat('a',64); h text:=encode(extensions.digest(secret,'sha256'),'hex'); device text:=repeat('b',64);
+ mobile text; e text:='onboard-'||uid||'@example.invalid'; r jsonb; i int;
+begin
+ select n::text into mobile from generate_series(6990000000::bigint,6990000020::bigint) n where not spl_onboard_private.mobile_in_use(n::text) limit 1;
+ if mobile is null then raise exception 'No fixture number';end if;
+ if has_function_privilege('anon','public.spl_onboarding_backend(text,jsonb)','execute') or has_function_privilege('authenticated','public.spl_onboarding_backend(text,jsonb)','execute') then raise exception 'Public backend access';end if;
+ r:=public.spl_onboarding_backend('phone_start',jsonb_build_object('hash',h,'mobile',mobile));
+ if r->>'ok'<>'true' then raise exception 'Ticket start %',r;end if;
+ r:=public.spl_onboarding_backend('phone_start',jsonb_build_object('hash',repeat('c',64),'mobile',mobile));
+ if r->>'code'<>'phone_unavailable' then raise exception 'Cooldown failed';end if;
+ r:=public.spl_onboarding_backend('phone_sent',jsonb_build_object('hash',h,'provider_ref','fixture-'||uid));if r->>'ok'<>'true' then raise exception 'Bind request';end if;
+ r:=public.spl_onboarding_backend('phone_attempt',jsonb_build_object('hash',h));if r->>'mobile'<>mobile then raise exception 'Wrong phone';end if;
+ r:=public.spl_onboarding_backend('phone_result',jsonb_build_object('hash',h,'verified',false));if r->>'ok'<>'false' then raise exception 'False proof accepted';end if;
+ perform public.spl_onboarding_backend('phone_attempt',jsonb_build_object('hash',h));
+ r:=public.spl_onboarding_backend('phone_result',jsonb_build_object('hash',h,'verified',true));if r->>'ok'<>'true' then raise exception 'Phone verification';end if;
+ r:=public.spl_onboarding_backend('reserve',jsonb_build_object('hash',h,'email',e,'name','Synthetic Member','adult_confirmed',true,'terms_accepted',true,'privacy_accepted',true,'terms_revision',(select max(revision) from spl_experience_private.policy_versions where slug='terms'),'privacy_revision',(select max(revision) from spl_experience_private.policy_versions where slug='privacy')));if r->>'ok'<>'true' then raise exception 'Reservation %',r;end if;
+ insert into auth.users(id,email,created_at,updated_at,raw_user_meta_data) values(uid,e,now(),now(),jsonb_build_object('spl_onboarding_secret',secret,'full_name','Wrong Name'));
+ if (select raw_user_meta_data?'spl_onboarding_secret' from auth.users where id=uid) then raise exception 'Secret retained';end if;
+ if not exists(select 1 from public.profiles where id=uid and mobile_verified and mobile_number=mobile and full_legal_name='Synthetic Member' and not email_verified) then raise exception 'Profile binding failed';end if;
+ if (select count(*) from spl_experience_private.policy_acceptances where user_id=uid and slug in ('terms','privacy'))<>2 then raise exception 'Missing policy acceptance';end if;
+ if not exists(select 1 from public.spl_mobile_otp_requests where user_id=uid and status='consumed' and mobile_e164='+91'||mobile) then raise exception 'No durable receipt';end if;
+ update auth.users set email_confirmed_at=now() where id=uid;
+ insert into auth.sessions(id,user_id,aal,created_at,updated_at) values(sid,uid,'aal1',now(),now());
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',uid,'role','authenticated','session_id',sid,'aal','aal1')::text,true);
+ if public.spl_my_mobile_status()->>'verified'<>'true' then raise exception 'Mobile badge unavailable';end if;
+ perform set_config('request.jwt.claims','{}',true);
+ r:=public.spl_onboarding_backend('enroll',jsonb_build_object('hash',device,'user_id',uid,'session_id',sid,'pin','591837'));if r->>'ok'<>'true' then raise exception 'Enrollment %',r;end if;
+ r:=public.spl_onboarding_backend('pin_login',jsonb_build_object('hash',device,'pin','591837'));if r->>'user_id'<>uid::text then raise exception 'PIN authentication %',r;end if;
+ r:=public.spl_onboarding_backend('pin_login',jsonb_build_object('hash',repeat('d',64),'pin','591837'));if r->>'code'<>'device_expired' then raise exception 'Foreign device accepted';end if;
+ for i in 1..5 loop r:=public.spl_onboarding_backend('pin_login',jsonb_build_object('hash',device,'pin','591838'));end loop;
+ if r->>'code'<>'locked' or (select failed_attempt_count from public.user_security_pins where user_id=uid)<>5 then raise exception 'PIN attempt lock failed';end if;
+ r:=public.spl_onboarding_backend('pin_login',jsonb_build_object('hash',device,'pin','591837'));if r->>'code'<>'locked' then raise exception 'Locked PIN accepted';end if;
+ update public.user_security_pins set locked_until=now()-interval '1 second' where user_id=uid;
+ r:=public.spl_onboarding_backend('pin_login',jsonb_build_object('hash',device,'pin','591837'));if r->>'ok'<>'true' then raise exception 'Timed lock did not expire';end if;
+ insert into public.user_roles(id,role) values(uid,'admin') on conflict(id) do update set role='admin';
+ r:=public.spl_onboarding_backend('pin_login',jsonb_build_object('hash',device,'pin','591837'));if r->>'code'<>'account_unavailable' then raise exception 'Staff PIN bypass';end if;
+ perform public.spl_onboarding_backend('forget',jsonb_build_object('hash',device));
+ if exists(select 1 from spl_onboard_private.devices where secret_hash=device) then raise exception 'Revoke failed';end if;
+end $$;
+select 'mobile onboarding fixture passed' as result;
