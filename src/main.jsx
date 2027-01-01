@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "sonner";
 
 import App from "./App";
+import AppErrorBoundary from "./components/AppErrorBoundary";
 import { AuthProvider } from "./context/AuthContext";
 import { NotificationProvider } from "./context/NotificationContext";
 
@@ -14,6 +15,7 @@ ReactDOM.createRoot(
   document.getElementById("root")
 ).render(
   <React.StrictMode>
+    <AppErrorBoundary>
     <BrowserRouter>
       <AuthProvider>
         <NotificationProvider>
@@ -28,5 +30,6 @@ ReactDOM.createRoot(
         />
       </AuthProvider>
     </BrowserRouter>
+    </AppErrorBoundary>
   </React.StrictMode>
 );
