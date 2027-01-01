@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ClipboardCheck, Clock3, RefreshCw, ShieldCheck, ArrowLeft, ArrowRight, CircleAlert, CheckCircle2, RotateCcw } from "lucide-react";
+import { ClipboardCheck, Clock3, RefreshCw, ShieldCheck, ArrowLeft, ArrowRight, CircleAlert, CheckCircle2, RotateCcw, ChevronDown } from "lucide-react";
 import DocumentKycReview from "../../components/DocumentKycReview";
 import { supabase } from "../../lib/supabase";
 
@@ -82,11 +82,16 @@ export default function AdminKycPage() {
   return (
     <section className="space-y-5 text-slate-100">
       <DocumentKycReview />
+      <details className="group rounded-2xl border border-white/10 bg-[#07152c] p-4 sm:p-5">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-semibold text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 [&::-webkit-details-marker]:hidden">
+          <span>Legacy self-report requests</span><ChevronDown size={18} className="shrink-0 text-slate-400 transition-transform group-open:rotate-180"/>
+        </summary>
+        <div className="mt-4 space-y-5">
       <div className="overflow-hidden rounded-3xl border border-sky-300/15 bg-gradient-to-br from-[#12334e] via-[#0c2037] to-[#07152c] p-5 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-sky-300/20 bg-sky-300/10 text-sky-200"><ShieldCheck size={26}/></span>
-            <div><h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">KYC review centre</h1><p className="mt-1 text-sm text-slate-300">Legacy self-report queue · separate from document review.</p></div>
+            <div><h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Self-report queue</h1><p className="mt-1 text-sm text-slate-300">Older requests, separate from document verification.</p></div>
           </div>
           <button className={button} disabled={disabled} onClick={() => switchPage(0)}><RefreshCw size={16} className={loading ? "animate-spin" : ""}/>Refresh</button>
         </div>
@@ -125,6 +130,8 @@ export default function AdminKycPage() {
         )}
         <div className="mt-5 flex items-center justify-between gap-2"><button className={button} disabled={disabled || page===0} onClick={()=>switchPage(page-1)}><ArrowLeft size={16}/>Previous</button><span className="text-xs text-slate-400">Page {page+1}</span><button className={button} disabled={disabled || rows.length<=20 || Boolean(error)} onClick={()=>switchPage(page+1)}>Next<ArrowRight size={16}/></button></div>
       </div>
+        </div>
+      </details>
     </section>
   );
 }
