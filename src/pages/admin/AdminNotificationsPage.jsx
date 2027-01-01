@@ -20,6 +20,8 @@ import ResendIntegrationCard from "../../components/admin/ResendIntegrationCard"
 const notificationTypes = [
   "general",
   "announcement",
+  "offer",
+  "event",
   "success",
   "warning",
   "system",
@@ -43,6 +45,7 @@ export default function AdminNotificationsPage() {
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [pushSummary,setPushSummary]=useState(null);
 
   const loadNotifications = useCallback(async () => {
     if (!supabase || !isSupabaseConfigured) {
@@ -64,6 +67,8 @@ export default function AdminNotificationsPage() {
       if (queryError) throw queryError;
 
       setNotifications(data || []);
+      const {data:summary,error:summaryError}=await supabase.rpc("spl_push_admin_summary");
+      setPushSummary(summaryError?null:summary);
     } catch (err) {
       setError(err.message || "Unable to load notifications.");
     } finally {
@@ -154,7 +159,7 @@ export default function AdminNotificationsPage() {
       }
 
       setNotice(
-        `Notification sent successfully to ${sentCount} user(s).`
+        `Added to ${sentCount} inbox(es). Mobile push requires an enabled device and active delivery service.`
       );
       setForm(initialForm);
       await loadNotifications();
@@ -216,6 +221,12 @@ export default function AdminNotificationsPage() {
         </button>
       </div>
 
+      <section className="rounded-2xl border border-emerald-300/20 bg-gradient-to-br from-[#0d302c] via-[#0b1b2a] to-[#080f1b] p-5">
+        <div className="flex items-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-xl bg-emerald-400/10 text-emerald-300"><Bell size={23}/></div><div><h3 className="font-black text-white">Mobile notification templates</h3><p className="text-xs text-slate-300">Privacy-safe previews · actual details are in the member inbox</p></div></div>
+        <div className="mt-4 flex flex-wrap items-center gap-2"><span className={"rounded-full px-3 py-1 text-xs font-bold "+(pushSummary?.delivery_enabled?"bg-emerald-400/10 text-emerald-300":"bg-amber-400/10 text-amber-300")}>{pushSummary?.delivery_enabled?"Delivery active":"Delivery not active"}</span>{pushSummary&&<span className="text-xs text-slate-300">{pushSummary.registered_devices} devices · {pushSummary.queued} queued · {pushSummary.sent_24h} accepted (24h) · {pushSummary.failed_24h} failed (24h)</span>}</div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">{[["Lead reviewed","Your lead status has changed. Open SPL LEADX to view details."],["Withdrawal update","Your withdrawal has an update. Open SPL LEADX for the latest status."],["New offer or event","A new opportunity is available. Open SPL LEADX to explore."]].map(([title,body])=><div key={title} className="rounded-xl border border-white/10 bg-[#071421] p-3"><p className="mb-1 text-[10px] font-bold tracking-wider text-emerald-300">SPL LEADX</p><p className="text-sm font-black text-white">{title}</p><p className="mt-1 text-xs leading-5 text-slate-400">{body}</p></div>)}</div>
+        <p className="mt-3 text-xs leading-5 text-slate-400">Offers and events are optional on each device. Transactional notices stay in the member inbox even if mobile notifications are disabled.</p>
+      </section>
       <ResendIntegrationCard />
 
       {/* Statistics */}
@@ -561,3 +572,4 @@ export default function AdminNotificationsPage() {
     </div>
   );
 }
+

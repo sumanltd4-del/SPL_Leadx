@@ -39,7 +39,26 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm ci --prefix mobile --no-audit --no-fund
-          node --test mobile/native-auth-rules.test.mjs tests/mobile-onboarding.test.mjs tests/native-profile-mobile-otp.test.mjs
+          node --test mobile/native-auth-rules.test.mjs tests/mobile-onboarding.test.mjs tests/native-profile-mobile-otp.test.mjs tests/native-push.test.mjs
+      - name: Validate optional Firebase Android client configuration
+        env:
+          SPL_FIREBASE_ANDROID_CONFIG: ${{ secrets.SPL_FIREBASE_ANDROID_CONFIG }}
+        run: |
+          python - <<'PYTHON'
+          import os,json,pathlib
+          raw=os.environ.get('SPL_FIREBASE_ANDROID_CONFIG','')
+          ready=False
+          if raw:
+              cfg=json.loads(raw)
+              assert cfg.get('project_info',{}).get('project_id'), 'Firebase project required'
+              assert any(c.get('client_info',{}).get('android_client_info',{}).get('package_name')=='app.splleadx.android.nativepreview' for c in cfg.get('client',[])), 'Firebase Android package mismatch'
+              assert 'private_key' not in cfg, 'Never put a service account key in Android'
+              pathlib.Path('mobile/firebase-config.json').write_text(raw)
+              ready=True
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('VITE_SPL_PUSH_CONFIGURED='+str(ready).lower()+'\n')
+          print('Firebase client configured:',ready)
+          PYTHON
       - name: Build original app as local Android assets
         env:
           VITE_SUPABASE_URL: https://iquauabpgpacfzsajkdf.supabase.co
@@ -85,18 +104,19 @@ jobs:
             -dname "CN=SPL LEADX Native Preview,O=SPL LEADX" -noprompt
           "$tools/zipalign" -f -p 4 "$unsigned" "$temp/aligned.apk"
           mkdir -p mobile/outputs
-          apk="mobile/outputs/SPL-LEADX-Native-Preview.apk"
+          apk="mobile/outputs/SPL-LEADX-Native-v1.0.2.apk"
           "$tools/apksigner" sign --ks "$temp/preview.p12" --ks-key-alias spl_native_preview \
             --ks-pass env:SPL_PREVIEW_PASSWORD --key-pass env:SPL_PREVIEW_PASSWORD --out "$apk" "$temp/aligned.apk"
           "$tools/apksigner" verify --verbose --print-certs "$apk"
           "$tools/zipalign" -c -p 4 "$apk"
           "$tools/aapt" dump badging "$apk" > mobile/outputs/build-info.txt
           grep -F "package: name='app.splleadx.android.nativepreview'" mobile/outputs/build-info.txt
+          grep -F "uses-permission: name='android.permission.POST_NOTIFICATIONS'" mobile/outputs/build-info.txt
           grep -F "launchable-activity: name='app.splleadx.android.nativepreview.MainActivity'" mobile/outputs/build-info.txt
           ! grep -F "application-debuggable" mobile/outputs/build-info.txt
           python - <<'PY'
           import json, zipfile
-          with zipfile.ZipFile("mobile/outputs/SPL-LEADX-Native-Preview.apk") as apk:
+          with zipfile.ZipFile("mobile/outputs/SPL-LEADX-Native-v1.0.2.apk") as apk:
               assert apk.testzip() is None
               names=apk.namelist()
               assert "assets/public/index.html" in names
@@ -108,12 +128,12 @@ jobs:
               assert "Content-Security-Policy" in apk.read("assets/public/index.html").decode()
               print("Local bundled SPA assets and native configuration verified.")
           PY
-          printf '\nSource commit: %s\n' "$GITHUB_SHA" >> mobile/outputs/build-info.txt
-          (cd mobile/outputs && sha256sum SPL-LEADX-Native-Preview.apk > SPL-LEADX-Native-Preview.apk.sha256)
+          printf '\nSource commit: %s\nFirebase client configured: %s\n' "$GITHUB_SHA" "$VITE_SPL_PUSH_CONFIGURED" >> mobile/outputs/build-info.txt
+          (cd mobile/outputs && sha256sum SPL-LEADX-Native-v1.0.2.apk > SPL-LEADX-Native-v1.0.2.apk.sha256)
       - name: Upload installable standalone APK
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: SPL-LEADX-Standalone-Android-Preview
+          name: SPL-LEADX-Native-v1.0.2
           path: mobile/outputs/
           compression-level: 0
           retention-days: 14
@@ -147,7 +167,7 @@ jobs:
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb shell input keyevent 82
-          adb install mobile/outputs/SPL-LEADX-Native-Preview.apk
+          adb install mobile/outputs/SPL-LEADX-Native-v1.0.2.apk
           adb logcat -c
           adb shell am start -W -n app.splleadx.android.nativepreview/app.splleadx.android.nativepreview.MainActivity | tee /tmp/spl-start.txt
           grep -F "Status: ok" /tmp/spl-start.txt
@@ -160,4 +180,5 @@ jobs:
           adb shell cat /sdcard/spl-window.xml > /tmp/spl-window.xml
           grep -Fi "Welcome to SPL LEADX" /tmp/spl-window.xml
           echo "Native app installed, stayed in its own Android activity, and rendered welcome screen."
+
 

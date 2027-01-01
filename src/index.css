@@ -315,3 +315,25 @@ h4 {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+
+/* Native Android edge-to-edge: Capacitor 8 injects real insets on older WebViews.
+   Keep headers in the safe region instead of hiding the OS status bar. */
+:root {
+  --spl-safe-top: max(0px, var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+  --spl-safe-bottom: max(0px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+.spl-safe-header {
+  padding-top: calc(12px + var(--spl-safe-top));
+  padding-bottom: 12px;
+  min-height: calc(80px + var(--spl-safe-top));
+}
+.spl-safe-drawer {
+  padding-top: calc(20px + var(--spl-safe-top));
+  padding-bottom: calc(20px + var(--spl-safe-bottom));
+}
+.spl-safe-bottom { padding-bottom: max(8px, var(--spl-safe-bottom)); }
+@media (min-width: 1024px) {
+  .spl-safe-header { min-height: calc(72px + var(--spl-safe-top)); }
+}

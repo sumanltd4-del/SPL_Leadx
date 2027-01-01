@@ -13,5 +13,19 @@
     "webContentsDebuggingEnabled": false,
     "captureInput": false
   },
-  "loggingBehavior": "none"
+  "loggingBehavior": "none",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover",
+      "hidden": false,
+      "style": "DARK"
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "alert",
+        "sound"
+      ]
+    }
+  }
 }

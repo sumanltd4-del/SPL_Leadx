@@ -1,4 +1,4 @@
-import { isNative, authRedirectUrl, openNativeOAuth, markNativeAuthPending } from "@spl-platform";
+import { isNative, authRedirectUrl, openNativeOAuth, markNativeAuthPending, disableNativePush } from "@spl-platform";
 import { isEmailOtp } from "../lib/emailOtp.js";
 
 import {
@@ -934,6 +934,8 @@ export function AuthProvider({ children }) {
     }
 
     try {
+      // Disable the current installation before revoking its auth session.
+      if (isNative) await Promise.race([disableNativePush(supabase, currentUserIdRef.current), new Promise(resolve=>setTimeout(resolve,3000))]).catch(()=>{});
       const { error } = await supabase.auth.signOut({ scope: "local" });
 
       if (!error) clearLocalAuth();
@@ -1052,4 +1054,5 @@ export function useAuth() {
 }
 
 export default AuthContext;
+
 

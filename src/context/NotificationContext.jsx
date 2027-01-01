@@ -5,14 +5,24 @@ import {
   useContext,
   useEffect,
   useState,
+  useRef,
 } from "react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { useAuth } from "./AuthContext";
+import { useNavigate } from "react-router-dom";
+import { isNative, nativePushAvailable, connectNativePush, enableNativePush, getNativeOffers, setNativeOffers } from "@spl-platform";
 
 const NotificationContext = createContext(null);
 
 export function NotificationProvider({ children }) {
   const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  const userRef = useRef(null);
+  userRef.current = isAuthenticated ? user?.id : null;
+  const [pushStatus,setPushStatus] = useState("unavailable");
+  const [offers,setOffers] = useState(false);
 
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -43,16 +53,16 @@ export function NotificationProvider({ children }) {
 
       if (fetchError) throw fetchError;
 
-      setNotifications(data || []);
+      if(userRef.current === user.id) setNotifications(data || []);
 
       return { data: data || [], error: null };
     } catch (err) {
       console.error("Notification fetch error:", err);
-      setError(err.message || "Unable to load notifications.");
+      if(userRef.current === user.id) setError(err.message || "Unable to load notifications.");
 
       return { data: [], error: err };
     } finally {
-      setLoading(false);
+      if(userRef.current === user.id) setLoading(false);
     }
   }, [isAuthenticated, user?.id]);
 
@@ -65,8 +75,30 @@ export function NotificationProvider({ children }) {
       return;
     }
 
+    setNotifications([]);
     fetchNotifications();
   }, [isAuthenticated, user?.id, fetchNotifications]);
+
+  // Supabase inbox is authoritative; push merely wakes the client.
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id || !supabase) return;
+    setOffers(getNativeOffers(user.id));
+    const refresh = () => { if(document.visibilityState !== "hidden") void fetchNotifications(); };
+    const channel = supabase.channel("spl-inbox-"+user.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+user.id},refresh).subscribe();
+    const timer = setInterval(refresh, 45000);
+    document.addEventListener("visibilitychange",refresh);
+    const disconnect=connectNativePush({api:supabase,uid:user.id,status:setPushStatus,inbox:(tap)=>{
+      void fetchNotifications();
+      if(tap) navigateRef.current("/app/notifications");
+    }});
+    return ()=>{disconnect();clearInterval(timer);document.removeEventListener("visibilitychange",refresh);void supabase.removeChannel(channel);};
+  },[isAuthenticated,user?.id,fetchNotifications]);
+
+  async function updateOffers(value) {
+    const previous=offers;
+    setOffers(value);
+    try { if(await setNativeOffers(value) === false) setOffers(previous); } catch { setOffers(previous); setPushStatus("error"); }
+  }
 
   // Mark one notification as read
   const markAsRead = useCallback(
@@ -147,6 +179,7 @@ export function NotificationProvider({ children }) {
     fetchNotifications,
     markAsRead,
     markAllAsRead,
+    isNative, nativePushAvailable, pushStatus, enableNativePush, offers, updateOffers,
   };
 
   return (
@@ -170,3 +203,4 @@ export function useNotifications() {
 }
 
 export default NotificationContext;
+

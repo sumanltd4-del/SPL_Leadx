@@ -28,6 +28,8 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/AuthContext.jsx";
+import { useNotifications } from "../context/NotificationContext";
+import PushPermissionPrompt from "../components/PushPermissionPrompt";
 import { useStaffAccess } from "../hooks/useStaffAccess";
 import {useCurrentMemberName} from "../hooks/useCurrentMemberName";
 import {useProfileAvatar} from "../hooks/useProfileAvatar";
@@ -150,7 +152,7 @@ const NavItems = memo(function NavItems({
 
 const BottomNavigation = memo(function BottomNavigation() {
   return (
-    <nav className="spl-bottom-nav fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 px-1 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 lg:hidden">
+    <nav className="spl-bottom-nav fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 px-1 spl-safe-bottom pt-2 lg:hidden">
       {mobileNavigation.map((item) => {
         const Icon = item.icon;
 
@@ -197,6 +199,7 @@ const BottomNavigation = memo(function BottomNavigation() {
 
 function UserLayout() {
   const { user, logout } = useAuth();
+  const { unreadCount } = useNotifications();
   const profilePhoto=useProfileAvatar(user?.id);
   const { access } = useStaffAccess({monitor:true});
   const showStaff = access?.role === "staff" || access?.role === "super_admin";
@@ -392,19 +395,19 @@ function UserLayout() {
         <div className="min-w-0 flex-1">
           {/* TOP HEADER */}
 
-          <header className="spl-header-glass sticky top-0 z-30 flex h-[68px] items-center justify-between px-4 sm:px-6 lg:px-8">
+          <header className="spl-header-glass spl-safe-header sticky top-0 z-30 flex min-h-[80px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:min-h-[72px] lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 onClick={() => setMenuOpen((previous) => !previous)}
-                className="rounded-xl border border-sky-300/15 bg-white/[0.04] p-2.5 text-slate-300 transition-colors hover:bg-sky-300/10 hover:text-white lg:hidden"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-sky-300/15 bg-white/[0.04] text-slate-300 transition-colors hover:bg-sky-300/10 hover:text-white lg:hidden"
                 aria-label="Toggle menu"
                 aria-expanded={menuOpen}
               >
-                {menuOpen ? <X size={20} /> : <Menu size={20} />}
+                {menuOpen ? <X size={24} /> : <Menu size={24} />}
               </button>
 
               <div className="min-w-0">
-                <p className="truncate text-sm font-extrabold text-white">
+                <p className="truncate text-base font-extrabold text-white">
                   {currentPage}
                 </p>
 
@@ -417,21 +420,24 @@ function UserLayout() {
             <div className="flex items-center gap-2.5">
               <NavLink
                 to="/app/notifications"
-                className="relative rounded-xl border border-sky-300/15 bg-white/[0.04] p-2.5 text-slate-300 transition-colors hover:border-green-300/35 hover:text-green-300"
+                className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-sky-300/15 bg-white/[0.04] text-slate-300 transition-colors hover:border-green-300/35 hover:text-green-300"
                 aria-label="Notifications"
               >
-                <Bell size={18} />
+                <Bell size={23} />
+                {unreadCount > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border border-[#040914] bg-emerald-400 px-1 text-[10px] font-black text-slate-950" aria-label={unreadCount+" unread"}>{unreadCount>99?"99+":unreadCount}</span>}
               </NavLink>
 
               <NavLink
                 to="/app/profile"
-                className="spl-avatar flex h-9 w-9 items-center justify-center overflow-hidden rounded-full text-sm font-bold text-green-200"
+                className="spl-avatar flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full text-base font-bold text-green-200"
                 aria-label="Profile"
               >
                 {profilePhoto?<img src={profilePhoto} alt="" className="h-full w-full rounded-[inherit] object-cover"/>:avatarLetter}
               </NavLink>
             </div>
           </header>
+
+          <PushPermissionPrompt />
 
           {/* MOBILE DRAWER */}
 
@@ -450,7 +456,7 @@ function UserLayout() {
                   animate={{ x: 0 }}
                   exit={{ x: -260 }}
                   transition={{ duration: 0.16, ease: "easeOut" }}
-                  className="spl-sidebar flex h-full w-[min(300px,85vw)] flex-col p-5"
+                  className="spl-sidebar spl-safe-drawer flex h-full w-[min(300px,85vw)] flex-col overflow-y-auto p-5"
                   onClick={(event) => event.stopPropagation()}
                 >
                   <div className="mb-8 flex items-center justify-between">
@@ -509,7 +515,7 @@ function UserLayout() {
 
           {/* PAGE CONTENT */}
 
-          <main className="mx-auto min-h-[calc(100vh-68px)] max-w-[1440px] px-4 py-6 pb-28 sm:px-6 sm:py-7 lg:px-8 lg:pb-10">
+          <main className="mx-auto min-h-[calc(100vh-80px)] max-w-[1440px] px-4 py-6 pb-28 sm:px-6 sm:py-7 lg:px-8 lg:pb-10">
             <motion.div
               key={location.pathname}
               initial={false}
@@ -609,3 +615,4 @@ function UserLayout() {
 }
 
 export default UserLayout;
+

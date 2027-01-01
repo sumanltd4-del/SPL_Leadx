@@ -132,3 +132,6 @@ export async function shareNativeCard(blob, filename, text) {
     const { uri } = await Filesystem.writeFile({ path, directory: Directory.Cache, data: await blobBase64(blob), recursive: true });
     await Share.share({ title: "SPL LEADX Partner Card", text, files: [uri], dialogTitle: "Share partner card" });
 }
+
+
+export { nativePushAvailable, connectNativePush, enableNativePush, disableNativePush, getNativeOffers, setNativeOffers } from "./push-native.js";

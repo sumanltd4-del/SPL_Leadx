@@ -13,3 +13,11 @@ export const openNativeOAuth = async () => { throw new Error("Native sign-in is 
 export const initializeNativePlatform = async () => {};
 export const saveNativeCard = async () => { throw new Error("Native file saving is unavailable."); };
 export const shareNativeCard = async () => { throw new Error("Native file sharing is unavailable."); };
+
+
+export const nativePushAvailable = false;
+export const connectNativePush = ({status}) => { status("unavailable"); return ()=>{}; };
+export const enableNativePush = async () => false;
+export const disableNativePush = async () => {};
+export const getNativeOffers = () => false;
+export const setNativeOffers = async () => {};

@@ -15,8 +15,9 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useNotifications } from "../context/NotificationContext";
+import { PushPreferencesCard } from "../components/PushPermissionPrompt";
 
-const filters = ["All", "Unread", "Account", "Campaign", "Wallet"];
+const filters = ["All", "Unread", "Account", "Campaign", "Leads", "Wallet", "Offers"];
 
 const containerStagger = {
   hidden: { opacity: 0 },
@@ -38,18 +39,23 @@ const itemFadeUp = {
 function getCategoryMeta(category) {
   switch (category) {
     case "wallet":
+    case "withdrawal":
       return {
         icon: Wallet,
         box: "border-emerald-300/25 bg-emerald-400/15 text-emerald-300",
       };
 
     case "campaign":
+    case "lead":
       return {
         icon: BriefcaseBusiness,
         box: "border-sky-300/25 bg-sky-400/15 text-sky-300",
       };
 
     case "reward":
+    case "offer":
+    case "event":
+    case "announcement":
       return {
         icon: Gift,
         box: "border-amber-300/25 bg-amber-400/15 text-amber-300",
@@ -107,9 +113,11 @@ export default function NotificationsPage() {
     if (activeFilter === "Unread") return !item.is_read;
     if (activeFilter === "Account") return category === "account";
     if (activeFilter === "Campaign") return category === "campaign";
+    if (activeFilter === "Leads") return category === "lead";
+    if (activeFilter === "Offers") return ["offer","event","announcement","general"].includes(category);
 
     if (activeFilter === "Wallet") {
-      return category === "wallet" || category === "reward";
+      return ["wallet","reward","withdrawal"].includes(category);
     }
 
     return true;
@@ -145,8 +153,7 @@ export default function NotificationsPage() {
 
     if (
       item.action_url &&
-      item.action_url.startsWith("/") &&
-      !item.action_url.startsWith("//")
+      /^\/app(?:\/|$)/.test(item.action_url) && !item.action_url.includes("\\")
     ) {
       navigate(item.action_url);
     }
@@ -191,6 +198,8 @@ export default function NotificationsPage() {
           )}
         </div>
       </motion.div>
+
+      <PushPreferencesCard />
 
       {/* Unread Summary */}
       <motion.div
@@ -356,3 +365,4 @@ export default function NotificationsPage() {
     </motion.div>
   );
 }
+
