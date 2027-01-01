@@ -98,13 +98,17 @@ export default function SecuritySessionsPrivacyPage({ initialSection = "sessions
       await logSecurityEvent({
         userId: activeUserId,
         eventType: "logout",
-        eventLabel: "Logged out from current device",
+        eventLabel: "Current-device sign-out requested",
         status: "success",
       });
       if (typeof logout === "function") {
-        await logout();
+        const result = await logout();
+        if (result?.error) throw result.error;
       } else if (isSupabaseConfigured && supabase) {
-        await supabase.auth.signOut({ scope: "local" });
+        const { error } = await supabase.auth.signOut({ scope: "local" });
+        if (error) throw error;
+      } else {
+        throw new Error("Session service is unavailable.");
       }
       navigate("/login", { replace: true });
     } catch (err) {
