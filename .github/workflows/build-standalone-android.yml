@@ -40,21 +40,29 @@ jobs:
           npm ci --no-audit --no-fund
           npm ci --prefix mobile --no-audit --no-fund
           node --test mobile/native-auth-rules.test.mjs tests/mobile-onboarding.test.mjs tests/native-profile-mobile-otp.test.mjs tests/native-push.test.mjs
-      - name: Validate optional Firebase Android client configuration
+      - name: Validate required Firebase Android client configuration
         env:
           SPL_FIREBASE_ANDROID_CONFIG: ${{ secrets.SPL_FIREBASE_ANDROID_CONFIG }}
         run: |
           python - <<'PYTHON'
           import os,json,pathlib
           raw=os.environ.get('SPL_FIREBASE_ANDROID_CONFIG','')
-          ready=False
-          if raw:
-              cfg=json.loads(raw)
-              assert cfg.get('project_info',{}).get('project_id'), 'Firebase project required'
-              assert any(c.get('client_info',{}).get('android_client_info',{}).get('package_name')=='app.splleadx.android.nativepreview' for c in cfg.get('client',[])), 'Firebase Android package mismatch'
-              assert 'private_key' not in cfg, 'Never put a service account key in Android'
-              pathlib.Path('mobile/firebase-config.json').write_text(raw)
-              ready=True
+          assert raw, 'Firebase client configuration required for this preview'
+          cfg=json.loads(raw)
+          info=cfg.get('project_info',{})
+          assert info.get('project_id')=='spl-leadx-f3383' and str(info.get('project_number'))=='900453891998', 'Incorrect Firebase project'
+          def names(value):
+              if isinstance(value,dict):
+                  for k,v in value.items():
+                      yield k
+                      yield from names(v)
+              elif isinstance(value,list):
+                  for v in value: yield from names(v)
+          assert not set(names(cfg)) & {'private_key','private_key_id','client_secret','access_token','refresh_token'}, 'Private credentials are prohibited in Android'
+          clients=[c for c in cfg.get('client',[]) if c.get('client_info',{}).get('android_client_info',{}).get('package_name')=='app.splleadx.android.nativepreview' and c.get('client_info',{}).get('mobilesdk_app_id')=='1:900453891998:android:e5c8f48bc224b18e7f608f']
+          assert len(clients)==1 and any(k.get('current_key') for k in clients[0].get('api_key',[])), 'Registered Firebase Android client missing'
+          pathlib.Path('mobile/firebase-config.json').write_text(raw)
+          ready=True
           with open(os.environ['GITHUB_ENV'],'a') as f:
               f.write('VITE_SPL_PUSH_CONFIGURED='+str(ready).lower()+'\n')
           print('Firebase client configured:',ready)
@@ -104,7 +112,7 @@ jobs:
             -dname "CN=SPL LEADX Native Preview,O=SPL LEADX" -noprompt
           "$tools/zipalign" -f -p 4 "$unsigned" "$temp/aligned.apk"
           mkdir -p mobile/outputs
-          apk="mobile/outputs/SPL-LEADX-Native-v1.0.2.apk"
+          apk="mobile/outputs/SPL-LEADX-Native-v1.0.3.apk"
           "$tools/apksigner" sign --ks "$temp/preview.p12" --ks-key-alias spl_native_preview \
             --ks-pass env:SPL_PREVIEW_PASSWORD --key-pass env:SPL_PREVIEW_PASSWORD --out "$apk" "$temp/aligned.apk"
           "$tools/apksigner" verify --verbose --print-certs "$apk"
@@ -114,9 +122,14 @@ jobs:
           grep -F "uses-permission: name='android.permission.POST_NOTIFICATIONS'" mobile/outputs/build-info.txt
           grep -F "launchable-activity: name='app.splleadx.android.nativepreview.MainActivity'" mobile/outputs/build-info.txt
           ! grep -F "application-debuggable" mobile/outputs/build-info.txt
+          grep -F "versionName='1.0.3-native-preview'" mobile/outputs/build-info.txt
+          "$tools/aapt2" dump resources "$apk" > "$temp/resources.txt"
+          grep -Fq 'google_app_id' "$temp/resources.txt"
+          grep -Fq '1:900453891998:android:e5c8f48bc224b18e7f608f' "$temp/resources.txt"
+          echo 'Expected Firebase client ID compiled into APK resources.'
           python - <<'PY'
           import json, zipfile
-          with zipfile.ZipFile("mobile/outputs/SPL-LEADX-Native-v1.0.2.apk") as apk:
+          with zipfile.ZipFile("mobile/outputs/SPL-LEADX-Native-v1.0.3.apk") as apk:
               assert apk.testzip() is None
               names=apk.namelist()
               assert "assets/public/index.html" in names
@@ -129,11 +142,11 @@ jobs:
               print("Local bundled SPA assets and native configuration verified.")
           PY
           printf '\nSource commit: %s\nFirebase client configured: %s\n' "$GITHUB_SHA" "$VITE_SPL_PUSH_CONFIGURED" >> mobile/outputs/build-info.txt
-          (cd mobile/outputs && sha256sum SPL-LEADX-Native-v1.0.2.apk > SPL-LEADX-Native-v1.0.2.apk.sha256)
+          (cd mobile/outputs && sha256sum SPL-LEADX-Native-v1.0.3.apk > SPL-LEADX-Native-v1.0.3.apk.sha256)
       - name: Upload installable standalone APK
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: SPL-LEADX-Native-v1.0.2
+          name: SPL-LEADX-Native-v1.0.3
           path: mobile/outputs/
           compression-level: 0
           retention-days: 14
@@ -167,7 +180,7 @@ jobs:
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb shell input keyevent 82
-          adb install mobile/outputs/SPL-LEADX-Native-v1.0.2.apk
+          adb install mobile/outputs/SPL-LEADX-Native-v1.0.3.apk
           adb logcat -c
           adb shell am start -W -n app.splleadx.android.nativepreview/app.splleadx.android.nativepreview.MainActivity | tee /tmp/spl-start.txt
           grep -F "Status: ok" /tmp/spl-start.txt
