@@ -47,7 +47,7 @@ export default function AndroidAppDownload() {
       </div>
       <div className="relative mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-amber-300/15 py-3 text-xs text-slate-200">
         <span className="rounded-full border border-amber-300/25 bg-amber-300/10 px-2.5 py-1 font-bold text-amber-200">v{ANDROID_RELEASE.version} preview</span>
-        <span>22.8 MB</span><span aria-hidden="true" className="text-amber-400">•</span><span>Android 7.0+</span>
+        <span>{(ANDROID_RELEASE.bytes / 1000000).toFixed(2)} MB</span><span aria-hidden="true" className="text-amber-400">•</span><span>Android 7.0+</span>
       </div>
       <button type="button" onClick={download} disabled={state === "loading"} aria-busy={state === "loading"} className="relative mt-4 flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-[#e9b849] via-[#f7dc82] to-[#d9a335] px-4 py-3 text-sm font-extrabold text-[#18120a] shadow-md transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 disabled:cursor-wait disabled:opacity-75">
         {state === "loading" ? <LoaderCircle size={19} className="animate-spin" aria-hidden="true" /> : <ArrowDownToLine size={20} aria-hidden="true" />}
@@ -55,7 +55,7 @@ export default function AndroidAppDownload() {
       </button>
       <div className="relative mt-3 flex items-start gap-2 text-[11px] leading-relaxed text-slate-300">
         <ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-300" aria-hidden="true" />
-        <p>Signed preview build · SHA-256 file integrity checked before download. Background push is not yet enabled.</p>
+        <p>Signed preview build · SHA-256 file integrity checked before download. Firebase-ready preview; live push delivery requires device validation.</p>
       </div>
       <p className="relative mt-2 text-[11px] leading-relaxed text-slate-400">If an older preview has a different signing key, Android may require uninstalling it first. Your account data stays on the server.</p>
       <div aria-live="polite" role="status">
@@ -65,3 +65,4 @@ export default function AndroidAppDownload() {
     </section>
   );
 }
+
