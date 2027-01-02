@@ -1,0 +1,115 @@
+name: Verify and publish SPL LEADX v1.0.3 preview artifact
+on:
+  push:
+    branches: [build/fcm-configured-preview-v1.0.3]
+    paths: ['.github/workflows/retest-and-publish-v1.0.3.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: spl-native-preview-v103-release
+  cancel-in-progress: false
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - name: Retrieve exact signed build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/spl-release"
+          gh run download 53274025334 --repo "$GITHUB_REPOSITORY" --name SPL-LEADX-Native-v1.0.3 --dir "$RUNNER_TEMP/spl-release"
+          cd "$RUNNER_TEMP/spl-release"
+          printf '%s  %s\n' 47885742cacc16f91c5c52209fc99e33ba55a4753153a427f6889b964db9d1de SPL-LEADX-Native-v1.0.3.apk | sha256sum -c -
+          test "$(stat -c %s SPL-LEADX-Native-v1.0.3.apk)" = 22356389
+          grep -Fx 'Source commit: 2e8e0cb8cf292b708011c10bfe251549922d800e' build-info.txt
+          grep -Fx 'Firebase client configured: true' build-info.txt
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Retest signed APK on Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/spl-release/SPL-LEADX-Native-v1.0.3.apk"
+          "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager --install emulator 'system-images;android-35;google_apis;x86_64'
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/spl-avds"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/spl-android-user"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          printf 'no\n' | avdmanager create avd --force -n spl-native -k 'system-images;android-35;google_apis;x86_64' --device pixel_6 --path "$ANDROID_AVD_HOME/spl-native.avd"
+          "${ANDROID_HOME}/emulator/emulator" -avd spl-native -no-window -noaudio -no-boot-anim -no-snapshot -gpu swiftshader -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          ep=$!
+          trap 'adb emu kill || true; kill "$ep" || true' EXIT
+          for i in $(seq 1 100); do
+            kill -0 "$ep"
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
+          adb shell input keyevent 82
+          adb install --no-incremental "$apk"
+          adb logcat -c
+          adb shell am start -W -n app.splleadx.android.nativepreview/.MainActivity | tee "$RUNNER_TEMP/spl-start.txt"
+          grep -F 'Status: ok' "$RUNNER_TEMP/spl-start.txt"
+          rendered=0
+          for i in $(seq 1 16); do
+            sleep 5
+            timeout 20 adb shell uiautomator dump /sdcard/spl-window.xml >/dev/null 2>&1 || continue
+            adb shell cat /sdcard/spl-window.xml > "$RUNNER_TEMP/spl-window.xml" || continue
+            if grep -Fiq 'Welcome to SPL LEADX' "$RUNNER_TEMP/spl-window.xml" && grep -Eiq 'Create account|Sign in to existing account' "$RUNNER_TEMP/spl-window.xml"; then rendered=1; break; fi
+          done
+          adb shell pidof app.splleadx.android.nativepreview
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F app.splleadx.android.nativepreview
+          adb logcat -d -s AndroidRuntime:E > "$RUNNER_TEMP/runtime.log"
+          if grep -F 'Process: app.splleadx.android.nativepreview' "$RUNNER_TEMP/runtime.log"; then cat "$RUNNER_TEMP/runtime.log"; exit 1; fi
+          if [ "$rendered" != 1 ]; then
+            python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          path=os.path.join(os.environ['RUNNER_TEMP'],'spl-window.xml')
+          if os.path.exists(path):
+              for n in list(ET.parse(path).iter('node'))[:40]:
+                  print('UI:', n.get('text','')[:120], n.get('content-desc','')[:120])
+          PY
+            echo 'Expected welcome UI was not rendered.' >&2
+            exit 1
+          fi
+          echo 'Signed APK launched, stayed in native activity and rendered welcome screen.'
+      - name: Set up pinned Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - name: Install pinned Supabase CLI
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/spl-cli" --no-audit --no-fund supabase@3.8.0
+          "$RUNNER_TEMP/spl-cli/node_modules/.bin/supabase" --version
+          "$RUNNER_TEMP/spl-cli/node_modules/.bin/supabase" storage cp --help
+      - name: Publish exact artifact into existing private bucket and verify download
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          cli="$RUNNER_TEMP/spl-cli/node_modules/.bin/supabase"
+          target='ss:///spl-app-releases/SPL-LEADX-Native-v1.0.3.apk'
+          apk="$RUNNER_TEMP/spl-release/SPL-LEADX-Native-v1.0.3.apk"
+          verified="$RUNNER_TEMP/spl-release/storage-verified.apk"
+          "$cli" storage cp --help | grep -F -- '--remote'
+          # Never overwrite an already published immutable version.
+          listing="$("$cli" storage ls ss:///spl-app-releases --remote=iquauabpgpacfzsajkdf --experimental)"
+          if ! printf '%s\n' "$listing" | grep -Fq 'SPL-LEADX-Native-v1.0.3.apk'; then
+            "$cli" storage cp "$apk" "$target" --remote=iquauabpgpacfzsajkdf --experimental --content-type application/vnd.android.package-archive
+          fi
+          "$cli" storage cp "$target" "$verified" --remote=iquauabpgpacfzsajkdf --experimental
+          cmp "$apk" "$verified"
+          printf '%s  %s\n' 47885742cacc16f91c5c52209fc99e33ba55a4753153a427f6889b964db9d1de "$verified" | sha256sum -c -
+          echo 'Private storage object matches the verified signed preview.'
