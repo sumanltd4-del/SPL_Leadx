@@ -25,6 +25,7 @@ import {
 import {useCurrentMemberName} from "../hooks/useCurrentMemberName";
 import { useAuth } from "../context/AuthContext.jsx";
 import { LevelMiniCard } from "../components/levels/LevelUI";
+import AndroidAppDownload from "../components/AndroidAppDownload";
 import { supabase } from "../lib/supabase";
 
 const EMPTY_DASHBOARD = {
@@ -571,6 +572,10 @@ export default function HomePage() {
             className="text-sky-300 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
           />
         </NavLink>
+      </motion.div>
+
+      <motion.div variants={itemFadeUp}>
+        <AndroidAppDownload />
       </motion.div>
     </motion.div>
   );
