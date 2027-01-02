@@ -1,0 +1,10 @@
+node_modules/
+android/
+android-scaffold-old/
+outputs/
+dist/
+*.jks
+*.p12
+
+/firebase-config.json
+/android/app/google-services.json

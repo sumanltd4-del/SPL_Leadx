@@ -1,3 +1,4 @@
+import { isNative, saveNativeCard, shareNativeCard } from "@spl-platform";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
 import {ArrowLeft,BadgeCheck,CheckCircle2,Copy,Download,FileText,IdCard,LockKeyhole,RefreshCw,Share2,ShieldCheck,ChevronRight,Mail,Smartphone,MapPin} from "lucide-react";
@@ -70,7 +71,15 @@ function MemberCardWorkspace({uid}){
     const blob=kind==="pdf"?await cardPdf(card):await cardPng(card);
     if(!live.current)return;
     const filename="SPL-LEADX-Partner-Card."+ (kind==="pdf"?"pdf":"png");
-    if(kind==="share"){
+    if(isNative){
+     if(kind==="share"){
+      await shareNativeCard(blob,filename,"SPL LEADX Partner Card. Verify at "+CARD_VERIFY_URL+"?card="+encodeURIComponent(card.id));
+      if(live.current)setNotice("Share dialog completed.");
+     }else{
+      const saved=await saveNativeCard(blob,filename);
+      if(live.current)setNotice(saved?"Card saved to the location you selected.":"Save cancelled.");
+     }
+    }else if(kind==="share"){
      const file=typeof File==="function"?new File([blob],filename,{type:"image/png"}):null;
      if(file&&navigator.share&&navigator.canShare?.({files:[file]})){
       try{await navigator.share({files:[file],title:"SPL LEADX Partner Card",text:"SPL LEADX Partner Card. Verify at "+CARD_VERIFY_URL+"?card="+encodeURIComponent(card.id)});if(live.current)setNotice("Share dialog completed.");}
@@ -109,3 +118,4 @@ export default function PartnerCardPage(){
  const {user}=useAuth();
  return user?.id?<MemberCardWorkspace key={user.id} uid={user.id}/>:<p className="p-5 text-slate-200">Sign in to access your Partner Card.</p>;
 }
+

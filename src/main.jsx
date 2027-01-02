@@ -10,7 +10,11 @@ import { AuthProvider } from "./context/AuthContext";
 import { NotificationProvider } from "./context/NotificationContext";
 
 import "./index.css";
-
+import { initializeNativePlatform, initializeTrustedDevice } from "@spl-platform";
+import { supabase } from "./lib/supabase";
+async function bootstrap() {
+await initializeTrustedDevice();
+void initializeNativePlatform(supabase).catch(() => console.warn("Native integration could not initialize."));
 ReactDOM.createRoot(
   document.getElementById("root")
 ).render(
@@ -33,3 +37,6 @@ ReactDOM.createRoot(
     </AppErrorBoundary>
   </React.StrictMode>
 );
+}
+void bootstrap();
+

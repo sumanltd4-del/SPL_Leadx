@@ -6,10 +6,14 @@ const random = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), b =>
 const hash = async value => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))), b => b.toString(16).padStart(2,"0")).join("");
 export async function handle(req, env, http) {
  const {SUPABASE_URL:url,SUPABASE_SERVICE_ROLE_KEY:key,SUPABASE_ANON_KEY:anon,MSG91_AUTH_KEY:authkey,MSG91_WIDGET_ID:widgetId,SPL_ORIGIN:origin="https://splleadx.vercel.app"}=env;
- const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, x-region","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
+ // Capacitor serves bundled assets on a dedicated HTTPS loopback origin.
+ // Origin is not authentication; existing ticket, PIN, OTP and JWT checks remain mandatory.
+ const source=req.headers.get("origin");
+ const approved=source===origin||source==="https://splleadx.localhost";
+ const headers={"Access-Control-Allow-Origin":approved?source:origin,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, x-region","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
  const reply=(status,data)=>Response.json(data,{status,headers});
  const fail=(code,status=400)=>reply(status,{ok:false,code});
- if(req.headers.get("origin")!==origin)return fail("origin",403);
+ if(!approved)return fail("origin",403);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return fail("method",405);
  if(!url||!key||!anon)return fail("unavailable",503);
@@ -114,3 +118,4 @@ export async function handle(req, env, http) {
   return fail("invalid");
  }catch{return fail("unavailable",503);}
 }
+

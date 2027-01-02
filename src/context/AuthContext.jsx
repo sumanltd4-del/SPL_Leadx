@@ -1,3 +1,4 @@
+import { isNative, authRedirectUrl, openNativeOAuth, markNativeAuthPending, disableNativePush } from "@spl-platform";
 import { isEmailOtp } from "../lib/emailOtp.js";
 
 import {
@@ -17,10 +18,7 @@ import {
 const AuthContext = createContext(null);
 const STATUS_CHECK_INTERVAL = 30000;
 
-const getRedirectUrl = (path = "") => {
-  if (typeof window === "undefined") return undefined;
-  return `${window.location.origin}${path}`;
-};
+const getRedirectUrl = authRedirectUrl;
 
 const configurationError = () =>
   new Error(
@@ -843,13 +841,18 @@ export function AuthProvider({ children }) {
           provider: "google",
           options: {
             redirectTo: getRedirectUrl("/app"),
+            skipBrowserRedirect: isNative,
             queryParams: {
-              access_type: "offline",
+              ...(!isNative ? { access_type: "offline" } : {}),
               prompt: "select_account",
             },
           },
         });
 
+      if (isNative && !error) {
+        if (!data?.url) throw new Error("Could not start Google sign-in.");
+        await openNativeOAuth(data.url);
+      }
       return { data, error };
     } catch (error) {
       return { data: null, error };
@@ -873,6 +876,7 @@ export function AuthProvider({ children }) {
       }
 
       try {
+        if (isNative) markNativeAuthPending("/reset-password");
         const { data, error } =
           await supabase.auth.resetPasswordForEmail(
             email.trim().toLowerCase(),
@@ -930,6 +934,8 @@ export function AuthProvider({ children }) {
     }
 
     try {
+      // Disable the current installation before revoking its auth session.
+      if (isNative) await Promise.race([disableNativePush(supabase, currentUserIdRef.current), new Promise(resolve=>setTimeout(resolve,3000))]).catch(()=>{});
       const { error } = await supabase.auth.signOut({ scope: "local" });
 
       if (!error) clearLocalAuth();
@@ -1048,3 +1054,5 @@ export function useAuth() {
 }
 
 export default AuthContext;
+
+

@@ -1,3 +1,4 @@
+import { publicSiteOrigin } from "@spl-platform";
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
@@ -273,7 +274,7 @@ export default function ReferralPage() {
 
   const referralLink =
     referralCode && typeof window !== "undefined"
-      ? `${window.location.origin}/register?ref=${encodeURIComponent(referralCode)}`
+      ? `${publicSiteOrigin()}/register?ref=${encodeURIComponent(referralCode)}`
       : "";
 
   const isCodeConfigured = Boolean(referralCode);
@@ -696,3 +697,4 @@ export default function ReferralPage() {
     </motion.div>
   );
 }
+

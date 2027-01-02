@@ -922,7 +922,7 @@ export default function AdminLayout() {
         />
       )}
 
-      <div className="fixed inset-y-0 left-0 z-50 hidden w-[260px] lg:block">
+      <div className="spl-safe-drawer fixed inset-y-0 left-0 z-50 hidden w-[260px] lg:block">
         <AdminSidebar
           closeMenu={() => setMenuOpen(false)}
           onSignOut={handleSignOut}
@@ -932,7 +932,7 @@ export default function AdminLayout() {
 
       <div
         inert={!menuOpen}
-        className={`fixed inset-y-0 left-0 z-50 w-[280px] max-w-full transition-transform duration-300 lg:hidden ${
+        className={`spl-safe-drawer fixed inset-y-0 left-0 z-50 w-[280px] max-w-full transition-transform duration-300 lg:hidden ${
           menuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -944,15 +944,15 @@ export default function AdminLayout() {
       </div>
 
       <div className="min-h-screen lg:pl-[260px]">
-        <header className="sticky top-0 z-30 flex h-[76px] items-center justify-between border-b border-white/10 bg-[#080d19]/90 px-4 backdrop-blur-xl sm:px-7">
+        <header className="spl-safe-header sticky top-0 z-30 flex min-h-[80px] items-center justify-between border-b border-white/10 bg-[#080d19]/90 px-4 backdrop-blur-xl sm:px-7">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMenuOpen(true)}
-              className="rounded-xl border border-white/10 p-2.5 text-slate-300 hover:bg-white/5 lg:hidden"
+              className="grid h-12 w-12 place-items-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 lg:hidden"
               aria-expanded={menuOpen}
               aria-label="Open admin navigation"
             >
-              <Menu size={20} />
+              <Menu size={24} />
             </button>
 
             <div>
@@ -970,9 +970,9 @@ export default function AdminLayout() {
             <NavLink
               to="/admin/notifications"
               aria-label="Admin notifications"
-              className="rounded-xl border border-white/10 p-2.5 text-slate-300 transition hover:border-yellow-400/30 hover:text-yellow-300"
+              className="grid h-12 w-12 place-items-center rounded-xl border border-white/10 text-slate-300 transition hover:border-yellow-400/30 hover:text-yellow-300"
             >
-              <Bell size={18} />
+              <Bell size={23} />
             </NavLink>
 
             <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-2">
@@ -994,3 +994,4 @@ export default function AdminLayout() {
     </div>
   );
 }
+
