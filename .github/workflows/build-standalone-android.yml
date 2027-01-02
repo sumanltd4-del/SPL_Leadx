@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - android/standalone-native
+      - build/fcm-configured-preview-v1.0.3
     paths:
       - 'mobile/**'
       - 'src/**'
